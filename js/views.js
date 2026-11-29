@@ -378,7 +378,7 @@ export function settingsView(sub, syncState) {
     ${card('', '', `
       <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Резервная копия</b><small>Скачать все данные</small></span></button>
       <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из резервной копии</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
-    ${/Android/i.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches && !document.referrer.startsWith('android-app://') ? card('', '', `<a class="item" href="nash-budget.apk" download><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
+    ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk" download><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
     <div class="footer">Наш бюджет 3.1 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
   </div>`;
 }

@@ -17,7 +17,7 @@
 - Иностранной картой можно только платить — переводы с неё запрещены.
 
 ## Android и iPhone
-- **Android**: APK — https://amidoks.github.io/budget/nash-budget.apk (или Настройки → «Приложение для Android»). Это Trusted Web Activity: внутри тот же сайт, обновления приходят сами. Проект — папка `android/`, сборка: `android\gradlew.bat assembleRelease`. Ключ подписи лежит вне проекта: `%USERPROFILE%\.budget\` (без него обновить APK нельзя — не терять!). Подтверждение домена — репозиторий `AmidokS/amidoks.github.io` (`.well-known/assetlinks.json`).
+- **Android**: APK — https://amidoks.github.io/budget/nash-budget.apk (или Настройки → «Приложение для Android»). Это приложение со встроенным окном (WebView): внутри тот же сайт, обновления приходят сами, от браузера телефона не зависит. Проект — папка `android/`, сборка: `android\gradlew.bat assembleRelease`. Ключ подписи лежит вне проекта: `%USERPROFILE%\.budget\` (без него обновить APK нельзя — не терять!). Подтверждение домена — репозиторий `AmidokS/amidoks.github.io` (`.well-known/assetlinks.json`).
 - **iPhone**: Safari → «Поделиться» → «На экран Домой».
 
 ## Разбор месяца от ИИ

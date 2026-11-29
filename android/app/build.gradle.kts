@@ -1,5 +1,5 @@
-// Android-приложение «Наш бюджет»: Trusted Web Activity — открывает сайт приложения
-// во весь экран, без адресной строки. Код приложения — сам сайт, поэтому обновления приходят без переустановки.
+// Android-приложение «Наш бюджет»: WebView — открывает сайт приложения во встроенном окне,
+// не завися от браузера телефона. Код приложения — сам сайт, поэтому обновления приходят без переустановки.
 
 import java.util.Properties
 
@@ -18,9 +18,9 @@ android {
     defaultConfig {
         applicationId = "com.amidoks.budget"
         minSdk = 24
-        targetSdk = 36
-        versionCode = 1
-        versionName = "3.0"
+        targetSdk = 34
+        versionCode = 2
+        versionName = "3.1"
     }
 
     signingConfigs {
@@ -40,8 +40,4 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
-}
-
-dependencies {
-    implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.8.0")
 }

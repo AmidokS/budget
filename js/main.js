@@ -206,6 +206,7 @@ registerActions({
   },
   shareFamily: async () => {
     const url = `${location.origin}${location.pathname}#join=${sync.familyId()}`;
+    if (window.AndroidApp?.share) { window.AndroidApp.share('Наш бюджет', `Подключайся к нашему общему бюджету: ${url}`); return; }
     if (navigator.share) {
       try { await navigator.share({ title: 'Наш бюджет', text: 'Подключайся к нашему общему бюджету', url }); } catch { /* отмена */ }
     } else {

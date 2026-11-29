@@ -120,7 +120,7 @@ export function toast(text, { type = 'info', action, onAction, timeout = 3500 } 
   setTimeout(kill, timeout);
 }
 
-export function haptic(ms = 8) { try { navigator.vibrate?.(ms); } catch { /* нет */ } }
+export function haptic(ms = 8) { try { if (window.AndroidApp?.vibrate) window.AndroidApp.vibrate(ms); else navigator.vibrate?.(ms); } catch { /* нет */ } }
 
 // ---------- Иконки (линейные, в стиле Lucide) ----------
 

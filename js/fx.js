@@ -5,7 +5,7 @@ import { icon } from './ui.js';
 import { money, toDisplay, currencySign } from './utils.js';
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const buzz = (pattern) => { try { navigator.vibrate?.(pattern); } catch { /* нет вибро */ } };
+export const buzz = (pattern) => { try { if (window.AndroidApp?.vibrate) window.AndroidApp.vibrate(Array.isArray(pattern) ? pattern[0] : pattern); else navigator.vibrate?.(pattern); } catch { /* нет вибро */ } };
 
 let shownKey = null;
 

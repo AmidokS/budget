@@ -138,6 +138,8 @@ export function debounce(fn, ms) {
 }
 
 export function download(filename, content, type = 'application/json') {
+  // В Android-приложении файл сохраняется через само приложение (WebView не умеет скачивать blob-ссылки)
+  if (window.AndroidApp?.saveFile) { window.AndroidApp.saveFile(filename, content, type); return; }
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
