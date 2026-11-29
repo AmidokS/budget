@@ -68,6 +68,7 @@ export async function start() {
   unsubs.push(onValue(root, (snap) => {
     const remote = snap.val() || {};
     store.applyRemote(remote);
+    uploadPendingPhotos();
     state.lastSync = Date.now();
     localStorage.setItem('budget.v2.lastSync', String(state.lastSync));
     emit();
@@ -113,6 +114,62 @@ export async function flush() {
     flushing = false;
   }
   if (store.dirtyCount() && state.status === 'online') schedule();
+}
+
+// ---------- Фото желаний ----------
+// Лежат отдельно от данных (families/{fid}/photos/{id}), грузятся только когда нужны и кэшируются на телефоне.
+
+const PHOTO_KEY = (id) => `budget.photo.${id}`;
+const PENDING_KEY = 'budget.photo.pending';
+const photoMem = new Map();
+const pendingPhotos = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); } catch { return []; } };
+const setPending = (ids) => localStorage.setItem(PENDING_KEY, JSON.stringify([...new Set(ids)]));
+
+function cachePhoto(id, at, d) {
+  photoMem.set(id, { at, d });
+  try {
+    if (d) localStorage.setItem(PHOTO_KEY(id), JSON.stringify({ at, d })); else localStorage.removeItem(PHOTO_KEY(id));
+  } catch { /* память телефона заполнена — останется только в базе */ }
+}
+function cachedPhoto(id) {
+  if (photoMem.has(id)) return photoMem.get(id);
+  try { const x = JSON.parse(localStorage.getItem(PHOTO_KEY(id)) || 'null'); if (x) photoMem.set(id, x); return x; } catch { return null; }
+}
+
+/** Сохранить (d — dataURL) или удалить (d = null) фото желания. Без сети — отправится позже. */
+export async function savePhoto(id, at, d) {
+  cachePhoto(id, at, d);
+  if (!familyId()) return;
+  setPending([...pendingPhotos(), id]);
+  await uploadPendingPhotos();
+}
+async function uploadPendingPhotos() {
+  const ids = pendingPhotos();
+  if (!ids.length || !familyId()) return;
+  try {
+    await loadSdk();
+    const { db, ref, set } = fb;
+    for (const id of ids) {
+      const c = cachedPhoto(id);
+      await set(ref(db, `families/${familyId()}/photos/${id}`), c?.d ? { d: c.d, at: c.at } : null);
+      setPending(pendingPhotos().filter((x) => x !== id));
+    }
+  } catch (e) { console.warn('Фото не отправилось, попробуем позже', e); }
+}
+
+/** Фото желания: из кэша, если версия та же, иначе из базы. */
+export async function loadPhoto(id, at) {
+  const c = cachedPhoto(id);
+  if (c?.d && (!at || c.at === at)) return c.d;
+  if (!familyId() || !navigator.onLine) return c?.d || null;
+  try {
+    await loadSdk();
+    const { db, ref, get } = fb;
+    const snap = await get(ref(db, `families/${familyId()}/photos/${id}`));
+    const v = snap.val();
+    if (v?.d) { cachePhoto(id, v.at, v.d); return v.d; }
+  } catch (e) { console.warn('Фото не загрузилось', e); }
+  return c?.d || null;
 }
 
 // Firebase не принимает undefined

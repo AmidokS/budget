@@ -18,6 +18,20 @@ export function insights(person = store.me()) {
   const name = store.personName(person);
   const { pocket, potTarget, people } = store.shared();
 
+  // 0. Скоро повод у второго человека — подсказка подарка из его списка желаний
+  const pid = people.find((p) => p.id !== person)?.id;
+  const nowIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  for (const w of store.wishes(pid)) {
+    if (w.done || !w.occasionDate || w.reservedBy === person) continue;
+    const d = new Date(w.occasionDate + 'T00:00:00');
+    if (w.occasion && w.occasion !== 'other') { d.setFullYear(now.getFullYear()); if (d < new Date(nowIso + 'T00:00:00')) d.setFullYear(now.getFullYear() + 1); }
+    const days = Math.round((d - new Date(nowIso + 'T00:00:00')) / 864e5);
+    if (days >= 0 && days <= 14) {
+      out.push({ tone: 'warn', icon: '🎁', text: `${days === 0 ? 'Сегодня' : `Через ${days} ${plural(days, 'день', 'дня', 'дней')}`} у ${store.personName(pid)} повод — в списке желаний есть «${w.name}»${w.price ? ` (≈ ${money(w.price, { compact: true })})` : ''}.`, sub: 'Откройте «Желания» и отметьте «🤫 Дарю я»' });
+      break;
+    }
+  }
+
   // 1. Карманные: темп трат
   const allowance = store.pocketAvailable(person, mk);
   if (allowance > 0) {

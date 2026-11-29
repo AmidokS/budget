@@ -6,7 +6,7 @@ import { ui, icon } from './ui.js';
 import { insights, topInsight } from './insights.js';
 import { savedReview } from './ai.js';
 import { workCode, workData, expectedForWindow } from './work.js';
-import { forecastCard, wishesCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
+import { forecastCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
 import {
@@ -25,7 +25,7 @@ export function topbar(page, syncCls) {
     const d = new Date();
     return `<div class="hello">${WEEKDAYS_SHORT[d.getDay()]}, ${d.getDate()} ${monthGen(d.getMonth())}<b>Привет, ${esc(meP?.name || '')}</b></div>${avatar}`;
   }
-  const titles = { ops: 'История', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
+  const titles = { ops: 'История', wishes: 'Желания', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
   return `<h1 class="topbar-title">${titles[page] || ''}</h1>${avatar}`;
 }
 
@@ -261,7 +261,6 @@ export function moneyView() {
         <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true })}
     ${card('Кредиты', `<button class="link" data-action="newLoan">+ Добавить</button>`, loans.length ? loans.map(loanRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Добавьте кредит — приложение будет помнить о платежах и покажет, когда он закончится.</p>`, { tight: true })}
     ${card('Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, подушка безопасности, ремонт — откладывайте понемногу.</p>`, { tight: true })}
-    ${wishesCard()}
     ${subscriptionsCard()}
   </div>`;
 }

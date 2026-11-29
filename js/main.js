@@ -6,6 +6,8 @@ import { ui, registerActions, toast, confirmDialog, icon, closeSheet } from './u
 import * as forms from './forms.js';
 import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar } from './views.js';
 import { forecastView } from './views-more.js';
+import { wishesView, wishSheet, hydratePhotos } from './wishes.js';
+import { initGestures } from './gestures.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
 import { requestReview } from './ai.js';
@@ -16,7 +18,7 @@ store.load();
 setCurrency(store.getLocal('currency') || 'PLN');
 
 let syncState = { status: 'off', pending: 0 };
-const TITLES = { home: 'Главная', ops: 'История', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
+const TITLES = { home: 'Главная', ops: 'История', wishes: 'Желания', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
 
 const route = () => {
   const [page = 'home', sub = ''] = location.hash.replace(/^#\/?/, '').split('/');
@@ -36,11 +38,13 @@ function render() {
   switch (page) {
     case 'ops': html = opsView(); break;
     case 'analytics': html = analyticsView(); break;
+    case 'wishes': html = wishesView(); break;
     case 'money': html = sub === 'forecast' ? forecastView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
   view.innerHTML = html;
+  hydratePhotos(view);
   fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
@@ -207,8 +211,9 @@ registerActions({
   setYear: ({ v }) => { ui.year = v; render(); },
   calDay: ({ date }) => { ui.calDay = ui.calDay === date ? '' : date; render(); },
   fcDays: ({ v }) => { ui.fc = { ...(ui.fc || {}), days: Number(v) }; render(); },
-  newWish: () => forms.wishSheet(),
-  editWish: ({ id }) => forms.wishSheet(store.get('wishes', id)),
+  newWish: () => wishSheet(),
+  editWish: ({ id }) => wishSheet(store.get('wishes', id)),
+  wishTab: ({ v }) => { ui.wishTab = v; render(); },
   aiReview: async ({ k }) => {
     if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }
     ui.aiLoading = true; render();
@@ -282,6 +287,13 @@ sync.start();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { store.runRecurring(); refreshRates(); refreshWork(); } });
 refreshRates();
 refreshWork();
+initGestures({
+  refresh: async () => {
+    await Promise.allSettled([sync.flush(), refreshRates({ force: true }), refreshWork()]);
+    store.runRecurring();
+    render();
+  },
+});
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').then((reg) => {

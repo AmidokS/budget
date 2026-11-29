@@ -740,66 +740,6 @@ export function recurringSheet(r = null) {
   });
 }
 
-// ---------- Желание ----------
-
-const PRIORITIES = [{ v: '0', label: '🔥 Очень хочу' }, { v: '1', label: '🙂 Хочу' }, { v: '2', label: '💭 Когда-нибудь' }];
-
-export function wishSheet(w = null) {
-  const meId = store.me();
-  const own = !w || w.person === meId;
-  if (!own) return partnerWishSheet(w);
-  openSheet({
-    title: w ? 'Желание' : 'Новое желание',
-    body: `<form autocomplete="off">
-      <label class="field"><span class="label">Что хочется</span><input class="input" name="name" required maxlength="60" value="${esc(w?.name || '')}" placeholder="Кроссовки, наушники…"></label>
-      <label class="field"><span class="label">Примерная цена, ${esc(currencySign())}</span><input class="input num" name="price" inputmode="decimal" value="${w?.price ? inputValue(w.price) : ''}" placeholder="0"></label>
-      <label class="field"><span class="label">Ссылка (необязательно)</span><input class="input" name="link" type="url" inputmode="url" value="${esc(w?.link || '')}" placeholder="https://…"></label>
-      <div class="field"><div class="label">Насколько хочется</div>${picks('priority', PRIORITIES, String(w?.priority ?? 1))}</div>
-      <p class="hint">${esc(store.personName(store.partner()))} увидит ваш список — пусть будет подсказкой для подарков.</p>
-      ${w ? `<button type="button" class="btn ghost full" id="wBought" style="margin-top:18px">🛍️ Купил(а) — записать трату из карманных</button>` : ''}
-      ${actions(!!w, w ? 'Сохранить' : 'Добавить', 'wDel')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      if (!w) setTimeout(() => form.name.focus(), 280);
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        if (!form.name.value.trim()) return;
-        const price = readAmount(form.price, w?.price);
-        store.put('wishes', { ...(w || {}), person: meId, name: form.name.value.trim(), price: price > 0 ? price : 0, link: form.link.value.trim(), priority: Number(radioValue(form, 'priority') ?? 1), createdAt: w?.createdAt || Date.now() });
-        closeSheet(); toast('Сохранено', { type: 'success' });
-      });
-      body.querySelector('#wBought')?.addEventListener('click', () => {
-        store.put('wishes', { ...w, done: true, doneAt: Date.now() });
-        closeSheet(true);
-        transactionSheet(null, { type: 'expense', amount: w.price ? inputValue(w.price) : '', note: w.name, scope: 'personal', categoryId: store.categoryId('expense', 'Другое') });
-      });
-      body.querySelector('#wDel')?.addEventListener('click', () => { store.remove('wishes', w.id); closeSheet(); });
-    },
-  });
-}
-
-/** Желание второго человека: можно тайно отметить «дарю я» — он этого не увидит. */
-function partnerWishSheet(w) {
-  const meId = store.me();
-  const mine = w.reservedBy === meId;
-  openSheet({
-    title: `Хочет ${store.personName(w.person)}`,
-    body: `<div>
-      <p class="big-num" style="font-size:24px">${esc(w.name)}</p>
-      <p class="lead">${PRIORITIES[w.priority ?? 1].label}${w.price ? ` · ≈ ${money(w.price)}` : ''}</p>
-      ${w.link && /^https?:\/\//.test(w.link) ? `<p class="mt-s"><a class="link" href="${esc(w.link)}" target="_blank" rel="noopener">Открыть ссылку</a></p>` : ''}
-      <p class="hint mt">Отметка «Дарю я» видна только вам — для ${esc(store.personName(w.person))} это останется сюрпризом.</p>
-      <div class="form-actions"><button type="button" class="btn ${mine ? 'ghost' : 'primary'} grow" id="reserve">${mine ? 'Передумал(а) дарить' : '🤫 Дарю я'}</button></div>
-    </div>`,
-    onMount(body) {
-      body.querySelector('#reserve').addEventListener('click', () => {
-        store.put('wishes', { ...w, reservedBy: mine ? null : meId });
-        closeSheet(); toast(mine ? 'Отметка снята' : 'Отмечено — это секрет 🤫', { type: 'success' });
-      });
-    },
-  });
-}
 
 // ---------- Реакции и комментарии к операции ----------
 
@@ -836,3 +776,6 @@ export function bindReactions(body, tx) {
   body.querySelector('#reactSend')?.addEventListener('click', send);
   text?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
 }
+
+/** Помощники форм — для окон из других модулей (желания). */
+export const formKit = { seg, bindSeg, segValue, picks, radioValue, amountField, autosize, readAmount, actions, shake, peopleOptions, walletOptions };

@@ -70,27 +70,6 @@ export function subscriptionsCard() {
     + `<p class="small dim" style="padding:4px 18px 10px">Нашёл по операциям, которые повторяются каждый месяц на одну и ту же сумму. Есть что отменить?</p>`, { tight: true });
 }
 
-// ---------- Желания ----------
-
-const PRIORITY = ['🔥 Очень хочу', '🙂 Хочу', '💭 Когда-нибудь'];
-
-export function wishesCard() {
-  const meId = store.me(), pid = store.partner();
-  const mine = store.wishes(meId).filter((w) => !w.done);
-  const theirs = store.wishes(pid).filter((w) => !w.done);
-  const left = store.pocketAvailable(meId, monthKey()) - store.pocketSpent(meId, monthKey());
-  const row = (w, own) => {
-    const can = own && left >= w.price;
-    const reserved = !own && w.reservedBy === meId;
-    return `<button class="item" data-action="editWish" data-id="${w.id}"><span class="em sm">${own ? '🎁' : reserved ? '🤫' : '💝'}</span>
-      <span class="t"><b>${esc(w.name)}</b><small>${PRIORITY[w.priority ?? 1]}${own ? (w.price ? (can ? ' · ✅ хватает карманных' : ` · не хватает ${money(w.price - Math.max(0, left), { compact: true })}`) : '') : reserved ? ' · вы дарите (это секрет)' : ''}</small></span>
-      <span class="v num">${w.price ? money(w.price, { compact: true }) : ''}</span></button>`;
-  };
-  return card('Желания', `<button class="link" data-action="newWish">+ Добавить</button>`, `
-    ${mine.length ? mine.map((w) => row(w, true)).join('') : `<p class="lead" style="padding:4px 18px 8px">Ваш список «хочу» — приложение подскажет, когда хватит карманных.</p>`}
-    ${theirs.length ? `<div class="day-head" style="padding:10px 18px 2px"><span>Хочет ${esc(store.personName(pid))} — подсказка для подарка</span></div>${theirs.map((w) => row(w, false)).join('')}` : ''}`, { tight: true });
-}
-
 // ---------- Календарь ----------
 
 export function calendarView() {
