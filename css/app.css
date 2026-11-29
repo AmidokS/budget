@@ -7,8 +7,8 @@
   --card-hi: #1f1f23;
   --line: #26262a;
   --text: #f3f3f1;
-  --text2: #8b8a86;
-  --text3: #5b5a56;
+  --text2: #a5a49f;
+  --text3: #75746e;
   --accent: #c7e85a;
   --on-accent: #111;
   --accent-soft: rgba(199, 232, 90, .14);
@@ -483,3 +483,48 @@ dialog.story[data-bg="g8"] { background: radial-gradient(120% 80% at 40% 0%, #2a
 .st-bar { height: 10px; border-radius: 10px; background: rgba(255,255,255,.12); overflow: hidden; }
 .st-bar i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(90deg, #c7e85a, #f9d84a); }
 .st-btn { margin-top: 18px; height: 52px; border-radius: 99px; background: #fff; color: #111; font-weight: 700; font-size: 16px; }
+
+/* ===== Дизайн 3.7: акцент только на главном ===== */
+/* Подсказки — спокойные тёмные карточки, цвет только у значка */
+.insight, .insight-list .insight:not(.warn) { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+.insight .spark, .insight-list .insight:not(.warn):not(.info) .spark { background: var(--accent-soft); color: var(--accent); font-size: 18px; }
+.insight small, .insight-list .insight:not(.warn) small { color: var(--text2); }
+.insight.warn { background: var(--card); border-color: rgba(255, 194, 75, .28); }
+.insight.warn .spark { background: rgba(255, 194, 75, .16); color: var(--warn); }
+.insight.info .spark { background: var(--card-hi); }
+.insight p { font-weight: 500; }
+/* Итоги — без кислотного градиента */
+.recap-card { background: var(--card); border-color: var(--line); }
+.hero-num.warn { color: var(--warn); }
+.hero-sub.small { font-size: 12.5px; color: var(--text3); margin-top: 2px; }
+
+/* 5 кнопок внизу: «Анализ» внутри «Истории» */
+.tabbar { grid-template-columns: repeat(5, 1fr); }
+.tab { font-size: 11px; }
+.chip-sep { width: 1px; align-self: stretch; margin: 8px 2px; background: var(--line); flex: none; }
+.tag.shared { background: none; padding: 0; color: var(--text2); font-weight: 600; }
+
+/* Лента «Ближайшее» */
+.up-row { cursor: default; }
+.up-date { width: 42px; height: 42px; border-radius: 14px; background: var(--card-hi); display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; line-height: 1; }
+.up-date b { font-size: 16px; font-weight: 750; }
+.up-date small { font-size: 10px; color: var(--text2); margin-top: 3px; text-transform: uppercase; font-weight: 600; }
+.up-row.gift .up-date { background: rgba(251, 113, 133, .16); }
+
+/* Скелеты, пока грузится (стартовый экран и фото желаний) */
+.skel, img.wish-photo[data-photo]:not([src]) { background: linear-gradient(90deg, var(--card) 20%, var(--card-hi) 50%, var(--card) 80%) 0 0 / 300% 100%; animation: skel 1.3s ease-in-out infinite; border-radius: 10px; }
+img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* Широкий экран (планшет, компьютер): две колонки карточек */
+@media (min-width: 900px) {
+  .app { max-width: 1040px; }
+  .main { padding-left: 32px; padding-right: 32px; }
+  #view:is([data-page="home"], [data-page="money"], [data-page="analytics"]) > .view { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  #view > .view > * { grid-column: 1 / -1; }
+  #view > .view > :is(.card, .insight, .recap-card) { grid-column: auto; margin: 0; }
+  .wish-grid { grid-template-columns: repeat(4, 1fr); }
+  .seg.full { max-width: 520px; }
+  .hero-num { font-size: 76px; }
+  .tabbar { padding-left: calc((100% - 560px) / 2); padding-right: calc((100% - 560px) / 2); }
+}

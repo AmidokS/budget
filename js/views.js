@@ -3,16 +3,17 @@
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
-import { insights, topInsight } from './insights.js';
+import { insights } from './insights.js';
 import { savedReview } from './ai.js';
 import { workCode, workData, expectedForWindow } from './work.js';
 import { forecastCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
 import { recapCard, hasRecap } from './recap.js';
+import { upcomingEvents } from './extras.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
 import {
   esc, money, moneyIn, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shiftMonth, daysInMonth,
-  dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen, weekdayName,
+  dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen, weekdayName, today, addDays,
 } from './utils.js';
 
 // ---------- Общие куски ----------
@@ -58,6 +59,9 @@ export function monthNav(sub) {
   </div>`;
 }
 
+/** Фон значка — цвет категории, приглушённый. */
+const tint = (hex) => (/^#[0-9a-f]{6}$/i.test(hex || '') ? `background:${hex}24;box-shadow:inset 0 0 0 1px ${hex}30` : '');
+
 const walletName = (id) => store.get('wallets', id)?.name || '';
 
 export function txRow(t) {
@@ -76,7 +80,7 @@ export function txRow(t) {
   const shown = t.type === 'goal' ? -t.amount : sign * t.amount;
   const orig = t.orig && t.orig.currency !== getCurrency() ? moneyIn(t.orig.amount, t.orig.currency) : '';
   const sub = [
-    shared ? '<span class="tag shared">общее</span>' : '',
+    shared ? '<span class="tag shared" title="общее">🫙</span>' : t.type === 'expense' && store.scopeOf(t) === 'fixed' ? '<span class="tag shared" title="обязательная">📌</span>' : '',
     t.note ? esc(cat.name) : '',
     t.person && t.person !== meId && t.person !== store.COMMON ? esc(store.personName(t.person)) : '',
     walletName(t.wallet) && t.wallet !== store.defaultWallet(t.person) ? esc(walletName(t.wallet)) : '',
@@ -85,7 +89,7 @@ export function txRow(t) {
   const reacts = store.reactionsFor(t.id);
   const reactLine = reacts.length ? `<span class="reacts">${reacts.map((r) => `${r.emoji ? `<span>${esc(r.emoji)}</span>` : ''}${r.text ? `<span class="bubble">${esc(store.personName(r.person)[0])}: ${esc(r.text)}</span>` : ''}`).join('')}</span>` : '';
   return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
-    <span class="em">${esc(cat.icon)}</span>
+    <span class="em" style="${tint(cat.color)}">${esc(cat.icon)}</span>
     <span class="t"><b>${esc(t.note || cat.name)}${t.recurringId ? ` <span class="dim">${icon('repeat', 12)}</span>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}${reactLine}</span>
     <span class="v num ${t.type === 'income' ? 'pos' : ''}">${money(shown, { sign: t.type === 'income' })}</span>
   </button>`;
@@ -102,7 +106,7 @@ const empty = (emoji, title, text, btn = '') => `<div class="empty"><span class=
 function insightCard(ins, action = 'go', to = 'analytics') {
   if (!ins) return '';
   return `<button class="insight ${ins.tone === 'good' ? '' : ins.tone}" data-action="${action}" data-to="${to}">
-    <span class="spark">${ins.tone === 'good' ? '✦' : ins.icon}</span>
+    <span class="spark">${ins.icon || '✦'}</span>
     <p>${esc(ins.text)}${ins.sub ? `<small>${esc(ins.sub)}</small>` : ''}</p>
   </button>`;
 }
@@ -131,7 +135,8 @@ function homeMe(meId) {
   const pd = store.payday(meId);
   const pdSum = pd ? expectedForWindow(meId, pd.from) : null;
   const sm = store.smokeStats();
-  const ins = insights(meId).find((x) => !['🫙', '🏦'].includes(x.icon)) || topInsight(meId);
+  // повод уже виден в ленте «Ближайшее» — подсказку о нём здесь не повторяем
+  const ins = insights(meId).find((x) => !['🫙', '🏦', '🎁'].includes(x.icon)) || null;
   const myWallets = store.wallets().filter((w) => w.owner === meId);
   const recent = store.transactions().filter((t) => t.person === meId).slice(0, 4);
 
@@ -143,17 +148,49 @@ function homeMe(meId) {
       ${carry ? `<div class="small ${carry > 0 ? 'pos' : 'neg'}" style="margin-top:4px">${carry > 0 ? `+${money(carry, { compact: true })} перенесено с прошлых месяцев` : `−${money(-carry, { compact: true })} перерасход прошлых месяцев`}</div>` : ''}
       ${bar(spent, allowance)}
     </div>
-    <div class="chips">
-      ${pd ? (pd.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : `<span class="chip"><span class="dot"></span>Зарплата через ${pd.daysLeft} ${plural(pd.daysLeft, 'день', 'дня', 'дней')}${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''}</span>`) : ''}
+    <div class="chips scroll">
+      ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : ''}
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
     ${recapCard()}
+    ${upcomingCard(meId)}
     ${insightCard(ins)}
     ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span><span class="t"><b>${esc(w.name)}</b>${w.kind === 'restricted' ? '<small>только покупки</small>' : ''}</span><span class="v num">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true }) : ''}
     ${card('Последние', `<button class="link" data-action="tab" data-tab="ops">Все</button>`,
       recent.length ? recent.map(txRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Пока пусто. Нажмите «+», чтобы добавить первую трату.</p>`, { tight: true })}`;
 }
+
+/** Лента «Ближайшее»: зарплаты, регулярные платежи, кредиты и поводы второго человека на 3 недели вперёд. */
+function upcomingCard(meId) {
+  const t = today();
+  const end = addDays(t, 21);
+  const ev = upcomingEvents(21).filter((e) => e.kind !== 'salary' || e.person === meId)
+    .map((e) => ({ ...e, icon: e.kind === 'salary' ? '💼' : e.kind === 'loan' ? '🏦' : e.scope === 'shared' ? '🫙' : e.scope === 'fixed' ? '📌' : '🔁' }));
+  // поводы из списка желаний второго человека (ежегодные — на этот/следующий год)
+  for (const w of store.wishes(store.partner())) {
+    if (w.done || !w.occasionDate) continue;
+    let d = w.occasionDate;
+    if (w.occasion && w.occasion !== 'other') { d = `${t.slice(0, 4)}${d.slice(4)}`; if (d < t) d = `${Number(t.slice(0, 4)) + 1}${d.slice(4)}`; }
+    if (d >= t && d <= end) ev.push({ date: d, icon: '🎁', label: `${store.personName(w.person)} · ${w.name}`, amount: null, gift: true });
+  }
+  ev.sort((a, b) => a.date.localeCompare(b.date));
+  if (!ev.length) return '';
+  const when = (d) => {
+    const n = Math.round((parseDate(d) - parseDate(t)) / 864e5);
+    return n === 0 ? 'сегодня' : n === 1 ? 'завтра' : `через ${n} ${plural(n, 'день', 'дня', 'дней')}`;
+  };
+  return card('Ближайшее', '<button class="link" data-action="analyticsModeGo" data-v="calendar">Календарь</button>', ev.slice(0, 4).map((e) => {
+    const dt = parseDate(e.date);
+    return `<div class="item up-row${e.gift ? ' gift' : ''}">
+      <span class="up-date"><b>${dt.getDate()}</b><small>${WEEKDAYS_SHORT[dt.getDay()]}</small></span>
+      <span class="t"><b>${e.icon} ${esc(e.label)}</b><small>${e.gift ? 'повод · ' : ''}${when(e.date)}${e.estimate ? ' · примерно' : ''}</small></span>
+      ${e.amount != null ? `<span class="v num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, { sign: e.amount > 0, compact: true })}</span>` : ''}
+    </div>`;
+  }).join(''), { tight: true });
+}
+
+const MONTH_PREP = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
 
 function homeCommon() {
   const mk = monthKey();
@@ -162,22 +199,28 @@ function homeCommon() {
   const prevShared = store.sharedSpent(shiftMonth(mk, -1));
   const { potTarget, people } = store.shared();
   const contrib = store.potContributions(mk);
-  const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon)) || null;
+  // Подсказку «в котле минус» не дублируем — это и так видно крупно сверху
+  const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon) && !x.text.startsWith('В общем котле минус')) || null;
   const loans = store.loans().filter((l) => !store.loanState(l).done);
   const nextLoan = loans.map((l) => ({ l, st: store.loanState(l) })).sort((a, b) => a.st.next.localeCompare(b.st.next))[0];
   const sharedTx = store.inMonth(store.list('transactions'), mk).filter((t) => t.type === 'expense' && store.scopeOf(t) === 'shared');
   const top = store.byCategory(sharedTx, 'expense').slice(0, 4);
   const topMax = top[0]?.total || 1;
   const goals = store.goals().filter((g) => store.goalSaved(g) < g.target);
+  const perDay = spentShared / Math.max(1, new Date().getDate());
+  const potDays = potBal > 0 && perDay > 0 ? Math.round(potBal / perDay) : null;
 
   return `
     <div class="hero">
-      <div class="hero-lbl">Общий котёл</div>
-      ${heroNum(potBal, potBal < 0 ? 'neg' : '')}
-      <div class="hero-sub">общие траты за месяц: ${money(spentShared, { compact: true })}${prevShared ? ` · в прошлом ${money(prevShared, { compact: true })}` : ''}</div>
+      <div class="hero-lbl">${potBal >= 0 ? 'В общем котле сейчас' : 'Общему котлу не хватает'}</div>
+      ${heroNum(Math.abs(potBal), potBal < 0 ? 'warn' : '')}
+      <div class="hero-sub">${potBal < 0
+        ? 'общих трат было больше, чем внесли — пора пополнить'
+        : potDays != null ? `при таком темпе хватит примерно на ${potDays} ${plural(potDays, 'день', 'дня', 'дней')}` : 'общих трат в этом месяце пока нет'}</div>
+      <div class="hero-sub small">потрачено на общее в ${MONTH_PREP[new Date().getMonth()]}: ${money(spentShared, { compact: true })}${prevShared ? ` · в прошлом месяце ${money(prevShared, { compact: true })}` : ''}</div>
     </div>
     <div class="chips">
-      <button class="chip" data-action="potIn"><span class="dot"></span>Внести в котёл</button>
+      <button class="chip ${potBal < 0 ? 'warn' : ''}" data-action="potIn"><span class="dot"></span>Внести в котёл</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
     </div>
     ${insightCard(ins)}
@@ -206,6 +249,11 @@ function goalRow(g) {
 
 // ---------- История ----------
 
+/** «История» = операции + анализ (одна вкладка внизу, переключатель сверху). */
+const pageSeg = (cur) => `<div class="seg full">
+  <button data-action="go" data-to="ops" class="${cur === 'ops' ? 'on' : ''}">Операции</button>
+  <button data-action="go" data-to="analytics" class="${cur === 'analytics' ? 'on' : ''}">Анализ</button></div>`;
+
 export function opsView() {
   const f = ui.filters;
   const meId = store.me();
@@ -223,6 +271,7 @@ export function opsView() {
   const chip = (v, label) => `<button class="chip ${f.type === v ? 'on' : ''}" data-action="setFilter" data-group="type" data-value="${v}">${label}</button>`;
 
   return `<div class="view">
+    ${pageSeg('ops')}
     <label class="search">${icon('search', 20)}<input type="search" id="searchInput" placeholder="Поиск" value="${esc(f.q)}" enterkeyhint="search"></label>
     <div class="chips scroll">
       ${chip('all', 'Все')}${chip('mine', 'Мои')}${chip('shared', 'Общие')}${chip('partner', esc(store.personName(store.partner())))}${chip('income', 'Доходы')}${chip('expense', 'Расходы')}${chip('transfer', 'Переводы')}
@@ -271,13 +320,14 @@ export function moneyView() {
 
 export function analyticsView() {
   const mode = ui.analyticsMode || 'month';
-  const modeSeg = `<div class="seg full">${[['month', 'Месяц'], ['calendar', 'Календарь'], ['year', 'Год']].map(([v, l]) => `<button data-action="analyticsMode" data-v="${v}" class="${mode === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  if (mode === 'calendar') return `<div class="view">${modeSeg}${monthNav('календарь трат')}${calendarView()}</div>`;
-  if (mode === 'year') return `<div class="view">${modeSeg}${yearView()}</div>`;
-  return analyticsMonth(modeSeg);
+  // Вид — маленькими «таблетками» в одном ряду с фильтрами, а не отдельным большим переключателем
+  const modeChips = [['calendar', '📅 Календарь'], ['year', 'Год']].map(([v, l]) => `<button class="chip ${mode === v ? 'on' : ''}" data-action="analyticsMode" data-v="${mode === v ? 'month' : v}">${l}</button>`).join('');
+  if (mode === 'calendar') return `<div class="view">${pageSeg('analytics')}${monthNav('календарь трат')}<div class="chips scroll">${modeChips}</div>${calendarView()}</div>`;
+  if (mode === 'year') return `<div class="view">${pageSeg('analytics')}<div class="chips scroll">${modeChips}</div>${yearView()}</div>`;
+  return analyticsMonth(modeChips);
 }
 
-function analyticsMonth(modeSeg) {
+function analyticsMonth(modeChips) {
   const type = ui.analyticsType || 'expense';
   const scopeF = ui.analyticsScope || 'all';
   const meId = store.me();
@@ -301,17 +351,13 @@ function analyticsMonth(modeSeg) {
   const chip = (v, label) => `<button class="chip ${scopeF === v ? 'on' : ''}" data-action="analyticsScope" data-v="${v}">${label}</button>`;
   const center = `<span class="small muted">${type === 'expense' ? 'расходы' : 'доходы'}</span><b data-count="${total}" data-compact="1">${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${bad(diff) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${monthShort(prevKey)}</span>` : ''}`;
 
+  const recapBtn = hasRecap(ui.month) ? `<button class="recap-card" data-action="openRecap" data-mk="${ui.month}"><span class="rc-ring"><span>✨</span></span><span class="t"><b>${isCurrent ? 'Месяц пока что' : `Итоги: ${monthTitle(ui.month).toLowerCase()}`}</b><small>в стиле сторис — для двоих</small></span><span class="rc-go">›</span></button>` : '';
+  const typeChip = (v, l) => `<button class="chip ${type === v ? 'on' : ''}" data-action="analyticsType" data-type="${v}">${l}</button>`;
+
   return `<div class="view">
-    ${modeSeg}
+    ${pageSeg('analytics')}
     ${monthNav('итоги месяца')}
-    ${hasRecap(ui.month) ? `<button class="recap-card seen" data-action="openRecap" data-mk="${ui.month}"><span class="rc-ring"><span>✨</span></span><span class="t"><b>${isCurrent ? 'Месяц пока что' : `Итоги: ${monthTitle(ui.month).toLowerCase()}`}</b><small>в стиле сторис — для двоих</small></span><span class="rc-go">›</span></button>` : ''}
-    <div class="seg full">
-      <button data-action="analyticsType" data-type="expense" class="${type === 'expense' ? 'on' : ''}">Расходы</button>
-      <button data-action="analyticsType" data-type="income" class="${type === 'income' ? 'on' : ''}">Доходы</button>
-    </div>
-    <div class="chips">${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}</div>
-    ${aiCard()}
-    ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
+    <div class="chips scroll">${typeChip('expense', 'Расходы')}${typeChip('income', 'Доходы')}<span class="chip-sep"></span>${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}<span class="chip-sep"></span>${modeChips}</div>
     ${cats.length ? card('', '', `
       <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 210, stroke: 20 })}</div>
       <div>${cats.map((c) => {
@@ -322,6 +368,9 @@ function analyticsMonth(modeSeg) {
           <span class="t"><b>${esc(c.cat.name)}</b><small>${pct(c.total, total)}%${ch !== null && Math.abs(ch) >= 5 ? ` · <span class="${bad(ch) ? 'neg' : 'pos'}">${ch > 0 ? '↑' : '↓'}${Math.abs(ch)}%</span>` : ''}</small></span>
           <span class="v num">${money(c.total, { compact: true })}</span></button>`;
       }).join('')}</div>`) : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ничего нет`)}
+    ${recapBtn}
+    ${aiCard()}
+    ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
     ${cats.length ? card('По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1 })) : ''}
     ${card('Полгода', '', `
       ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--accent)', name: 'Расходы' }], { active: 5 })}

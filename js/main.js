@@ -45,13 +45,14 @@ function render() {
     default: html = homeView();
   }
   view.innerHTML = html;
+  view.dataset.page = page;
   hydratePhotos(view);
   fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
 
   document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
-    const on = b.dataset.tab === page;
+    const on = b.dataset.tab === page || (page === 'analytics' && b.dataset.tab === 'ops');
     b.classList.toggle('on', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
@@ -209,6 +210,7 @@ registerActions({
   analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
   noop: () => {},
   analyticsMode: ({ v }) => { ui.analyticsMode = v; render(); },
+  analyticsModeGo: ({ v }) => { ui.analyticsMode = v; ui.month = monthKey(); location.hash = '#/analytics'; render(); },
   setYear: ({ v }) => { ui.year = v; render(); },
   calDay: ({ date }) => { ui.calDay = ui.calDay === date ? '' : date; render(); },
   fcDays: ({ v }) => { ui.fc = { ...(ui.fc || {}), days: Number(v) }; render(); },

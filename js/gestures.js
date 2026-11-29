@@ -9,7 +9,7 @@ import { openSheet, closeSheet, haptic, toast } from './ui.js';
 import * as forms from './forms.js';
 import { inputValue, money } from './utils.js';
 
-const TABS = ['home', 'ops', 'wishes', 'money', 'analytics'];
+const TABS = ['home', 'ops', 'analytics', 'wishes', 'money'];
 const LONG = 480;          // мс до долгого нажатия
 const ROW_ACT = 96;        // px — свайп операции срабатывает
 const TAB_ACT = 80;        // px — свайп между вкладками

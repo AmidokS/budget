@@ -27,7 +27,7 @@ export function insights(person = store.me()) {
     if (w.occasion && w.occasion !== 'other') { d.setFullYear(now.getFullYear()); if (d < new Date(nowIso + 'T00:00:00')) d.setFullYear(now.getFullYear() + 1); }
     const days = Math.round((d - new Date(nowIso + 'T00:00:00')) / 864e5);
     if (days >= 0 && days <= 14) {
-      out.push({ tone: 'warn', icon: '🎁', text: `${days === 0 ? 'Сегодня' : `Через ${days} ${plural(days, 'день', 'дня', 'дней')}`} у ${store.personName(pid)} повод — в списке желаний есть «${w.name}»${w.price ? ` (≈ ${money(w.price, { compact: true })})` : ''}.`, sub: 'Откройте «Желания» и отметьте «🤫 Дарю я»' });
+      out.push({ tone: 'warn', icon: '🎁', text: `${store.personName(pid)}: повод ${days === 0 ? 'сегодня' : `через ${days} ${plural(days, 'день', 'дня', 'дней')}`}. В списке желаний есть «${w.name}»${w.price ? ` (≈ ${money(w.price, { compact: true })})` : ''}.`, sub: 'Откройте «Желания» и отметьте «🤫 Дарю я»' });
       break;
     }
   }
