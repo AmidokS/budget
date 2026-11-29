@@ -244,7 +244,12 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .field { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
 .field > .label, .field .label { font-size: 13px; font-weight: 650; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; }
 form > .field:first-child { margin-top: 0; }
-.form-actions { display: flex; gap: 10px; margin-top: 24px; position: sticky; bottom: 0; padding: 10px 0 4px; background: var(--card); }
+.form-actions {
+  /* Нижняя панель с кнопкой: на всю ширину окна и вплотную к нижнему краю (перекрывает отступы окна) */
+  display: flex; gap: 10px; position: sticky; bottom: calc(-18px - var(--safe-b)); z-index: 2;
+  margin: 24px -22px calc(-18px - var(--safe-b)); padding: 12px 22px calc(14px + var(--safe-b));
+  background: var(--card); border-top: 1px solid var(--line);
+}
 
 .amount-field { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-top: 16px; cursor: text; padding: 8px 0 4px; }
 .amount-field input { width: 2ch; min-width: 1.2ch; max-width: 85%; border: 0; background: none; outline: none; text-align: center; padding: 0; font-size: 60px; font-weight: 750; letter-spacing: -.045em; font-variant-numeric: tabular-nums; color: var(--text); caret-color: var(--accent); }
@@ -288,13 +293,13 @@ form > .field:first-child { margin-top: 0; }
 .sheet:not([open]) { display: none; }
 .sheet::backdrop { background: transparent; }
 .sheet.in { background: rgba(0, 0, 0, .6); }
-.sheet-inner { width: 100%; max-width: 520px; max-height: 94dvh; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-bottom: 0; border-radius: 30px 30px 0 0; transform: translateY(100%); transition: transform .3s var(--ease); padding-bottom: var(--safe-b); }
+.sheet-inner { width: 100%; max-width: 520px; max-height: 94dvh; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-bottom: 0; border-radius: 30px 30px 0 0; transform: translateY(100%); transition: transform .3s var(--ease); }
 .sheet.in .sheet-inner { transform: translateY(0); }
 .sheet-grip { width: 38px; height: 5px; border-radius: 99px; background: var(--line); margin: 10px auto 0; flex: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 4px 22px; flex: none; }
 .sheet-head h2 { font-size: 21px; font-weight: 720; letter-spacing: -.02em; }
 .sheet-head .icon-btn { width: 38px; height: 38px; }
-.sheet-body { padding: 10px 22px 18px; overflow-y: auto; overscroll-behavior: contain; }
+.sheet-body { padding: 10px 22px calc(18px + var(--safe-b)); overflow-y: auto; overscroll-behavior: contain; }
 
 /* ---------- Уведомления ---------- */
 
