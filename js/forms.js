@@ -2,6 +2,7 @@
 
 import * as store from './store.js';
 import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
+import { celebrate } from './fx.js';
 import { esc, money, today, addDays, parseAmount, getCurrency, monthGen, weekdayName, shortDate } from './utils.js';
 
 const currencySymbol = () => {
@@ -139,8 +140,8 @@ export function transactionSheet(tx = null, preset = {}) {
         });
         store.setLocal('lastPerson', form.person.value);
         store.setLocal('lastType', type);
-        haptic();
         closeSheet();
+        if (!editing) celebrate(); else haptic();
         toast(editing ? 'Сохранено' : `${type === 'income' ? 'Доход' : 'Расход'} ${money(value)} добавлен`, { type: 'success' });
         checkBudget(rec);
       });
@@ -335,7 +336,7 @@ export function goalTransferSheet(goal, tx = null, direction = 'in') {
         haptic();
         closeSheet();
         const after = goal ? store.goalSaved(goal) : 0;
-        if (goal && dir === 'in' && after >= goal.target && saved < goal.target) toast(`🎉 Цель «${goal.name}» достигнута!`, { type: 'success', timeout: 6000 });
+        if (goal && dir === 'in' && after >= goal.target && saved < goal.target) { celebrate(true); toast(`🎉 Цель «${goal.name}» достигнута!`, { type: 'success', timeout: 6000 }); }
         else toast(dir === 'in' ? `Отложено ${money(v)}` : `Снято ${money(v)}`, { type: 'success' });
       });
       body.querySelector('#gtDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });

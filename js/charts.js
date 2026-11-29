@@ -12,7 +12,7 @@ export function donut(segments, { size = 180, stroke = 22, center = '' } = {}) {
   const arcs = total > 0 ? segments.map((s) => {
     const len = (s.value / total) * c;
     const dash = Math.max(0, len - gap);
-    const el = `<circle r="${r}" cx="${size / 2}" cy="${size / 2}" fill="none" stroke="${s.color}" stroke-width="${stroke}"
+    const el = `<circle class="arc" r="${r}" cx="${size / 2}" cy="${size / 2}" fill="none" stroke="${s.color}" stroke-width="${stroke}"
       stroke-dasharray="${dash} ${c - dash}" stroke-dashoffset="${-offset}" stroke-linecap="butt"><title>${esc(s.label)}: ${money(s.value)}</title></circle>`;
     offset += len;
     return el;
@@ -36,7 +36,7 @@ export function bars(data, series, { height = 160, active = -1 } = {}) {
     const x0 = i * W + (W - bw * n - (n - 1) * 1.2) / 2;
     const rects = d.values.map((v, j) => {
       const h = Math.max(v > 0 ? 1.5 : 0, (v / max) * (height - 26));
-      return `<rect x="${x0 + j * (bw + 1.2)}%" y="${height - 20 - h}" width="${bw}%" height="${h}" rx="3" fill="${series[j].color}" opacity="${active === -1 || active === i ? 1 : 0.45}"><title>${esc(d.label)} · ${esc(series[j].name)}: ${money(v)}</title></rect>`;
+      return `<rect class="bv" style="--i:${i * n + j}" x="${x0 + j * (bw + 1.2)}%" y="${height - 20 - h}" width="${bw}%" height="${h}" rx="4" fill="${series[j].color}" opacity="${active === -1 || active === i ? 1 : 0.45}"><title>${esc(d.label)} · ${esc(series[j].name)}: ${money(v)}</title></rect>`;
     }).join('');
     return `${rects}<text x="${i * W + W / 2}%" y="${height - 4}" text-anchor="middle" class="axis${active === i ? ' on' : ''}">${esc(d.label)}</text>`;
   }).join('');
@@ -49,14 +49,14 @@ export function dayBars(values, { height = 110, color = 'var(--expense)', todayI
   const W = 100 / values.length;
   const rects = values.map((v, i) => {
     const h = Math.max(v > 0 ? 2 : 0, (v / max) * (height - 22));
-    return `<rect x="${i * W + W * 0.15}%" y="${height - 18 - h}" width="${W * 0.7}%" height="${h}" rx="2" fill="${color}" opacity="${i === todayIndex ? 1 : 0.75}"><title>${i + 1}: ${money(v)}</title></rect>`;
+    return `<rect class="bv" style="--i:${i}" x="${i * W + W * 0.15}%" y="${height - 18 - h}" width="${W * 0.7}%" height="${h}" rx="2" fill="${color}" opacity="${i === todayIndex ? 1 : 0.75}"><title>${i + 1}: ${money(v)}</title></rect>`;
   }).join('');
   const labels = [1, 10, 20, values.length].map((d) => `<text x="${(d - 0.5) * W}%" y="${height - 3}" text-anchor="middle" class="axis">${d}</text>`).join('');
   return `<svg class="bars" width="100%" height="${height}">${rects}${labels}</svg>`;
 }
 
-export function progress(value, max, { color = 'var(--accent)', warnAt = 0.8 } = {}) {
+export function progress(value, max, { color = '', warnAt = 0.8 } = {}) {
   const p = max > 0 ? value / max : 0;
   const cls = p >= 1 ? 'over' : p >= warnAt ? 'warn' : '';
-  return `<div class="progress ${cls}"><span style="width:${Math.min(100, p * 100)}%;${cls ? '' : `background:${color}`}"></span></div>`;
+  return `<div class="progress ${cls}"><span style="width:${Math.min(100, p * 100)}%;${cls || !color ? '' : `background:${color}`}"></span></div>`;
 }

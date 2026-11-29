@@ -5,6 +5,8 @@ import * as sync from './sync.js';
 import { ui, registerActions, toast, confirmDialog, icon, closeSheet } from './ui.js';
 import * as forms from './forms.js';
 import { homeView, opsView, analyticsView, goalsView, settingsView, syncStatusText } from './views.js';
+import { applyTheme } from './theme.js';
+import * as fx from './fx.js';
 import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce } from './utils.js';
 
 store.load();
@@ -12,7 +14,7 @@ setCurrency(store.shared().currency);
 
 let syncState = { status: 'off', pending: 0 };
 const TABS = ['home', 'ops', 'analytics', 'goals'];
-const TITLES = { home: 'Наш бюджет', ops: 'Операции', analytics: 'Аналитика', goals: 'Цели', settings: 'Настройки' };
+const TITLES = { home: 'Главная', ops: 'Операции', analytics: 'Аналитика', goals: 'Цели', settings: 'Настройки' };
 
 const route = () => {
   const [page = 'home', sub = ''] = location.hash.replace(/^#\/?/, '').split('/');
@@ -37,6 +39,7 @@ function render() {
     default: html = homeView();
   }
   view.innerHTML = html;
+  fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   document.getElementById('pageTitle').textContent = TITLES[page];
 
@@ -56,7 +59,7 @@ function render() {
 function renderSyncPill() {
   const pill = document.getElementById('syncPill');
   const st = syncStatusText(syncState);
-  pill.className = `sync-pill ${st.cls}`;
+  pill.className = `round sync-pill ${st.cls}`;
   pill.title = st.text;
   pill.innerHTML = `${icon(st.cls === 'off' || st.cls === 'err' ? 'cloudOff' : 'cloud', 18)}<span class="status-dot ${st.cls}"></span>`;
 }
@@ -137,7 +140,7 @@ function handleJoinLink() {
 
 registerActions({
   go: ({ to }) => { location.hash = '#/' + to; },
-  tab: ({ tab }) => { location.hash = '#/' + tab; },
+  tab: ({ tab }, el) => { location.hash = '#/' + tab; fx.bounceTab(el); },
   month: ({ d }) => { const next = shiftMonth(ui.month, Number(d)); if (next <= monthKey()) { ui.month = next; render(); } },
   monthNow: () => { ui.month = monthKey(); render(); },
   setMonth: ({ k }) => { ui.month = k; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
@@ -170,6 +173,7 @@ registerActions({
   editRec: ({ id }) => forms.recurringSheet(store.get('recurring', id)),
 
   theme: ({ v }) => { store.setLocal('theme', v); applyTheme(); },
+  palette: ({ i }) => { store.setLocal('palette', Number(i)); applyTheme(); },
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },
   copyFamily: async () => {
     try { await navigator.clipboard.writeText(sync.familyId()); toast('Код скопирован', { type: 'success' }); } catch { toast('Не удалось скопировать', { type: 'error' }); }
@@ -197,16 +201,6 @@ registerActions({
     download(`budget-${today()}.csv`, csv, 'text/csv;charset=utf-8');
   },
 });
-
-// ---------- Тема ----------
-
-function applyTheme() {
-  const t = store.getLocal('theme') || 'auto';
-  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]').content = dark ? '#0f1020' : '#f5f5fa';
-}
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 // ---------- Запуск ----------
 

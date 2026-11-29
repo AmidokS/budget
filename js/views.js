@@ -3,19 +3,35 @@
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
+import { PALETTES, paletteIndex, swatch } from './theme.js';
 import { donut, bars, dayBars, progress } from './charts.js';
 import {
-  esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, shortDate, pct, plural, monthShort, parseDate,
+  esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen,
 } from './utils.js';
 
 // ---------- Общие куски ----------
 
-export function monthSwitcher() {
+/** Карточка с круглым значком и заголовком (как в «Учёте работы»). */
+export function card(ic, title, trailing, body, { flush = false, cls = '' } = {}) {
+  const head = title
+    ? `<div class="card-head">${ic ? `<span class="badge">${icon(ic, 18)}</span>` : ''}<h3>${title}</h3>${trailing || ''}</div>`
+    : '';
+  return `<section class="card ${flush ? 'flush' : ''} ${cls}">${head}${body}</section>`;
+}
+
+const tile = (label, value, sub = '', attrs = '', cls = '') =>
+  `<button class="tile ${cls}" ${attrs}><span class="l">${label}</span><span class="v">${value}</span>${sub ? `<span class="s">${sub}</span>` : ''}</button>`;
+
+export function monthSwitcher(sub) {
   const isCurrent = ui.month === monthKey();
-  return `<div class="month-switch">
-    <button class="icon-btn" data-action="month" data-d="-1" aria-label="Предыдущий месяц">${icon('left')}</button>
-    <button class="month-title" data-action="monthNow" ${isCurrent ? 'disabled' : ''}>${monthTitle(ui.month)}${isCurrent ? '' : `<small>вернуться к текущему</small>`}</button>
-    <button class="icon-btn" data-action="month" data-d="1" aria-label="Следующий месяц" ${isCurrent ? 'disabled' : ''}>${icon('right')}</button>
+  const now = new Date();
+  const t2 = isCurrent
+    ? `<div class="t2">${sub || `Сегодня ${now.getDate()} ${monthGen(now.getMonth())}`}</div>`
+    : `<div class="t2 link">К текущему месяцу</div>`;
+  return `<div class="navhead">
+    <button class="round" data-action="month" data-d="-1" aria-label="Предыдущий месяц">${icon('left')}</button>
+    <button class="nav-label" data-action="monthNow" ${isCurrent ? 'disabled style="opacity:1;cursor:default"' : ''}><div class="t1">${monthTitle(ui.month)}</div>${t2}</button>
+    <button class="round" data-action="month" data-d="1" aria-label="Следующий месяц" ${isCurrent ? 'disabled' : ''}>${icon('right')}</button>
   </div>`;
 }
 
@@ -27,9 +43,9 @@ export function txRow(t) {
   const who = store.shared().people.find((p) => p.id === t.person);
   const sub = [t.note, t.type === 'goal' ? (t.amount >= 0 ? 'в копилку' : 'из копилки') : ''].filter(Boolean).join(' · ');
   return `<button class="tx" data-action="editTx" data-id="${esc(t.id)}">
-    <span class="tx-ico" style="--c:${cat.color}">${esc(cat.icon)}</span>
+    <span class="cat-ico" style="--c:${cat.color}">${esc(cat.icon)}</span>
     <span class="tx-main">
-      <span class="tx-title">${esc(cat.name)}${t.recurringId ? ` <span class="tag">${icon('repeat', 12)}</span>` : ''}</span>
+      <span class="tx-title">${esc(cat.name)}${t.recurringId ? ` <span class="tag">${icon('repeat', 13)}</span>` : ''}</span>
       ${sub ? `<span class="tx-sub">${esc(sub)}</span>` : ''}
     </span>
     <span class="tx-right">
@@ -45,19 +61,18 @@ function groupByDay(txs) {
   return [...m.entries()];
 }
 
-function txList(txs, { limit } = {}) {
-  const shown = limit ? txs.slice(0, limit) : txs;
-  return groupByDay(shown).map(([date, items]) => {
+function txList(txs) {
+  return groupByDay(txs).map(([date, items]) => {
     const net = items.reduce((s, t) => s + (t.type === 'income' ? t.amount : t.type === 'expense' ? -t.amount : 0), 0);
     return `<section class="day">
       <header class="day-head"><span>${dayTitle(date)}</span><span class="${net > 0 ? 'pos' : ''}">${net ? money(net, { sign: true }) : ''}</span></header>
-      <div class="card list">${items.map(txRow).join('')}</div>
+      <div class="card flush">${items.map(txRow).join('')}</div>
     </section>`;
   }).join('');
 }
 
 const empty = (emoji, title, text, btn = '') => `<div class="empty">
-  <div class="empty-emoji">${emoji}</div><h3>${title}</h3><p class="muted">${text}</p>${btn}</div>`;
+  <div class="empty-ico">${emoji}</div><h3>${title}</h3><p class="muted">${text}</p>${btn}</div>`;
 
 // ---------- Главная ----------
 
@@ -73,30 +88,25 @@ export function homeView() {
 
   if (!all.length) {
     return `<div class="view">
-      <div class="hero welcome">
-        <div class="hero-emoji">👋</div>
-        <h1>Добро пожаловать!</h1>
-        <p>Здесь вы вдвоём ведёте общий бюджет: доходы, траты, лимиты и цели. Всё синхронизируется между телефонами.</p>
-        <button class="btn primary big" data-action="addTx">${icon('plus')} Добавить первую операцию</button>
-        <button class="btn ghost big" data-action="go" data-to="settings/family">${icon('users')} Подключить второй телефон</button>
+      <div class="hero" style="text-align:center;align-items:center;gap:12px;padding:32px 22px">
+        <div style="font-size:52px">👋</div>
+        <div class="big" style="font-size:28px">Добро пожаловать!</div>
+        <p class="sub" style="justify-content:center;max-width:340px">Здесь вы вдвоём ведёте общий бюджет: доходы, траты, лимиты и цели. Всё синхронизируется между телефонами.</p>
       </div>
+      <button class="btn primary big" data-action="addTx">${icon('plus')} Добавить первую операцию</button>
+      <button class="btn tonal big" data-action="go" data-to="settings/family">${icon('users')} Подключить второй телефон</button>
     </div>`;
   }
 
-  // Лимит месяца
+  // Лимит месяца — внутри главной плашки
   let limitBlock = '';
   if (totalLimit > 0) {
     const left = totalLimit - t.expense;
-    const dim = daysInMonth(ui.month);
-    const daysLeft = isCurrent ? dim - new Date().getDate() + 1 : 0;
-    limitBlock = `<div class="card pad" data-action="editTotalLimit" role="button">
-      <div class="row between"><span class="muted">Лимит на месяц</span><span class="${left < 0 ? 'neg' : ''}"><b>${money(t.expense, { compact: true })}</b> <span class="muted">из ${money(totalLimit, { compact: true })}</span></span></div>
-      ${progress(t.expense, totalLimit)}
-      <div class="row between small muted mt-s">
-        <span>${left >= 0 ? `Осталось ${money(left)}` : `Перерасход ${money(-left)}`}</span>
-        ${isCurrent && left > 0 ? `<span>≈ ${money(left / daysLeft, { compact: true })} в день</span>` : ''}
-      </div>
-    </div>`;
+    const daysLeft = isCurrent ? daysInMonth(ui.month) - new Date().getDate() + 1 : 0;
+    limitBlock = `<hr>
+      <div class="row between small"><span>Лимит ${money(t.expense, { compact: true })} из ${money(totalLimit, { compact: true })}</span>
+        <span>${left >= 0 ? (isCurrent ? `≈ ${money(left / daysLeft, { compact: true })} в день` : `осталось ${money(left, { compact: true })}`) : `перерасход ${money(-left, { compact: true })}`}</span></div>
+      ${progress(t.expense, totalLimit)}`;
   }
 
   // Лимиты по категориям
@@ -107,29 +117,28 @@ export function homeView() {
     return { b, cat, spent, p: spent / b.limit };
   }).filter(Boolean).sort((a, b) => b.p - a.p);
 
-  const budgetBlock = budgets.length ? `<section>
-    <div class="section-head"><h2>Лимиты</h2><button class="link" data-action="go" data-to="settings/budgets">Настроить</button></div>
-    <div class="card list">${budgets.slice(0, 5).map(({ b, cat, spent, p }) => `
-      <button class="budget-row" data-action="filterCat" data-id="${cat.id}">
-        <span class="tx-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
+  const budgetBlock = budgets.length ? card('wallet', 'Лимиты', `<button class="link" data-action="go" data-to="settings/budgets">Настроить</button>`,
+    budgets.slice(0, 5).map(({ b, cat, spent, p }) => `
+      <button class="list-row" data-action="filterCat" data-id="${cat.id}">
+        <span class="cat-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
         <span class="grow">
           <span class="row between"><span>${esc(cat.name)}</span><span class="small ${p >= 1 ? 'neg' : 'muted'}">${money(spent, { compact: true })} / ${money(b.limit, { compact: true })}</span></span>
-          ${progress(spent, b.limit, { color: cat.color })}
+          ${progress(spent, b.limit)}
         </span>
-      </button>`).join('')}</div>
-  </section>` : '';
+      </button>`).join(''), { flush: true }) : '';
 
   // Топ категорий
   const top = store.byCategory(month, 'expense');
   const topMax = top[0]?.total || 1;
-  const topBlock = top.length ? `<section>
-    <div class="section-head"><h2>Куда уходят деньги</h2><button class="link" data-action="go" data-to="analytics">Подробнее</button></div>
-    <div class="card pad">${top.slice(0, 5).map((c) => `
-      <button class="bar-row" data-action="filterCat" data-id="${esc(c.id)}">
-        <span class="bar-label"><span>${esc(c.cat.icon)} ${esc(c.cat.name)}</span><b>${money(c.total, { compact: true })}</b></span>
-        <span class="bar-track"><span style="width:${(c.total / topMax) * 100}%;background:${c.cat.color}"></span></span>
-      </button>`).join('')}</div>
-  </section>` : '';
+  const topBlock = top.length ? card('chart', 'Куда уходят деньги', `<button class="link" data-action="go" data-to="analytics">Все</button>`,
+    top.slice(0, 5).map((c) => `
+      <button class="list-row" data-action="filterCat" data-id="${esc(c.id)}">
+        <span class="cat-ico sm" style="--c:${c.cat.color}">${esc(c.cat.icon)}</span>
+        <span class="grow">
+          <span class="row between"><span>${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></span>
+          <span class="progress"><span style="width:${(c.total / topMax) * 100}%;background:${c.cat.color}"></span></span>
+        </span>
+      </button>`).join(''), { flush: true }) : '';
 
   // Кто сколько
   const byPerson = people.map((p) => ({
@@ -137,47 +146,38 @@ export function homeView() {
     inc: month.filter((x) => x.type === 'income' && x.person === p.id).reduce((s, x) => s + x.amount, 0),
   }));
 
+  const recent = month.slice(0, 5);
+
   return `<div class="view">
     ${monthSwitcher()}
     <div class="hero">
-      <div class="hero-label">Баланс</div>
-      <div class="hero-value ${bal < 0 ? 'neg' : ''}">${money(bal)}</div>
-      ${inGoals > 0 ? `<div class="hero-sub">${icon('piggy', 16)} ещё ${money(inGoals)} в копилках</div>` : ''}
-      <div class="hero-stats">
-        <button class="stat" data-action="filterType" data-type="income">
-          <span class="stat-ico pos">${icon('arrowDown', 16)}</span>
-          <span><span class="stat-label">Доходы</span><span class="stat-value">${money(t.income, { compact: true })}</span></span>
-        </button>
-        <button class="stat" data-action="filterType" data-type="expense">
-          <span class="stat-ico neg">${icon('arrowUp', 16)}</span>
-          <span><span class="stat-label">Расходы</span><span class="stat-value">${money(t.expense, { compact: true })}</span></span>
-        </button>
-      </div>
+      <span class="lbl">Баланс</span>
+      <span class="big ${bal < 0 ? 'neg' : ''}" data-count="${bal}">${money(bal)}</span>
+      ${inGoals > 0 ? `<span class="sub">${icon('piggy', 16)} ещё ${money(inGoals)} в копилках</span>` : ''}
+      ${limitBlock}
     </div>
-    ${limitBlock}
-    ${byPerson.some((x) => x.exp || x.inc) ? `<div class="people-row">${byPerson.map(({ p, exp, inc }) => `
-      <button class="person-card" data-action="filterPerson" data-id="${esc(p.id)}" style="--c:${p.color}">
-        <span class="avatar">${esc(p.name[0] || '?')}</span>
-        <span class="grow"><span class="small muted">${esc(p.name)}</span>
-          <span class="person-nums"><span class="pos">+${money(inc, { compact: true })}</span><span>−${money(exp, { compact: true })}</span></span></span>
-      </button>`).join('')}</div>` : ''}
+    <div class="tiles">
+      ${tile(`${icon('arrowDown', 16)} Доходы`, `<span class="pos">${money(t.income, { compact: true })}</span>`, `за ${monthTitle(ui.month).toLowerCase()}`, 'data-action="filterType" data-type="income"')}
+      ${tile(`${icon('arrowUp', 16)} Расходы`, money(t.expense, { compact: true }), t.income ? `${pct(t.expense, t.income)}% от доходов` : `за ${monthTitle(ui.month).toLowerCase()}`, 'data-action="filterType" data-type="expense"')}
+      ${byPerson.some((x) => x.exp || x.inc) ? byPerson.map(({ p, exp, inc }) => tile(
+        `<span class="avatar" style="--c:${p.color}">${esc(p.name[0] || '?')}</span> ${esc(p.name)}`,
+        `−${money(exp, { compact: true })}`, `доход +${money(inc, { compact: true })}`,
+        `data-action="filterPerson" data-id="${esc(p.id)}"`,
+      )).join('') : ''}
+    </div>
     ${budgetBlock}
     ${topBlock}
-    <section>
-      <div class="section-head"><h2>Последние операции</h2><button class="link" data-action="go" data-to="ops">Все</button></div>
-      ${month.length ? txList(month, { limit: 6 }) : `<div class="card pad muted center">В этом месяце операций пока нет</div>`}
-    </section>
-    ${goals.length ? `<section>
-      <div class="section-head"><h2>Цели</h2><button class="link" data-action="go" data-to="goals">Все</button></div>
-      <div class="goal-strip">${goals.filter((g) => !g.done).slice(0, 4).map((g) => {
+    ${card('list', 'Последние операции', `<button class="link" data-action="go" data-to="ops">Все</button>`,
+      recent.length ? recent.map(txRow).join('') : `<p class="muted center" style="padding:8px 16px 14px">В этом месяце операций пока нет</p>`, { flush: true })}
+    ${goals.length ? card('target', 'Цели', `<button class="link" data-action="go" data-to="goals">Все</button>`,
+      `<div class="goal-strip">${goals.filter((g) => store.goalSaved(g) < g.target).slice(0, 4).map((g) => {
         const s = store.goalSaved(g);
         return `<button class="goal-mini" data-action="goalIn" data-id="${g.id}">
-          <span class="goal-mini-ico">${esc(g.icon || '🎯')}</span>
+          <span class="goal-mini-top"><span>${esc(g.icon || '🎯')}</span><b>${pct(s, g.target)}%</b></span>
           <span class="small ellipsis">${esc(g.name)}</span>
-          <b>${pct(s, g.target)}%</b>${progress(s, g.target, { warnAt: 99 })}
+          ${progress(s, g.target, { warnAt: 99 })}
         </button>`;
-      }).join('')}</div>
-    </section>` : ''}
+      }).join('') || '<p class="muted small">Все цели достигнуты 🎉</p>'}</div>`) : ''}
   </div>`;
 }
 
@@ -201,24 +201,23 @@ export function opsView() {
   const people = [...store.shared().people, { id: store.COMMON, name: 'Общее' }];
   const cat = f.categoryId && (store.get('categories', f.categoryId) || { name: 'Категория', icon: '' });
 
-  const chip = (group, value, label) => `<button class="chip-btn ${f[group] === value ? 'on' : ''}" data-action="setFilter" data-group="${group}" data-value="${esc(value)}">${label}</button>`;
+  const chip = (group, value, label) => `<button class="chip-btn ${f[group] === value ? 'on' : ''}" data-action="setFilter" data-group="${group}" data-value="${esc(value)}">${f[group] === value ? icon('check', 16) : ''}${label}</button>`;
 
   return `<div class="view">
-    <div class="search">
-      ${icon('search', 18)}
-      <input type="search" id="searchInput" placeholder="Поиск по комментарию, категории, сумме" value="${esc(f.q)}" enterkeyhint="search">
-    </div>
+    <label class="search">
+      ${icon('search', 20)}
+      <input type="search" id="searchInput" placeholder="Поиск: комментарий, категория, сумма" value="${esc(f.q)}" enterkeyhint="search">
+    </label>
     <div class="chips scroll">
       ${chip('type', 'all', 'Все')}${chip('type', 'expense', 'Расходы')}${chip('type', 'income', 'Доходы')}${chip('type', 'goal', 'Копилки')}
       <span class="sep"></span>
       ${chip('person', 'all', 'Все люди')}${people.map((p) => chip('person', p.id, esc(p.name))).join('')}
     </div>
-    ${cat ? `<div class="chips"><button class="chip-btn on" data-action="clearCat">${esc(cat.icon)} ${esc(cat.name)} ${icon('x', 14)}</button></div>` : ''}
-    ${q ? `<p class="muted small">Поиск по всем месяцам · найдено ${txs.length}</p>` : monthSwitcher()}
-    <div class="summary-row">
-      <div><span class="muted small">Доходы</span><b class="pos">${money(tt.income)}</b></div>
-      <div><span class="muted small">Расходы</span><b>${money(tt.expense)}</b></div>
-      <div><span class="muted small">Итог</span><b class="${tt.net < 0 ? 'neg' : 'pos'}">${money(tt.net, { sign: true })}</b></div>
+    ${cat ? `<div class="chips"><button class="chip-btn on" data-action="clearCat">${esc(cat.icon)} ${esc(cat.name)} ${icon('x', 16)}</button></div>` : ''}
+    ${q ? `<p class="lead">Поиск по всем месяцам · найдено ${txs.length}</p>` : monthSwitcher()}
+    <div class="tiles">
+      ${tile('Доходы', `<span class="pos">${money(tt.income, { compact: true })}</span>`)}
+      ${tile('Расходы', money(tt.expense, { compact: true }), `итог ${money(tt.net, { sign: true, compact: true })}`)}
     </div>
     ${txs.length ? txList(txs) : empty('🔍', 'Ничего не найдено', q || f.type !== 'all' || f.person !== 'all' || f.categoryId ? 'Попробуйте изменить фильтры' : 'В этом месяце операций нет', `<button class="btn primary" data-action="addTx">${icon('plus')} Добавить</button>`)}
   </div>`;
@@ -238,14 +237,13 @@ export function analyticsView() {
   const prevTotal = [...prevCats.values()].reduce((s, v) => s + v, 0);
   const diff = prevTotal ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
   const isCurrent = ui.month === monthKey();
+  const bad = (d) => (type === 'expense' ? d > 0 : d < 0);
 
-  // 6 месяцев
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5));
   const series = months.map((k) => ({ k, ...store.totals(store.inMonth(all, k)) }));
   const avgExp = series.filter((s) => s.expense).reduce((a, s, _, arr) => a + s.expense / arr.length, 0);
   const avgInc = series.filter((s) => s.income).reduce((a, s, _, arr) => a + s.income / arr.length, 0);
 
-  // По дням
   const dim = daysInMonth(ui.month);
   const days = Array(dim).fill(0);
   for (const t of month) if (t.type === type) days[parseDate(t.date).getDate() - 1] += t.amount;
@@ -254,64 +252,50 @@ export function analyticsView() {
   const forecast = isCurrent && type === 'expense' ? perDay * dim : 0;
   const biggest = month.filter((t) => t.type === type).sort((a, b) => b.amount - a.amount)[0];
 
-  // По людям
   const people = [...store.shared().people, { id: store.COMMON, name: 'Общее', color: '#94a3b8' }];
   const byPerson = people.map((p) => ({ p, v: month.filter((t) => t.type === type && (t.person || store.COMMON) === p.id).reduce((s, t) => s + t.amount, 0) })).filter((x) => x.v > 0);
 
-  const center = `<span class="muted small">${type === 'expense' ? 'Расходы' : 'Доходы'}</span><b>${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${(type === 'expense' ? diff > 0 : diff < 0) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${monthShort(prevKey)}</span>` : ''}`;
+  const center = `<span class="muted small">${type === 'expense' ? 'Расходы' : 'Доходы'}</span><b data-count="${total}" data-compact="1">${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${bad(diff) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${monthShort(prevKey)}</span>` : ''}`;
 
   return `<div class="view">
-    ${monthSwitcher()}
-    <div class="segmented wide">
+    ${monthSwitcher('Итоги месяца')}
+    <div class="segmented">
       <button data-action="analyticsType" data-type="expense" class="${type === 'expense' ? 'on' : ''}">Расходы</button>
       <button data-action="analyticsType" data-type="income" class="${type === 'income' ? 'on' : ''}">Доходы</button>
     </div>
     ${cats.length ? `
-    <div class="card pad donut-card">
-      ${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center })}
+    ${card('', '', '', `
+      <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 200 })}</div>
       <div class="legend">${cats.map((c) => {
         const pv = prevCats.get(c.id);
         const ch = pv ? Math.round(((c.total - pv) / pv) * 100) : null;
         return `<button class="legend-row" data-action="filterCat" data-id="${esc(c.id)}" data-type="${type}">
-          <i class="dot" style="background:${c.cat.color}"></i>
-          <span class="grow ellipsis">${esc(c.cat.icon)} ${esc(c.cat.name)}</span>
-          ${ch !== null && Math.abs(ch) >= 5 ? `<span class="small ${(type === 'expense' ? ch > 0 : ch < 0) ? 'neg' : 'pos'}">${ch > 0 ? '↑' : '↓'}${Math.abs(ch)}%</span>` : ''}
+          <span class="cat-ico sm" style="--c:${c.cat.color}">${esc(c.cat.icon)}</span>
+          <span class="grow ellipsis">${esc(c.cat.name)}</span>
+          ${ch !== null && Math.abs(ch) >= 5 ? `<span class="small ${bad(ch) ? 'neg' : 'pos'}">${ch > 0 ? '↑' : '↓'}${Math.abs(ch)}%</span>` : ''}
           <span class="muted small w-pct">${pct(c.total, total)}%</span>
           <b>${money(c.total, { compact: true })}</b>
         </button>`;
-      }).join('')}</div>
+      }).join('')}</div>`)}
+    <div class="tiles">
+      ${tile('В среднем в день', money(perDay, { compact: true }), isCurrent ? `за ${daysPassed} ${plural(daysPassed, 'день', 'дня', 'дней')}` : '')}
+      ${forecast ? tile('Прогноз на месяц', money(forecast, { compact: true }), avgExp ? `обычно ${money(avgExp, { compact: true })}` : '') : ''}
+      ${biggest ? tile('Самая крупная', money(biggest.amount, { compact: true }), `${esc(store.categoryOf(biggest).name)}, ${shortDate(biggest.date)}`, `data-action="editTx" data-id="${esc(biggest.id)}"`, forecast ? 'wide' : '') : ''}
     </div>
-    <div class="insights">
-      <div class="insight"><span class="muted small">В среднем в день</span><b>${money(perDay, { compact: true })}</b></div>
-      ${forecast ? `<div class="insight"><span class="muted small">Прогноз на месяц</span><b>${money(forecast, { compact: true })}</b></div>` : ''}
-      ${biggest ? `<button class="insight wide" data-action="editTx" data-id="${esc(biggest.id)}"><span class="muted small">Самая крупная</span><b>${money(biggest.amount, { compact: true })}</b><span class="small muted ellipsis">${esc(store.categoryOf(biggest).name)}, ${shortDate(biggest.date)}</span></button>` : ''}
-    </div>
-    <section>
-      <div class="section-head"><h2>По дням</h2></div>
-      <div class="card pad">${dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1 })}</div>
-    </section>
-    ${byPerson.length > 1 ? `<section>
-      <div class="section-head"><h2>Кто ${type === 'expense' ? 'тратил' : 'заработал'}</h2></div>
-      <div class="card pad">
-        <div class="split-bar">${byPerson.map(({ p, v }) => `<span style="flex:${v};background:${p.color}"></span>`).join('')}</div>
-        <div class="split-legend">${byPerson.map(({ p, v }) => `<button data-action="filterPerson" data-id="${esc(p.id)}"><i class="dot" style="background:${p.color}"></i>${esc(p.name)} <b>${money(v, { compact: true })}</b> <span class="muted">${pct(v, total)}%</span></button>`).join('')}</div>
-      </div>
-    </section>` : ''}
+    ${card('calendar', 'По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1 }))}
+    ${byPerson.length > 1 ? card('users', `Кто ${type === 'expense' ? 'тратил' : 'заработал'}`, '', `
+      <div class="split-bar">${byPerson.map(({ p, v }) => `<span style="flex:${v};background:${p.color}"></span>`).join('')}</div>
+      <div class="split-legend">${byPerson.map(({ p, v }) => `<button data-action="filterPerson" data-id="${esc(p.id)}"><i class="dot" style="background:${p.color}"></i>${esc(p.name)} <b class="num">${money(v, { compact: true })}</b> <span class="muted">${pct(v, total)}%</span></button>`).join('')}</div>`) : ''}
     ` : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ${type === 'expense' ? 'расходов' : 'доходов'} нет`)}
-    <section>
-      <div class="section-head"><h2>Полгода</h2></div>
-      <div class="card pad">
-        ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--expense)', name: 'Расходы' }], { active: 5 })}
-        <div class="chart-legend">
-          <span><i class="dot" style="background:var(--income)"></i> Доходы</span>
-          <span><i class="dot" style="background:var(--expense)"></i> Расходы</span>
-        </div>
-        <p class="small muted mt-s">В среднем за месяц: доходы <b class="pos">${money(avgInc, { compact: true })}</b>, расходы <b>${money(avgExp, { compact: true })}</b></p>
-        <div class="table mt">${series.slice().reverse().filter((s) => s.income || s.expense).map((s) => `
-          <button class="table-row" data-action="setMonth" data-k="${s.k}"><span>${monthTitle(s.k)}</span><span class="pos">+${money(s.income, { compact: true })}</span><span>−${money(s.expense, { compact: true })}</span><b class="${s.net < 0 ? 'neg' : 'pos'}">${money(s.net, { sign: true, compact: true })}</b></button>`).join('')}
-        </div>
+    ${card('chart', 'Полгода', '', `
+      ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--expense)', name: 'Расходы' }], { active: 5 })}
+      <div class="chart-legend">
+        <span><i class="dot" style="background:var(--income)"></i> Доходы · ~${money(avgInc, { compact: true })}</span>
+        <span><i class="dot" style="background:var(--expense)"></i> Расходы · ~${money(avgExp, { compact: true })}</span>
       </div>
-    </section>
+      <div class="table">${series.slice().reverse().filter((s) => s.income || s.expense).map((s) => `
+        <button class="table-row" data-action="setMonth" data-k="${s.k}"><span>${monthTitle(s.k)}</span><span class="pos">+${money(s.income, { compact: true })}</span><span>−${money(s.expense, { compact: true })}</span><b class="num ${s.net < 0 ? 'neg' : 'pos'}">${money(s.net, { sign: true, compact: true })}</b></button>`).join('')}
+      </div>`)}
   </div>`;
 }
 
@@ -325,12 +309,13 @@ export function goalsView() {
     return `<div class="view">${empty('🎯', 'Копите на мечту', 'Создайте цель — отпуск, подушку безопасности или новую машину. Откладывайте понемногу и следите за прогрессом.', `<button class="btn primary" data-action="newGoal">${icon('plus')} Новая цель</button>`)}</div>`;
   }
   return `<div class="view">
-    <div class="hero compact">
-      <div class="hero-label">Накоплено во всех целях</div>
-      <div class="hero-value">${money(saved)}</div>
-      <div class="hero-sub">из ${money(target)} · на балансе ${money(store.balance())}</div>
+    <div class="hero">
+      <span class="lbl">Накоплено во всех целях</span>
+      <span class="big" data-count="${saved}">${money(saved)}</span>
+      <span class="sub">из ${money(target)} · свободно на балансе ${money(store.balance())}</span>
+      <hr>${progress(saved, target, { warnAt: 99 })}
     </div>
-    <div class="goals">${goals.map((g) => {
+    ${goals.map((g) => {
       const s = store.goalSaved(g);
       const left = Math.max(0, g.target - s);
       const done = s >= g.target;
@@ -347,16 +332,15 @@ export function goalsView() {
             <span class="small muted">${done ? '🎉 Цель достигнута!' : `Осталось ${money(left)}`}</span></span>
           <span class="goal-pct">${pct(s, g.target)}%</span>
         </button>
-        ${progress(s, g.target, { warnAt: 99, color: done ? 'var(--income)' : 'var(--accent)' })}
-        <div class="small mt-s"><b>${money(s)}</b> <span class="muted">из ${money(g.target)}</span></div>
-        ${hint ? `<div class="small muted">${hint}</div>` : ''}
-        <div class="row gap mt-s">
-          <button class="btn soft grow" data-action="goalIn" data-id="${g.id}">${icon('plus', 16)} Отложить</button>
-          <button class="btn ghost grow" data-action="goalOut" data-id="${g.id}" ${s <= 0 ? 'disabled' : ''}>Снять</button>
+        ${progress(s, g.target, { warnAt: 99 })}
+        <div class="goal-nums"><span><b>${money(s)}</b> <span class="muted">из ${money(g.target)}</span></span>${hint ? `<span class="muted">${hint}</span>` : ''}</div>
+        <div class="row gap">
+          <button class="btn primary grow" data-action="goalIn" data-id="${g.id}">${icon('plus', 18)} Отложить</button>
+          <button class="btn tonal grow" data-action="goalOut" data-id="${g.id}" ${s <= 0 ? 'disabled' : ''}>Снять</button>
         </div>
       </article>`;
-    }).join('')}</div>
-    <button class="btn ghost big mt" data-action="newGoal">${icon('plus')} Новая цель</button>
+    }).join('')}
+    <button class="btn tonal big" data-action="newGoal">${icon('plus')} Новая цель</button>
   </div>`;
 }
 
@@ -387,44 +371,35 @@ export function settingsView(sub, syncState) {
   const s = store.shared();
   const st = syncStatusText(syncState);
   const theme = store.getLocal('theme') || 'auto';
+  const pi = paletteIndex();
+  const n = store.list('transactions').length;
   return `<div class="view">
-    <h1 class="page-title">Настройки</h1>
-    <div class="card list">
-      ${navRow('settings/family', 'users', 'Семья и синхронизация', `<span class="status-dot ${st.cls}"></span>${esc(st.text)}`)}
-    </div>
-    <div class="card list">
+    ${card('', '', '', navRow('settings/family', 'users', 'Семья и синхронизация', `<span class="status-dot ${st.cls}"></span>${esc(st.text)}`), { flush: true })}
+    ${card('', '', '', `
       ${navRow('settings/categories', 'tag', 'Категории', `${store.categories().length} шт.`)}
       ${navRow('settings/budgets', 'wallet', 'Лимиты на месяц', store.budgets().length || s.totalLimit ? `${store.budgets().length + (s.totalLimit ? 1 : 0)} шт.` : 'не заданы')}
-      ${navRow('settings/recurring', 'repeat', 'Регулярные операции', `${store.recurring().length} шт.`)}
-    </div>
-    <h3 class="group-title">Участники</h3>
-    <div class="card pad">
-      ${s.people.map((p, i) => `<div class="row gap person-edit">
+      ${navRow('settings/recurring', 'repeat', 'Регулярные операции', `${store.recurring().length} шт.`)}`, { flush: true })}
+    ${card('palette', 'Оформление', '', `
+      <div class="muted small">Цвет: ${PALETTES[pi].name}</div>
+      <div class="swatches">${PALETTES.map((p, i) => `<button class="swatch ${i === pi ? 'on' : ''}" style="background:${swatch(p)}" data-action="palette" data-i="${i}" aria-label="${p.name}">${i === pi ? icon('check', 22) : ''}</button>`).join('')}</div>
+      <div class="muted small">Тема</div>
+      <div class="segmented">${[['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([v, l]) => `<button data-action="theme" data-v="${v}" class="${theme === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="muted small">Цвет и тема — у каждого на своём телефоне.</p>`)}
+    ${card('users', 'Участники', '', s.people.map((p, i) => `<div class="person-edit">
         <input type="color" value="${p.color}" data-person-color="${i}" aria-label="Цвет">
         <input class="input grow" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">
-      </div>`).join('')}
-    </div>
-    <h3 class="group-title">Вид</h3>
-    <div class="card pad">
-      <div class="row between"><span>Тема</span>
-        <div class="segmented small">${[['auto', 'Авто'], ['dark', 'Тёмная'], ['light', 'Светлая']].map(([v, l]) => `<button data-action="theme" data-v="${v}" class="${theme === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-      </div>
-      <div class="row between mt"><span>Валюта</span>
-        <select class="input auto" id="currencySelect">${['PLN', 'EUR', 'USD', 'UAH', 'RUB', 'BYN', 'KZT', 'GBP', 'CZK', 'GEL', 'TRY'].map((c) => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select>
-      </div>
-    </div>
-    <h3 class="group-title">Данные</h3>
-    <div class="card list">
+      </div>`).join(''))}
+    ${card('coins', 'Валюта', `<select class="input auto" id="currencySelect">${['PLN', 'EUR', 'USD', 'UAH', 'RUB', 'BYN', 'KZT', 'GBP', 'CZK', 'GEL', 'TRY'].map((c) => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select>`, '')}
+    ${card('', '', '', `
       <button class="nav-row" data-action="exportJson"><span class="nav-ico">${icon('download', 18)}</span><span class="grow"><span>Резервная копия</span><span class="small muted">Скачать все данные (JSON)</span></span></button>
-      <button class="nav-row" data-action="exportCsv"><span class="nav-ico">${icon('download', 18)}</span><span class="grow"><span>Экспорт в Excel</span><span class="small muted">Операции в CSV</span></span></button>
+      <button class="nav-row" data-action="exportCsv"><span class="nav-ico">${icon('table', 18)}</span><span class="grow"><span>Экспорт в Excel</span><span class="small muted">Операции в CSV</span></span></button>
       <label class="nav-row"><span class="nav-ico">${icon('upload', 18)}</span><span class="grow"><span>Восстановить из файла</span><span class="small muted">Подходит и бэкап старой версии</span></span>
-        <input type="file" accept=".json,application/json" id="importFile" hidden></label>
-    </div>
-    <p class="muted small center mt">Наш Бюджет 2.0 · ${store.list('transactions').length} ${plural(store.list('transactions').length, 'операция', 'операции', 'операций')}</p>
+        <input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { flush: true })}
+    <div class="footer"><div class="c1">Наш бюджет 2.1 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div></div>
   </div>`;
 }
 
-const backBar = (title) => `<div class="back-bar"><button class="icon-btn" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h1>${title}</h1></div>`;
+const backBar = (title) => `<div class="back-bar"><button class="round" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h1>${title}</h1></div>`;
 
 function familyView(syncState) {
   const fid = sync.familyId();
@@ -432,39 +407,32 @@ function familyView(syncState) {
   const last = syncState.lastSync ? new Date(syncState.lastSync).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
   return `<div class="view">
     ${backBar('Семья и синхронизация')}
-    <div class="card pad">
-      <div class="row gap"><span class="status-dot big ${st.cls}"></span><div class="grow"><b>${esc(st.text)}</b><div class="small muted">Последняя синхронизация: ${last}</div></div></div>
+    <div class="hero">
+      <span class="lbl row gap"><span class="status-dot big ${st.cls}"></span>${esc(st.text)}</span>
+      <span class="sub">Последняя синхронизация: ${last}</span>
     </div>
-    ${fid ? `
-    <h3 class="group-title">Код семьи</h3>
-    <div class="card pad">
-      <p class="small muted">Введите этот код на втором телефоне — и данные станут общими. Не показывайте его посторонним: по коду открывается доступ к вашему бюджету.</p>
+    ${fid ? card('link', 'Код семьи', '', `
+      <p class="muted small">Введите этот код на втором телефоне — и данные станут общими. Не показывайте его посторонним: по коду открывается доступ к вашему бюджету.</p>
       <div class="code-box"><code>${esc(fid)}</code></div>
-      <div class="row gap mt-s">
-        <button class="btn soft grow" data-action="copyFamily">${icon('copy', 16)} Скопировать</button>
-        <button class="btn soft grow" data-action="shareFamily">${icon('link', 16)} Ссылка-приглашение</button>
-      </div>
-    </div>` : `
-    <div class="card pad">
-      <h3>Как это работает</h3>
-      <p class="small muted">На одном телефоне создайте семью, на втором — введите её код. После этого все операции, цели и лимиты будут общими и обновляются мгновенно. Без интернета приложение тоже работает, изменения отправятся позже.</p>
-      <button class="btn primary big mt-s" data-action="createFamily">Создать семью</button>
-    </div>`}
-    <h3 class="group-title">${fid ? 'Сменить семью' : 'Уже есть код?'}</h3>
-    <div class="card pad">
+      <div class="row gap">
+        <button class="btn tonal grow" data-action="copyFamily">${icon('copy', 18)} Скопировать</button>
+        <button class="btn primary grow" data-action="shareFamily">${icon('share', 18)} Пригласить</button>
+      </div>`) : card('users', 'Как это работает', '', `
+      <p class="muted small">На одном телефоне создайте семью, на втором — введите её код или откройте ссылку-приглашение. После этого все операции, цели и лимиты будут общими и обновляются мгновенно. Без интернета приложение тоже работает, изменения отправятся позже.</p>
+      <button class="btn primary big" data-action="createFamily">Создать семью</button>`)}
+    ${card('', fid ? 'Сменить семью' : 'Уже есть код?', '', `
       <form id="joinForm" class="row gap">
         <input class="input grow" name="code" placeholder="Код семьи" autocapitalize="off" autocomplete="off" spellcheck="false" required>
         <button class="btn primary">Подключиться</button>
       </form>
-      ${fid ? `<button class="btn danger-ghost mt full" data-action="leaveFamily">Отключить синхронизацию на этом телефоне</button>` : ''}
-    </div>
+      ${fid ? `<button class="btn danger-ghost full" data-action="leaveFamily">Отключить синхронизацию на этом телефоне</button>` : ''}`)}
   </div>`;
 }
 
 function categoriesView() {
-  const block = (type, title) => `<h3 class="group-title row between"><span>${title}</span><button class="link" data-action="newCat" data-type="${type}">+ Добавить</button></h3>
-    <div class="card list">${store.categories(type).map((c) => `
-      <button class="nav-row" data-action="editCat" data-id="${c.id}"><span class="tx-ico sm" style="--c:${c.color}">${esc(c.icon)}</span><span class="grow">${esc(c.name)}</span>${icon('edit', 16)}</button>`).join('') || '<p class="pad muted">Пусто</p>'}</div>`;
+  const block = (type, title) => card(type === 'expense' ? 'arrowUp' : 'arrowDown', title, `<button class="link" data-action="newCat" data-type="${type}">+ Добавить</button>`,
+    store.categories(type).map((c) => `
+      <button class="nav-row" data-action="editCat" data-id="${c.id}"><span class="cat-ico sm" style="--c:${c.color}">${esc(c.icon)}</span><span class="grow">${esc(c.name)}</span>${icon('edit', 16)}</button>`).join('') || '<p class="muted" style="padding:0 16px 12px">Пусто</p>', { flush: true });
   return `<div class="view">${backBar('Категории')}${block('expense', 'Расходы')}${block('income', 'Доходы')}</div>`;
 }
 
@@ -473,20 +441,17 @@ function budgetsView() {
   const { totalLimit } = store.shared();
   const totalSpent = store.totals(month).expense;
   return `<div class="view">${backBar('Лимиты на месяц')}
-    <p class="muted small">Лимиты помогают не выходить за рамки. Когда расходы подходят к лимиту, приложение предупредит.</p>
-    <div class="card list">
-      <button class="nav-row" data-action="editTotalLimit"><span class="nav-ico">${icon('wallet', 18)}</span>
+    <p class="lead">Лимиты помогают не выходить за рамки. Когда расходы подходят к лимиту, приложение предупредит.</p>
+    ${card('', '', '', `<button class="nav-row" data-action="editTotalLimit"><span class="nav-ico">${icon('wallet', 18)}</span>
         <span class="grow"><span>Общий лимит</span><span class="small muted">${totalLimit ? `${money(totalSpent, { compact: true })} из ${money(totalLimit, { compact: true })} в этом месяце` : 'не задан'}</span>
-        ${totalLimit ? progress(totalSpent, totalLimit) : ''}</span></button>
-    </div>
-    <h3 class="group-title row between"><span>По категориям</span><button class="link" data-action="newBudget">+ Добавить</button></h3>
-    <div class="card list">${store.budgets().map((b) => {
+        ${totalLimit ? progress(totalSpent, totalLimit) : ''}</span></button>`, { flush: true })}
+    ${card('tag', 'По категориям', `<button class="link" data-action="newBudget">+ Добавить</button>`, store.budgets().map((b) => {
       const cat = store.get('categories', b.categoryId);
       if (!cat) return '';
       const spent = month.filter((t) => t.type === 'expense' && t.categoryId === b.categoryId).reduce((s, t) => s + t.amount, 0);
-      return `<button class="nav-row" data-action="editBudget" data-id="${b.id}"><span class="tx-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
-        <span class="grow"><span class="row between"><span>${esc(cat.name)}</span><span class="small muted">${money(spent, { compact: true })} / ${money(b.limit, { compact: true })}</span></span>${progress(spent, b.limit, { color: cat.color })}</span></button>`;
-    }).join('') || '<p class="pad muted small">Пока нет лимитов по категориям</p>'}</div>
+      return `<button class="nav-row" data-action="editBudget" data-id="${b.id}"><span class="cat-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
+        <span class="grow"><span class="row between"><span>${esc(cat.name)}</span><span class="small muted">${money(spent, { compact: true })} / ${money(b.limit, { compact: true })}</span></span>${progress(spent, b.limit)}</span></button>`;
+    }).join('') || '<p class="muted small" style="padding:0 16px 12px">Пока нет лимитов по категориям</p>', { flush: true })}
   </div>`;
 }
 
@@ -494,19 +459,18 @@ function recurringView() {
   const freqText = (r) => r.freq === 'weekly' ? 'каждую неделю' : r.freq === 'yearly' ? 'каждый год' : `${r.day} числа каждого месяца`;
   const items = store.recurring();
   return `<div class="view">${backBar('Регулярные операции')}
-    <p class="muted small">Аренда, подписки, зарплата — добавятся сами в нужный день.</p>
-    <div class="card list">${items.map((r) => {
+    <p class="lead">Аренда, подписки, зарплата — добавятся сами в нужный день.</p>
+    ${items.length ? card('', '', '', items.map((r) => {
       const cat = store.get('categories', r.categoryId) || { icon: '🔁', color: '#94a3b8' };
       return `<div class="nav-row ${r.active ? '' : 'inactive'}">
         <button class="grow row gap plain" data-action="editRec" data-id="${r.id}">
-          <span class="tx-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
-          <span class="grow left"><span>${esc(r.name)} · <b class="${r.type === 'income' ? 'pos' : ''}">${money(r.type === 'income' ? r.amount : -r.amount, { sign: true })}</b></span>
+          <span class="cat-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
+          <span class="grow left"><span>${esc(r.name)} · <b class="num ${r.type === 'income' ? 'pos' : ''}">${money(r.type === 'income' ? r.amount : -r.amount, { sign: true })}</b></span>
           <span class="small muted">${freqText(r)}${r.active ? ` · следующая ${shortDate(r.nextDate)}` : ' · на паузе'}</span></span>
         </button>
         <label class="switch" title="Включить/выключить"><input type="checkbox" data-rec-toggle="${r.id}" ${r.active ? 'checked' : ''}><span></span></label>
       </div>`;
-    }).join('') || '<p class="pad muted small">Пока ничего нет</p>'}</div>
-    <button class="btn ghost big mt" data-action="newRec">${icon('plus')} Добавить</button>
+    }).join(''), { flush: true }) : empty('🔁', 'Пока ничего нет', 'Добавьте то, что повторяется каждый месяц или неделю.')}
+    <button class="btn tonal big" data-action="newRec">${icon('plus')} Добавить</button>
   </div>`;
 }
-
