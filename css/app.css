@@ -366,7 +366,8 @@ a.item { color: inherit; text-decoration: none; }
 .pay-block { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: 18px; background: var(--card-hi); }
 
 /* ---------- Окно «+»: калькулятор, недавние, свёрнутые детали ---------- */
-.calc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; min-height: 34px; }
+.calc-row { display: flex; justify-content: center; margin-top: 4px; }
+.calc-row:has(.calc-hint:empty) { display: none; }
 .calc-hint { font-size: 15px; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; }
 .calc-ops { display: flex; gap: 6px; margin-left: auto; }
 .calc-op { width: 38px; height: 34px; border-radius: 12px; background: var(--card-hi); font-size: 18px; font-weight: 650; color: var(--text2); }

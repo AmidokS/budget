@@ -160,8 +160,7 @@ export function transactionSheet(tx = null, preset = {}) {
     body: `<form autocomplete="off" novalidate>
       ${seg('type', [{ v: 'expense', label: 'Расход' }, { v: 'income', label: 'Доход' }, ...(editing ? [] : [{ v: 'transfer', label: 'Перевод' }])], type)}
       ${amountField(tx ? inputValue(tx.amount) : preset.amount, type)}
-      <div class="calc-row"><span class="calc-hint" id="calcHint"></span>
-        <div class="calc-ops">${['+', '−', '×', '÷'].map((o) => `<button type="button" class="calc-op" data-op="${o}">${o}</button>`).join('')}</div></div>
+      <div class="calc-row"><span class="calc-hint" id="calcHint"></span></div>
       ${!editing ? `<div class="chips scroll recents" id="recents">${recentsHtml(type)}</div>` : ''}
       <div class="field"><div class="label">Категория</div><div class="cat-grid" id="catGrid">${grid(type, catId)}</div></div>
       <div class="field" id="scopeField" ${type === 'expense' ? '' : 'hidden'}>
@@ -192,14 +191,6 @@ export function transactionSheet(tx = null, preset = {}) {
         hint.textContent = isExpr(amount.value) ? (Number.isFinite(v) ? `= ${money(toBase(v))}` : 'не получается посчитать') : '';
       };
       amount.addEventListener('input', showCalc);
-      body.querySelectorAll('[data-op]').forEach((b) => b.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        const op = { '−': '-', '×': '*', '÷': '/' }[b.dataset.op] || b.dataset.op;
-        if (!amount.value) return;
-        amount.value = amount.value.replace(/[+\-*/]$/, '') + op;
-        amount.dispatchEvent(new Event('input'));
-        amount.focus();
-      }));
       amount.addEventListener('blur', () => {
         if (!isExpr(amount.value)) return;
         const v = calcExpr(amount.value);
