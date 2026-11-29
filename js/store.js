@@ -4,7 +4,7 @@
 
 import { uid, hash, today, parseDate, toISODate } from './utils.js';
 
-export const COLLECTIONS = ['transactions', 'categories', 'goals', 'budgets', 'recurring', 'shared'];
+export const COLLECTIONS = ['transactions', 'categories', 'goals', 'budgets', 'recurring', 'shared', 'wallets', 'loans'];
 const KEY = 'budget.v2';
 const LOCAL_KEY = 'budget.v2.local';
 
@@ -21,6 +21,7 @@ export const DEFAULT_PEOPLE = [
   { id: 'lera', name: 'Лера', color: '#f472b6' },
 ];
 
+// [тип, название, значок, цвет, по умолчанию общее (shared) или личное (personal)]
 const DEFAULT_CATEGORIES = [
   ['income', 'Зарплата', '💼', '#22c55e'],
   ['income', 'Подработка', '💻', '#10b981'],
@@ -28,19 +29,29 @@ const DEFAULT_CATEGORIES = [
   ['income', 'Подарки', '🎉', '#06b6d4'],
   ['income', 'Кэшбэк и проценты', '🏦', '#0ea5e9'],
   ['income', 'Другой доход', '💰', '#84cc16'],
-  ['expense', 'Продукты', '🛒', '#f97316'],
-  ['expense', 'Кафе и рестораны', '🍽️', '#ef4444'],
-  ['expense', 'Транспорт', '🚗', '#eab308'],
-  ['expense', 'Жильё и коммуналка', '🏠', '#8b5cf6'],
-  ['expense', 'Связь и интернет', '📱', '#6366f1'],
-  ['expense', 'Здоровье', '💊', '#ec4899'],
-  ['expense', 'Одежда', '👕', '#d946ef'],
-  ['expense', 'Развлечения', '🎬', '#f43f5e'],
-  ['expense', 'Подписки', '📺', '#a855f7'],
-  ['expense', 'Путешествия', '✈️', '#0ea5e9'],
-  ['expense', 'Подарки', '🎁', '#fb7185'],
-  ['expense', 'Дом и быт', '🧹', '#14b8a6'],
-  ['expense', 'Другое', '📦', '#94a3b8'],
+  ['expense', 'Продукты', '🛒', '#f97316', 'shared'],
+  ['expense', 'Жильё и коммуналка', '🏠', '#8b5cf6', 'shared'],
+  ['expense', 'Кредиты', '🏦', '#64748b', 'shared'],
+  ['expense', 'Связь и интернет', '📱', '#6366f1', 'shared'],
+  ['expense', 'Дом и быт', '🧹', '#14b8a6', 'shared'],
+  ['expense', 'Кафе и рестораны', '🍽️', '#ef4444', 'personal'],
+  ['expense', 'Транспорт', '🚗', '#eab308', 'personal'],
+  ['expense', 'Здоровье', '💊', '#ec4899', 'personal'],
+  ['expense', 'Одежда', '👕', '#d946ef', 'personal'],
+  ['expense', 'Развлечения', '🎬', '#f43f5e', 'personal'],
+  ['expense', 'Подписки', '📺', '#a855f7', 'personal'],
+  ['expense', 'Путешествия', '✈️', '#0ea5e9', 'shared'],
+  ['expense', 'Подарки', '🎁', '#fb7185', 'personal'],
+  ['expense', 'Другое', '📦', '#94a3b8', 'personal'],
+];
+
+// Кошельки по умолчанию: общий котёл, карты, иностранная карта Леры (только оплата покупок), наличные
+const DEFAULT_WALLETS = [
+  { id: 'w_pot', name: 'Общий котёл', owner: 'common', kind: 'pot', icon: '🫙', order: 0 },
+  { id: 'w_arthur', name: 'Карта Артура', owner: 'arthur', kind: 'card', icon: '💳', order: 1 },
+  { id: 'w_lera', name: 'Карта Леры', owner: 'lera', kind: 'card', icon: '💳', order: 2 },
+  { id: 'w_lera_ext', name: 'Иностранная карта Леры', owner: 'lera', kind: 'restricted', icon: '🌍', order: 3, note: 'Только оплата покупок, снять нельзя' },
+  { id: 'w_cash', name: 'Наличные', owner: 'common', kind: 'cash', icon: '💵', order: 4 },
 ];
 
 export const categoryId = (type, name) => 'c_' + hash(type + ':' + name.trim().toLowerCase());
@@ -170,8 +181,25 @@ export function shared() {
   return {
     people: s.people?.length ? s.people : DEFAULT_PEOPLE,
     totalLimit: s.totalLimit || 0,
+    // Карманные деньги на месяц у каждого (бывшие деньги на сигареты), в злотых
+    pocket: { arthur: 600, lera: 600, ...(s.pocket || {}) },
+    // Сколько каждый вносит в общий котёл за месяц
+    potTarget: { arthur: 2000, lera: 2000, ...(s.potTarget || {}) },
+    // Окна зарплат: с какого по какое число месяца
+    paydays: s.paydays?.length ? s.paydays : [
+      { person: 'arthur', from: 11, to: 15 },
+      { person: 'arthur', from: 27, to: 31 },
+      { person: 'lera', from: 1, to: 10 },
+    ],
+    // Бросили курить: с какой даты и сколько уходило на сигареты в день (на двоих)
+    smoke: { since: '', perDay: 0, ...(s.smoke || {}) },
   };
 }
+
+// ---------- Чьё это устройство ----------
+
+export const me = () => local.me || shared().people[0]?.id || 'arthur';
+export const partner = () => shared().people.find((p) => p.id !== me())?.id || 'lera';
 export const setShared = (patch) => put('shared', { ...shared(), ...patch, id: 'main' });
 
 export function personName(id) {
@@ -242,6 +270,107 @@ export const goals = () => list('goals').sort((a, b) => (a.done ? 1 : 0) - (b.do
 export const budgets = () => list('budgets');
 export const recurring = () => list('recurring').sort((a, b) => (a.nextDate || '').localeCompare(b.nextDate || ''));
 
+// ---------- Кошельки, котёл, карманные ----------
+
+export const wallets = () => list('wallets').sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+export const POT = 'w_pot';
+/** Кошелёк по умолчанию для человека: его карта, иначе наличные. */
+export const defaultWallet = (person) => wallets().find((w) => w.owner === person && w.kind === 'card')?.id || 'w_cash';
+/** Общая трата или личная. Без отметки — по категории, иначе личная. */
+export const scopeOf = (t) => t.scope || get('categories', t.categoryId)?.scope || 'personal';
+const walletOf = (t) => t.wallet || defaultWallet(t.person);
+
+export function walletBalance(id) {
+  let b = 0;
+  for (const t of list('transactions')) {
+    if (t.type === 'income' && walletOf(t) === id) b += t.amount;
+    else if (t.type === 'expense' && walletOf(t) === id) b -= t.amount;
+    else if (t.type === 'goal' && walletOf(t) === id) b -= t.amount;
+    else if (t.type === 'transfer') { if (t.to === id) b += t.amount; if (t.from === id) b -= t.amount; }
+  }
+  return Math.round(b * 100) / 100;
+}
+
+/** Вклад каждого в общий котёл за месяц: переводы в котёл + общие траты, оплаченные из своих денег. */
+export function potContributions(monthKey) {
+  const res = Object.fromEntries(shared().people.map((p) => [p.id, 0]));
+  for (const t of inMonth(list('transactions'), monthKey)) {
+    if (t.type === 'transfer' && t.to === POT && t.from !== POT) res[t.person] = (res[t.person] || 0) + t.amount;
+    if (t.type === 'transfer' && t.from === POT && t.to !== POT) res[t.person] = (res[t.person] || 0) - t.amount;
+    if (t.type === 'expense' && scopeOf(t) === 'shared' && walletOf(t) !== POT && t.person && t.person !== COMMON) {
+      res[t.person] = (res[t.person] || 0) + t.amount;
+    }
+  }
+  return res;
+}
+
+/** Общие траты за месяц (из котла и из личных денег). */
+export const sharedSpent = (monthKey) => inMonth(list('transactions'), monthKey)
+  .filter((t) => t.type === 'expense' && scopeOf(t) === 'shared').reduce((s, t) => s + t.amount, 0);
+
+/** Личные траты человека за месяц — идут из его карманных. */
+export const pocketSpent = (person, monthKey) => inMonth(list('transactions'), monthKey)
+  .filter((t) => t.type === 'expense' && scopeOf(t) === 'personal' && t.person === person).reduce((s, t) => s + t.amount, 0);
+
+export const personIncome = (person, monthKey) => inMonth(list('transactions'), monthKey)
+  .filter((t) => t.type === 'income' && t.person === person).reduce((s, t) => s + t.amount, 0);
+
+// ---------- Зарплаты по графику ----------
+
+/** Ближайшее окно зарплаты человека и пришла ли зарплата в текущем окне. */
+export function payday(person) {
+  const windows = shared().paydays.filter((p) => p.person === person);
+  if (!windows.length) return null;
+  const t = today();
+  const d0 = parseDate(t);
+  const salaryCat = categoryId('income', 'Зарплата');
+  const received = (from, to) => list('transactions').some((x) => x.type === 'income' && x.person === person
+    && x.categoryId === salaryCat && x.date >= from && x.date <= to);
+  let best = null;
+  for (let m = -1; m <= 2; m++) {
+    for (const w of windows) {
+      const y = d0.getFullYear(), mo = d0.getMonth() + m;
+      const dim = new Date(y, mo + 1, 0).getDate();
+      const from = toISODate(new Date(y, mo, Math.min(w.from, dim)));
+      const to = toISODate(new Date(y, mo, Math.min(w.to, dim)));
+      if (from <= t && t <= to && !received(from, to)) return { from, to, now: true, daysLeft: 0 };
+      if (from > t && (!best || from < best.from)) best = { from, to, now: false, daysLeft: Math.round((parseDate(from) - d0) / 864e5) };
+    }
+  }
+  return best;
+}
+
+// ---------- Кредиты ----------
+
+export const loans = () => list('loans').sort((a, b) => (a.day || 0) - (b.day || 0));
+export function loanPaid(loan) {
+  return list('transactions').filter((t) => t.type === 'expense' && t.loanId === loan.id).reduce((s, t) => s + t.amount, 0);
+}
+export function loanState(loan) {
+  const left = Math.max(0, Math.round(((loan.total || 0) - (loan.paidBefore || 0) - loanPaid(loan)) * 100) / 100);
+  const payments = loan.monthly > 0 ? Math.ceil(left / loan.monthly) : 0;
+  const d = parseDate(today());
+  const end = new Date(d.getFullYear(), d.getMonth() + payments, loan.day || 1);
+  const next = (() => {
+    const day = loan.day || 1;
+    const dt = new Date(d.getFullYear(), d.getMonth(), Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    const thisMonth = toISODate(dt).slice(0, 7);
+    const paidThisMonth = list('transactions').some((t) => t.loanId === loan.id && t.date?.startsWith(thisMonth));
+    if (dt < d || paidThisMonth) dt.setMonth(dt.getMonth() + 1, Math.min(day, new Date(dt.getFullYear(), dt.getMonth() + 2, 0).getDate()));
+    return toISODate(dt);
+  })();
+  return { left, payments, endMonth: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`, next, done: left <= 0 };
+}
+
+// ---------- Без сигарет ----------
+
+export function smokeStats() {
+  const { since, perDay } = shared().smoke;
+  if (!since) return null;
+  const days = Math.max(0, Math.floor((parseDate(today()) - parseDate(since)) / 864e5));
+  return { days, saved: Math.round(days * (perDay || 0)) };
+}
+
 // ---------- Регулярные платежи ----------
 
 export function nextOccurrence(r, fromIso) {
@@ -277,6 +406,10 @@ export function runRecurring() {
   let created = 0;
   for (const r of recurring()) {
     if (!r.active || !r.nextDate) continue;
+    if (r.loanId) {
+      const loan = get('loans', r.loanId);
+      if (!loan || loanState(loan).done) continue; // кредит удалён или выплачен — платежей больше нет
+    }
     let next = r.nextDate, guard = 0;
     while (next <= t && guard++ < 60) {
       const id = `r_${r.id}_${next}`;
@@ -284,6 +417,7 @@ export function runRecurring() {
         put('transactions', {
           id, type: r.type, amount: r.amount, categoryId: r.categoryId, person: r.person,
           note: r.note || r.name, date: next, createdAt: Date.now(), recurringId: r.id,
+          ...(r.loanId ? { loanId: r.loanId } : {}), ...(r.scope ? { scope: r.scope } : {}), ...(r.wallet ? { wallet: r.wallet } : {}),
         }, { silent: true });
         created++;
       }
@@ -298,11 +432,18 @@ export function runRecurring() {
 // ---------- Начальные данные ----------
 
 function seedDefaults() {
-  if (categories('expense').length && categories('income').length) return;
-  DEFAULT_CATEGORIES.forEach(([type, name, icon, color], i) => {
+  const fresh = !(categories('expense').length && categories('income').length);
+  DEFAULT_CATEGORIES.forEach(([type, name, icon, color, scope], i) => {
     const id = categoryId(type, name);
-    if (!data.categories[id]) put('categories', { id, type, name, icon, color, order: i }, { silent: true, ts: 1 });
+    const cur = data.categories[id];
+    if (!cur && (fresh || !local.seededV3)) {
+      put('categories', { id, type, name, icon, color, order: i, ...(scope ? { scope } : {}) }, { silent: true, ts: 1 });
+    } else if (cur && !cur.deleted && scope && !cur.scope && !local.seededV3) {
+      put('categories', { ...cur, scope }, { silent: true, ts: cur.updatedAt === 1 ? 1 : undefined });
+    }
   });
+  for (const w of DEFAULT_WALLETS) if (!data.wallets[w.id]) put('wallets', w, { silent: true, ts: 1 });
+  local.seededV3 = 1;
 }
 
 // ---------- Удаление данных старой версии ----------

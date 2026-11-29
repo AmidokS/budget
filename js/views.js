@@ -1,59 +1,87 @@
-// Экраны приложения. Каждый возвращает HTML-строку; события — через data-action.
+// Экраны приложения (тёмный стиль «A»). Каждый возвращает HTML-строку; события — через data-action.
 
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
-import { PALETTES, paletteIndex, swatch } from './theme.js';
+import { insights, topInsight } from './insights.js';
+import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
-import { donut, bars, dayBars, progress } from './charts.js';
 import {
-  esc, money, moneyIn, CURRENCIES, getCurrency, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen,
+  esc, money, moneyIn, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shiftMonth, daysInMonth,
+  dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen, weekdayName,
 } from './utils.js';
 
 // ---------- Общие куски ----------
 
-/** Карточка с круглым значком и заголовком (как в «Учёте работы»). */
-export function card(ic, title, trailing, body, { flush = false, cls = '' } = {}) {
-  const head = title
-    ? `<div class="card-head">${ic ? `<span class="badge">${icon(ic, 18)}</span>` : ''}<h3>${title}</h3>${trailing || ''}</div>`
-    : '';
-  return `<section class="card ${flush ? 'flush' : ''} ${cls}">${head}${body}</section>`;
+const WEEKDAYS_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+
+export function topbar(page, syncCls) {
+  const meP = store.shared().people.find((p) => p.id === store.me());
+  const avatar = `<button class="avatar-btn" data-action="go" data-to="settings" aria-label="Настройки">${esc(meP?.name?.[0] || '?')}<span class="sdot ${syncCls}"></span></button>`;
+  if (page === 'home') {
+    const d = new Date();
+    return `<div class="hello">${WEEKDAYS_SHORT[d.getDay()]}, ${d.getDate()} ${monthGen(d.getMonth())}<b>Привет, ${esc(meP?.name || '')}</b></div>${avatar}`;
+  }
+  const titles = { ops: 'История', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
+  return `<h1 class="topbar-title">${titles[page] || ''}</h1>${avatar}`;
 }
 
-const tile = (label, value, sub = '', attrs = '', cls = '') =>
-  `<button class="tile ${cls}" ${attrs}><span class="l">${label}</span><span class="v">${value}</span>${sub ? `<span class="s">${sub}</span>` : ''}</button>`;
+/** Полоса прогресса. */
+export function bar(value, max, { warnAt = 0.85, thin = false, color = '' } = {}) {
+  const p = max > 0 ? value / max : 0;
+  const cls = p > 1 ? 'over' : p >= warnAt ? 'warn' : '';
+  return `<div class="bar ${cls} ${thin ? 'thin' : ''}"><i style="width:${Math.max(0, Math.min(100, p * 100))}%;${color && !cls ? `background:${color}` : ''}"></i></div>`;
+}
 
-export function monthSwitcher(sub) {
+/** Большая цифра: «420 zł» со знаком валюты помельче. */
+function heroNum(pln, cls = '') {
+  const s = money(pln, { compact: Math.abs(toDisplay(pln)) >= 1000 });
+  const sign = currencySign();
+  const numPart = s.replace(` ${sign}`, '');
+  return `<div class="hero-num ${cls}" data-count="${pln}" data-hero="1">${numPart}<span class="cur"> ${sign}</span></div>`;
+}
+
+function card(title, trailing, body, { tight = false } = {}) {
+  return `<section class="card ${tight ? 'tight' : ''}">${title ? `<div class="card-head"><h4>${title}</h4>${trailing || ''}</div>` : ''}${body}</section>`;
+}
+
+export function monthNav(sub) {
   const isCurrent = ui.month === monthKey();
-  const now = new Date();
-  const t2 = isCurrent
-    ? `<div class="t2">${sub || `Сегодня ${now.getDate()} ${monthGen(now.getMonth())}`}</div>`
-    : `<div class="t2 link">К текущему месяцу</div>`;
   return `<div class="navhead">
-    <button class="round" data-action="month" data-d="-1" aria-label="Предыдущий месяц">${icon('left')}</button>
-    <button class="nav-label" data-action="monthNow" ${isCurrent ? 'disabled style="opacity:1;cursor:default"' : ''}><div class="t1">${monthTitle(ui.month)}</div>${t2}</button>
-    <button class="round" data-action="month" data-d="1" aria-label="Следующий месяц" ${isCurrent ? 'disabled' : ''}>${icon('right')}</button>
+    <button class="icon-btn" data-action="month" data-d="-1" aria-label="Предыдущий месяц">${icon('left')}</button>
+    <div class="label"><b>${monthTitle(ui.month)}</b>${isCurrent ? `<small>${sub || 'текущий месяц'}</small>` : `<button class="link small" data-action="monthNow">к текущему</button>`}</div>
+    <button class="icon-btn" data-action="month" data-d="1" aria-label="Следующий месяц" ${isCurrent ? 'disabled' : ''}>${icon('right')}</button>
   </div>`;
 }
 
+const walletName = (id) => store.get('wallets', id)?.name || '';
+
 export function txRow(t) {
+  const meId = store.me();
+  if (t.type === 'transfer') {
+    const toPot = t.to === store.POT;
+    return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
+      <span class="em">${toPot ? '🫙' : '↔️'}</span>
+      <span class="t"><b>${toPot ? 'В общий котёл' : 'Перевод'}</b><small>${esc(walletName(t.from))} → ${esc(walletName(t.to))}${t.person !== meId ? ` · ${esc(store.personName(t.person))}` : ''}</small></span>
+      <span class="v num">${money(t.amount)}</span>
+    </button>`;
+  }
   const cat = store.categoryOf(t);
+  const shared = t.type === 'expense' && store.scopeOf(t) === 'shared';
   const sign = t.type === 'income' ? 1 : -1;
-  const amountCls = t.type === 'income' ? 'pos' : t.type === 'goal' ? 'goal' : '';
   const shown = t.type === 'goal' ? -t.amount : sign * t.amount;
-  const who = store.shared().people.find((p) => p.id === t.person);
   const orig = t.orig && t.orig.currency !== getCurrency() ? moneyIn(t.orig.amount, t.orig.currency) : '';
-  const sub = [t.note, orig, t.type === 'goal' ? (t.amount >= 0 ? 'в копилку' : 'из копилки') : ''].filter(Boolean).join(' · ');
-  return `<button class="tx" data-action="editTx" data-id="${esc(t.id)}">
-    <span class="cat-ico" style="--c:${cat.color}">${esc(cat.icon)}</span>
-    <span class="tx-main">
-      <span class="tx-title">${esc(cat.name)}${t.recurringId ? ` <span class="tag">${icon('repeat', 13)}</span>` : ''}</span>
-      ${sub ? `<span class="tx-sub">${esc(sub)}</span>` : ''}
-    </span>
-    <span class="tx-right">
-      <span class="tx-amount ${amountCls}">${money(shown, { sign: true })}</span>
-      ${who ? `<span class="who" style="--c:${who.color}">${esc(who.name)}</span>` : '<span class="who common">Общее</span>'}
-    </span>
+  const sub = [
+    shared ? '<span class="tag shared">общее</span>' : '',
+    t.note ? esc(cat.name) : '',
+    t.person && t.person !== meId && t.person !== store.COMMON ? esc(store.personName(t.person)) : '',
+    walletName(t.wallet) && t.wallet !== store.defaultWallet(t.person) ? esc(walletName(t.wallet)) : '',
+    orig,
+  ].filter(Boolean).join(' · ');
+  return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
+    <span class="em">${esc(cat.icon)}</span>
+    <span class="t"><b>${esc(t.note || cat.name)}${t.recurringId ? ` <span class="dim">${icon('repeat', 12)}</span>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}</span>
+    <span class="v num ${t.type === 'income' ? 'pos' : ''}">${money(shown, { sign: t.type === 'income' })}</span>
   </button>`;
 }
 
@@ -63,314 +91,243 @@ function groupByDay(txs) {
   return [...m.entries()];
 }
 
-function txList(txs) {
-  return groupByDay(txs).map(([date, items]) => {
-    const net = items.reduce((s, t) => s + (t.type === 'income' ? t.amount : t.type === 'expense' ? -t.amount : 0), 0);
-    return `<section class="day">
-      <header class="day-head"><span>${dayTitle(date)}</span><span class="${net > 0 ? 'pos' : ''}">${net ? money(net, { sign: true }) : ''}</span></header>
-      <div class="card flush">${items.map(txRow).join('')}</div>
-    </section>`;
-  }).join('');
-}
+const empty = (emoji, title, text, btn = '') => `<div class="empty"><span class="em">${emoji}</span><h3>${title}</h3><p>${text}</p>${btn}</div>`;
 
-const empty = (emoji, title, text, btn = '') => `<div class="empty">
-  <div class="empty-ico">${emoji}</div><h3>${title}</h3><p class="muted">${text}</p>${btn}</div>`;
+function insightCard(ins, action = 'go', to = 'analytics') {
+  if (!ins) return '';
+  return `<button class="insight ${ins.tone === 'good' ? '' : ins.tone}" data-action="${action}" data-to="${to}">
+    <span class="spark">${ins.tone === 'good' ? '✦' : ins.icon}</span>
+    <p>${esc(ins.text)}${ins.sub ? `<small>${esc(ins.sub)}</small>` : ''}</p>
+  </button>`;
+}
 
 // ---------- Главная ----------
 
 export function homeView() {
-  const all = store.transactions();
-  const month = store.inMonth(all, ui.month);
-  const t = store.totals(month);
-  const bal = store.balance();
-  const goals = store.goals();
-  const inGoals = goals.reduce((s, g) => s + store.goalSaved(g), 0);
-  const { totalLimit, people } = store.shared();
-  const isCurrent = ui.month === monthKey();
-
-  if (!all.length) {
-    return `<div class="view">
-      <div class="hero" style="text-align:center;align-items:center;gap:12px;padding:32px 22px">
-        <div style="font-size:52px">👋</div>
-        <div class="big" style="font-size:28px">Добро пожаловать!</div>
-        <p class="sub" style="justify-content:center;max-width:340px">Здесь вы вдвоём ведёте общий бюджет: доходы, траты, лимиты и цели. Всё синхронизируется между телефонами.</p>
-      </div>
-      <button class="btn primary big" data-action="addTx">${icon('plus')} Добавить первую операцию</button>
-      <button class="btn tonal big" data-action="go" data-to="settings/family">${icon('users')} Подключить второй телефон</button>
-    </div>`;
-  }
-
-  // Лимит месяца — внутри главной плашки
-  let limitBlock = '';
-  if (totalLimit > 0) {
-    const left = totalLimit - t.expense;
-    const daysLeft = isCurrent ? daysInMonth(ui.month) - new Date().getDate() + 1 : 0;
-    limitBlock = `<hr>
-      <div class="row between small"><span>Лимит ${money(t.expense, { compact: true })} из ${money(totalLimit, { compact: true })}</span>
-        <span>${left >= 0 ? (isCurrent ? `≈ ${money(left / daysLeft, { compact: true })} в день` : `осталось ${money(left, { compact: true })}`) : `перерасход ${money(-left, { compact: true })}`}</span></div>
-      ${progress(t.expense, totalLimit)}`;
-  }
-
-  // Лимиты по категориям
-  const budgets = store.budgets().map((b) => {
-    const cat = store.get('categories', b.categoryId);
-    if (!cat) return null;
-    const spent = month.filter((x) => x.type === 'expense' && x.categoryId === b.categoryId).reduce((s, x) => s + x.amount, 0);
-    return { b, cat, spent, p: spent / b.limit };
-  }).filter(Boolean).sort((a, b) => b.p - a.p);
-
-  const budgetBlock = budgets.length ? card('wallet', 'Лимиты', `<button class="link" data-action="go" data-to="settings/budgets">Настроить</button>`,
-    budgets.slice(0, 5).map(({ b, cat, spent, p }) => `
-      <button class="list-row" data-action="filterCat" data-id="${cat.id}">
-        <span class="cat-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
-        <span class="grow">
-          <span class="row between"><span>${esc(cat.name)}</span><span class="small ${p >= 1 ? 'neg' : 'muted'}">${money(spent, { compact: true })} / ${money(b.limit, { compact: true })}</span></span>
-          ${progress(spent, b.limit)}
-        </span>
-      </button>`).join(''), { flush: true }) : '';
-
-  // Топ категорий
-  const top = store.byCategory(month, 'expense');
-  const topMax = top[0]?.total || 1;
-  const topBlock = top.length ? card('chart', 'Куда уходят деньги', `<button class="link" data-action="go" data-to="analytics">Все</button>`,
-    top.slice(0, 5).map((c) => `
-      <button class="list-row" data-action="filterCat" data-id="${esc(c.id)}">
-        <span class="cat-ico sm" style="--c:${c.cat.color}">${esc(c.cat.icon)}</span>
-        <span class="grow">
-          <span class="row between"><span>${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></span>
-          <span class="progress"><span style="width:${(c.total / topMax) * 100}%;background:${c.cat.color}"></span></span>
-        </span>
-      </button>`).join(''), { flush: true }) : '';
-
-  // Кто сколько
-  const byPerson = people.map((p) => ({
-    p, exp: month.filter((x) => x.type === 'expense' && x.person === p.id).reduce((s, x) => s + x.amount, 0),
-    inc: month.filter((x) => x.type === 'income' && x.person === p.id).reduce((s, x) => s + x.amount, 0),
-  }));
-
-  const recent = month.slice(0, 5);
-
-  return `<div class="view">
-    ${monthSwitcher()}
-    <div class="hero">
-      <span class="lbl">Баланс</span>
-      <span class="big ${bal < 0 ? 'neg' : ''}" data-count="${bal}">${money(bal)}</span>
-      ${inGoals > 0 ? `<span class="sub">${icon('piggy', 16)} ещё ${money(inGoals)} в копилках</span>` : ''}
-      ${limitBlock}
-    </div>
-    <div class="tiles">
-      ${tile(`${icon('arrowDown', 16)} Доходы`, `<span class="pos">${money(t.income, { compact: true })}</span>`, `за ${monthTitle(ui.month).toLowerCase()}`, 'data-action="filterType" data-type="income"')}
-      ${tile(`${icon('arrowUp', 16)} Расходы`, money(t.expense, { compact: true }), t.income ? `${pct(t.expense, t.income)}% от доходов` : `за ${monthTitle(ui.month).toLowerCase()}`, 'data-action="filterType" data-type="expense"')}
-      ${byPerson.some((x) => x.exp || x.inc) ? byPerson.map(({ p, exp, inc }) => tile(
-        `<span class="avatar" style="--c:${p.color}">${esc(p.name[0] || '?')}</span> ${esc(p.name)}`,
-        `−${money(exp, { compact: true })}`, `доход +${money(inc, { compact: true })}`,
-        `data-action="filterPerson" data-id="${esc(p.id)}"`,
-      )).join('') : ''}
-    </div>
-    ${budgetBlock}
-    ${topBlock}
-    ${card('list', 'Последние операции', `<button class="link" data-action="go" data-to="ops">Все</button>`,
-      recent.length ? recent.map(txRow).join('') : `<p class="muted center" style="padding:8px 16px 14px">В этом месяце операций пока нет</p>`, { flush: true })}
-    ${goals.length ? card('target', 'Цели', `<button class="link" data-action="go" data-to="goals">Все</button>`,
-      `<div class="goal-strip">${goals.filter((g) => store.goalSaved(g) < g.target).slice(0, 4).map((g) => {
-        const s = store.goalSaved(g);
-        return `<button class="goal-mini" data-action="goalIn" data-id="${g.id}">
-          <span class="goal-mini-top"><span>${esc(g.icon || '🎯')}</span><b>${pct(s, g.target)}%</b></span>
-          <span class="small ellipsis">${esc(g.name)}</span>
-          ${progress(s, g.target, { warnAt: 99 })}
-        </button>`;
-      }).join('') || '<p class="muted small">Все цели достигнуты 🎉</p>'}</div>`) : ''}
+  const meId = store.me();
+  const scope = ui.homeScope || 'me';
+  const seg = `<div class="seg" role="tablist" style="align-self:flex-start">
+    <button data-action="homeScope" data-v="me" class="${scope === 'me' ? 'on' : ''}">Я</button>
+    <button data-action="homeScope" data-v="common" class="${scope === 'common' ? 'on' : ''}">Общее</button>
   </div>`;
+  return `<div class="view">${seg}${scope === 'me' ? homeMe(meId) : homeCommon()}</div>`;
 }
 
-// ---------- Операции ----------
+function homeMe(meId) {
+  const mk = monthKey();
+  const { pocket } = store.shared();
+  const allowance = pocket[meId] || 0;
+  const spent = store.pocketSpent(meId, mk);
+  const left = allowance - spent;
+  const d = new Date();
+  const daysLeft = daysInMonth(mk) - d.getDate() + 1;
+  const pd = store.payday(meId);
+  const sm = store.smokeStats();
+  const ins = insights(meId).find((x) => !['🫙', '🏦'].includes(x.icon)) || topInsight(meId);
+  const myWallets = store.wallets().filter((w) => w.owner === meId);
+  const recent = store.transactions().filter((t) => t.person === meId).slice(0, 4);
+
+  return `
+    <div class="hero">
+      <div class="hero-lbl">Мои карманные на ${monthTitle(mk).toLowerCase()}</div>
+      ${heroNum(left, left < 0 ? 'neg' : '')}
+      <div class="hero-sub">${left >= 0 ? `осталось из ${money(allowance, { compact: true })} · ≈ ${money(left / daysLeft, { compact: true })} в день` : `перерасход — потрачено ${money(spent, { compact: true })} из ${money(allowance, { compact: true })}`}</div>
+      ${bar(spent, allowance)}
+    </div>
+    <div class="chips">
+      ${pd ? (pd.now ? `<button class="chip warn" data-action="addSalary"><span class="dot"></span>Зарплата ожидается — внести</button>` : `<span class="chip"><span class="dot"></span>Зарплата через ${pd.daysLeft} ${plural(pd.daysLeft, 'день', 'дня', 'дней')}</span>`) : ''}
+      ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
+    </div>
+    ${insightCard(ins)}
+    ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
+      <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span><span class="t"><b>${esc(w.name)}</b>${w.kind === 'restricted' ? '<small>только покупки</small>' : ''}</span><span class="v num">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true }) : ''}
+    ${card('Последние', `<button class="link" data-action="tab" data-tab="ops">Все</button>`,
+      recent.length ? recent.map(txRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Пока пусто. Нажмите «+», чтобы добавить первую трату.</p>`, { tight: true })}`;
+}
+
+function homeCommon() {
+  const mk = monthKey();
+  const potBal = store.walletBalance(store.POT);
+  const spentShared = store.sharedSpent(mk);
+  const prevShared = store.sharedSpent(shiftMonth(mk, -1));
+  const { potTarget, people } = store.shared();
+  const contrib = store.potContributions(mk);
+  const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon)) || null;
+  const loans = store.loans().filter((l) => !store.loanState(l).done);
+  const nextLoan = loans.map((l) => ({ l, st: store.loanState(l) })).sort((a, b) => a.st.next.localeCompare(b.st.next))[0];
+  const sharedTx = store.inMonth(store.list('transactions'), mk).filter((t) => t.type === 'expense' && store.scopeOf(t) === 'shared');
+  const top = store.byCategory(sharedTx, 'expense').slice(0, 4);
+  const topMax = top[0]?.total || 1;
+  const goals = store.goals().filter((g) => store.goalSaved(g) < g.target);
+
+  return `
+    <div class="hero">
+      <div class="hero-lbl">Общий котёл</div>
+      ${heroNum(potBal, potBal < 0 ? 'neg' : '')}
+      <div class="hero-sub">общие траты за месяц: ${money(spentShared, { compact: true })}${prevShared ? ` · в прошлом ${money(prevShared, { compact: true })}` : ''}</div>
+    </div>
+    <div class="chips">
+      <button class="chip" data-action="potIn"><span class="dot"></span>Внести в котёл</button>
+      ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
+    </div>
+    ${insightCard(ins)}
+    ${card(`Взносы · ${monthTitle(mk).toLowerCase()}`, '', `<div class="people">${people.map((p) => `
+      <div class="person"><b>${esc(p.name)}</b>${bar(contrib[p.id] || 0, potTarget[p.id] || 0, { warnAt: 2, thin: true })}<span class="num">${money(contrib[p.id] || 0, { compact: true })} из ${money(potTarget[p.id] || 0, { compact: true })}</span></div>`).join('')}</div>
+      <p class="small dim">Покупки на общее со своей карты тоже засчитываются как взнос.</p>`)}
+    ${top.length ? card('Общие траты', `<button class="link" data-action="tab" data-tab="analytics">Анализ</button>`, top.map((c) => `
+      <div><div class="row between small" style="margin-bottom:6px"><span>${esc(c.cat.icon)} ${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></div>${bar(c.total, topMax, { warnAt: 2, thin: true })}</div>`).join('')) : ''}
+    ${loans.length ? card('Кредиты', `<button class="link" data-action="tab" data-tab="money">Все</button>`, loans.map(loanRow).join(''), { tight: true }) : ''}
+    ${goals.length ? card('Цели', `<button class="link" data-action="tab" data-tab="money">Все</button>`, goals.slice(0, 3).map(goalRow).join(''), { tight: true }) : ''}`;
+}
+
+function loanRow(l) {
+  const st = store.loanState(l);
+  return `<button class="item" data-action="editLoan" data-id="${l.id}"><span class="em sm">🏦</span>
+    <span class="t"><b>${esc(l.name)}</b><small>${st.done ? 'выплачен 🎉' : `${money(l.monthly, { compact: true })} · ${shortDate(st.next)} · ещё ${st.payments} ${plural(st.payments, 'платёж', 'платежа', 'платежей')}`}</small></span>
+    <span class="v num">${money(st.left, { compact: true })}<small>осталось</small></span></button>`;
+}
+
+function goalRow(g) {
+  const s = store.goalSaved(g);
+  return `<button class="item" data-action="goalIn" data-id="${g.id}"><span class="em sm">${esc(g.icon || '🎯')}</span>
+    <span class="t"><b>${esc(g.name)}</b>${bar(s, g.target, { warnAt: 2, thin: true })}</span>
+    <span class="v num">${pct(s, g.target)}%<small>${money(s, { compact: true })}</small></span></button>`;
+}
+
+// ---------- История ----------
 
 export function opsView() {
   const f = ui.filters;
+  const meId = store.me();
   const q = f.q.trim().toLowerCase();
   let txs = store.transactions();
   if (!q) txs = store.inMonth(txs, ui.month);
-  if (f.type !== 'all') txs = txs.filter((t) => t.type === f.type);
-  if (f.person !== 'all') txs = txs.filter((t) => (t.person || store.COMMON) === f.person);
+  if (f.type === 'mine') txs = txs.filter((t) => t.person === meId && !(t.type === 'expense' && store.scopeOf(t) === 'shared'));
+  else if (f.type === 'shared') txs = txs.filter((t) => (t.type === 'expense' && store.scopeOf(t) === 'shared') || (t.type === 'transfer' && (t.to === store.POT || t.from === store.POT)));
+  else if (f.type === 'partner') txs = txs.filter((t) => t.person === store.partner());
+  else if (f.type !== 'all') txs = txs.filter((t) => t.type === f.type);
   if (f.categoryId) txs = txs.filter((t) => t.categoryId === f.categoryId);
-  if (q) {
-    txs = txs.filter((t) => {
-      const cat = store.categoryOf(t);
-      return (t.note || '').toLowerCase().includes(q) || cat.name.toLowerCase().includes(q) || String(t.amount).includes(q);
-    });
-  }
-  const tt = store.totals(txs);
-  const people = [...store.shared().people, { id: store.COMMON, name: 'Общее' }];
-  const cat = f.categoryId && (store.get('categories', f.categoryId) || { name: 'Категория', icon: '' });
-
-  const chip = (group, value, label) => `<button class="chip-btn ${f[group] === value ? 'on' : ''}" data-action="setFilter" data-group="${group}" data-value="${esc(value)}">${f[group] === value ? icon('check', 16) : ''}${label}</button>`;
+  if (q) txs = txs.filter((t) => (t.note || '').toLowerCase().includes(q) || store.categoryOf(t).name.toLowerCase().includes(q));
+  const t = store.totals(txs);
+  const cat = f.categoryId && store.get('categories', f.categoryId);
+  const chip = (v, label) => `<button class="chip ${f.type === v ? 'on' : ''}" data-action="setFilter" data-group="type" data-value="${v}">${label}</button>`;
 
   return `<div class="view">
-    <label class="search">
-      ${icon('search', 20)}
-      <input type="search" id="searchInput" placeholder="Поиск: комментарий, категория, сумма" value="${esc(f.q)}" enterkeyhint="search">
-    </label>
+    <label class="search">${icon('search', 20)}<input type="search" id="searchInput" placeholder="Поиск" value="${esc(f.q)}" enterkeyhint="search"></label>
     <div class="chips scroll">
-      ${chip('type', 'all', 'Все')}${chip('type', 'expense', 'Расходы')}${chip('type', 'income', 'Доходы')}${chip('type', 'goal', 'Копилки')}
-      <span class="sep"></span>
-      ${chip('person', 'all', 'Все люди')}${people.map((p) => chip('person', p.id, esc(p.name))).join('')}
+      ${chip('all', 'Все')}${chip('mine', 'Мои')}${chip('shared', 'Общие')}${chip('partner', esc(store.personName(store.partner())))}${chip('income', 'Доходы')}${chip('expense', 'Расходы')}${chip('transfer', 'Переводы')}
     </div>
-    ${cat ? `<div class="chips"><button class="chip-btn on" data-action="clearCat">${esc(cat.icon)} ${esc(cat.name)} ${icon('x', 16)}</button></div>` : ''}
-    ${q ? `<p class="lead">Поиск по всем месяцам · найдено ${txs.length}</p>` : monthSwitcher()}
-    <div class="tiles">
-      ${tile('Доходы', `<span class="pos">${money(tt.income, { compact: true })}</span>`)}
-      ${tile('Расходы', money(tt.expense, { compact: true }), `итог ${money(tt.net, { sign: true, compact: true })}`)}
-    </div>
-    ${txs.length ? txList(txs) : empty('🔍', 'Ничего не найдено', q || f.type !== 'all' || f.person !== 'all' || f.categoryId ? 'Попробуйте изменить фильтры' : 'В этом месяце операций нет', `<button class="btn primary" data-action="addTx">${icon('plus')} Добавить</button>`)}
+    ${cat ? `<div class="chips"><button class="chip on" data-action="clearCat">${esc(cat.icon)} ${esc(cat.name)} ${icon('x', 16)}</button></div>` : ''}
+    ${q ? `<p class="lead">Найдено по всем месяцам: ${txs.length}</p>` : monthNav()}
+    ${txs.length ? `<div class="tiles">
+      <div class="tile"><span class="l">Доходы</span><span class="v pos">${money(t.income, { compact: true })}</span></div>
+      <div class="tile"><span class="l">Расходы</span><span class="v">${money(t.expense, { compact: true })}</span></div>
+    </div>` : ''}
+    ${txs.length ? groupByDay(txs).map(([date, items]) => `<div class="day-head"><span>${dayTitle(date)}</span></div>${card('', '', items.map(txRow).join(''), { tight: true })}`).join('')
+      : empty('🔍', 'Ничего нет', q || f.type !== 'all' || f.categoryId ? 'Попробуйте другой фильтр' : 'В этом месяце операций нет')}
   </div>`;
 }
 
-// ---------- Аналитика ----------
+// ---------- Деньги: кошельки, кредиты, цели ----------
+
+export function moneyView() {
+  const ws = store.wallets();
+  const total = ws.reduce((s, w) => s + store.walletBalance(w.id), 0);
+  const loans = store.loans();
+  const goals = store.goals();
+  const debt = loans.reduce((s, l) => s + store.loanState(l).left, 0);
+  return `<div class="view">
+    <div class="hero">
+      <div class="hero-lbl">Всего денег</div>
+      ${heroNum(total, total < 0 ? 'neg' : '')}
+      <div class="hero-sub">${debt ? `долг по кредитам ${money(debt, { compact: true })}` : 'во всех кошельках'}</div>
+    </div>
+    <div class="chips">
+      <button class="chip" data-action="transfer">↔️ Перевод</button>
+      <button class="chip" data-action="potIn">🫙 Внести в котёл</button>
+    </div>
+    ${card('Кошельки', `<button class="link" data-action="newWallet">+ Добавить</button>`, ws.map((w) => `
+      <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span>
+        <span class="t"><b>${esc(w.name)}</b><small>${w.owner === 'common' ? 'общий' : esc(store.personName(w.owner))}${w.kind === 'restricted' ? ' · только покупки' : ''}</small></span>
+        <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true })}
+    ${card('Кредиты', `<button class="link" data-action="newLoan">+ Добавить</button>`, loans.length ? loans.map(loanRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Добавьте кредит — приложение будет помнить о платежах и покажет, когда он закончится.</p>`, { tight: true })}
+    ${card('Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, подушка безопасности, ремонт — откладывайте понемногу.</p>`, { tight: true })}
+  </div>`;
+}
+
+// ---------- Анализ ----------
 
 export function analyticsView() {
   const type = ui.analyticsType || 'expense';
+  const scopeF = ui.analyticsScope || 'all';
+  const meId = store.me();
   const all = store.transactions();
-  const month = store.inMonth(all, ui.month);
+  const filt = (txs) => txs.filter((t) => t.type === type && (scopeF === 'all'
+    || (scopeF === 'shared' ? store.scopeOf(t) === 'shared' : t.person === meId && (type === 'income' || store.scopeOf(t) === 'personal'))));
+  const month = filt(store.inMonth(all, ui.month));
   const prevKey = shiftMonth(ui.month, -1);
-  const prev = store.inMonth(all, prevKey);
   const cats = store.byCategory(month, type);
-  const prevCats = new Map(store.byCategory(prev, type).map((c) => [c.id, c.total]));
+  const prevCats = new Map(store.byCategory(filt(store.inMonth(all, prevKey)), type).map((c) => [c.id, c.total]));
   const total = cats.reduce((s, c) => s + c.total, 0);
   const prevTotal = [...prevCats.values()].reduce((s, v) => s + v, 0);
   const diff = prevTotal ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
+  const bad = (x) => (type === 'expense' ? x > 0 : x < 0);
   const isCurrent = ui.month === monthKey();
-  const bad = (d) => (type === 'expense' ? d > 0 : d < 0);
-
-  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5));
-  const series = months.map((k) => ({ k, ...store.totals(store.inMonth(all, k)) }));
-  const avgExp = series.filter((s) => s.expense).reduce((a, s, _, arr) => a + s.expense / arr.length, 0);
-  const avgInc = series.filter((s) => s.income).reduce((a, s, _, arr) => a + s.income / arr.length, 0);
-
+  const series = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5)).map((k) => ({ k, ...store.totals(store.inMonth(all, k)) }));
   const dim = daysInMonth(ui.month);
   const days = Array(dim).fill(0);
-  for (const t of month) if (t.type === type) days[parseDate(t.date).getDate() - 1] += t.amount;
-  const daysPassed = isCurrent ? new Date().getDate() : dim;
-  const perDay = total / Math.max(1, daysPassed);
-  const forecast = isCurrent && type === 'expense' ? perDay * dim : 0;
-  const biggest = month.filter((t) => t.type === type).sort((a, b) => b.amount - a.amount)[0];
-
-  const people = [...store.shared().people, { id: store.COMMON, name: 'Общее', color: '#94a3b8' }];
-  const byPerson = people.map((p) => ({ p, v: month.filter((t) => t.type === type && (t.person || store.COMMON) === p.id).reduce((s, t) => s + t.amount, 0) })).filter((x) => x.v > 0);
-
-  const center = `<span class="muted small">${type === 'expense' ? 'Расходы' : 'Доходы'}</span><b data-count="${total}" data-compact="1">${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${bad(diff) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${monthShort(prevKey)}</span>` : ''}`;
+  for (const t of month) days[parseDate(t.date).getDate() - 1] += t.amount;
+  const ins = isCurrent ? insights(meId) : [];
+  const chip = (v, label) => `<button class="chip ${scopeF === v ? 'on' : ''}" data-action="analyticsScope" data-v="${v}">${label}</button>`;
+  const center = `<span class="small muted">${type === 'expense' ? 'расходы' : 'доходы'}</span><b data-count="${total}" data-compact="1">${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${bad(diff) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${monthShort(prevKey)}</span>` : ''}`;
 
   return `<div class="view">
-    ${monthSwitcher('Итоги месяца')}
-    <div class="segmented">
+    ${monthNav('итоги месяца')}
+    <div class="seg full">
       <button data-action="analyticsType" data-type="expense" class="${type === 'expense' ? 'on' : ''}">Расходы</button>
       <button data-action="analyticsType" data-type="income" class="${type === 'income' ? 'on' : ''}">Доходы</button>
     </div>
-    ${cats.length ? `
-    ${card('', '', '', `
-      <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 200 })}</div>
-      <div class="legend">${cats.map((c) => {
+    <div class="chips">${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}</div>
+    ${ins.length ? `<div class="section-title"><span>Разбор месяца</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
+    ${cats.length ? card('', '', `
+      <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 210, stroke: 20 })}</div>
+      <div>${cats.map((c) => {
         const pv = prevCats.get(c.id);
         const ch = pv ? Math.round(((c.total - pv) / pv) * 100) : null;
-        return `<button class="legend-row" data-action="filterCat" data-id="${esc(c.id)}" data-type="${type}">
-          <span class="cat-ico sm" style="--c:${c.cat.color}">${esc(c.cat.icon)}</span>
-          <span class="grow ellipsis">${esc(c.cat.name)}</span>
-          ${ch !== null && Math.abs(ch) >= 5 ? `<span class="small ${bad(ch) ? 'neg' : 'pos'}">${ch > 0 ? '↑' : '↓'}${Math.abs(ch)}%</span>` : ''}
-          <span class="muted small w-pct">${pct(c.total, total)}%</span>
-          <b>${money(c.total, { compact: true })}</b>
-        </button>`;
-      }).join('')}</div>`)}
-    <div class="tiles">
-      ${tile('В среднем в день', money(perDay, { compact: true }), isCurrent ? `за ${daysPassed} ${plural(daysPassed, 'день', 'дня', 'дней')}` : '')}
-      ${forecast ? tile('Прогноз на месяц', money(forecast, { compact: true }), avgExp ? `обычно ${money(avgExp, { compact: true })}` : '') : ''}
-      ${biggest ? tile('Самая крупная', money(biggest.amount, { compact: true }), `${esc(store.categoryOf(biggest).name)}, ${shortDate(biggest.date)}`, `data-action="editTx" data-id="${esc(biggest.id)}"`, forecast ? 'wide' : '') : ''}
-    </div>
-    ${card('calendar', 'По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1 }))}
-    ${byPerson.length > 1 ? card('users', `Кто ${type === 'expense' ? 'тратил' : 'заработал'}`, '', `
-      <div class="split-bar">${byPerson.map(({ p, v }) => `<span style="flex:${v};background:${p.color}"></span>`).join('')}</div>
-      <div class="split-legend">${byPerson.map(({ p, v }) => `<button data-action="filterPerson" data-id="${esc(p.id)}"><i class="dot" style="background:${p.color}"></i>${esc(p.name)} <b class="num">${money(v, { compact: true })}</b> <span class="muted">${pct(v, total)}%</span></button>`).join('')}</div>`) : ''}
-    ` : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ${type === 'expense' ? 'расходов' : 'доходов'} нет`)}
-    ${card('chart', 'Полгода', '', `
-      ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--expense)', name: 'Расходы' }], { active: 5 })}
-      <div class="chart-legend">
-        <span><i class="dot" style="background:var(--income)"></i> Доходы · ~${money(avgInc, { compact: true })}</span>
-        <span><i class="dot" style="background:var(--expense)"></i> Расходы · ~${money(avgExp, { compact: true })}</span>
-      </div>
-      <div class="table">${series.slice().reverse().filter((s) => s.income || s.expense).map((s) => `
-        <button class="table-row" data-action="setMonth" data-k="${s.k}"><span>${monthTitle(s.k)}</span><span class="pos">+${money(s.income, { compact: true })}</span><span>−${money(s.expense, { compact: true })}</span><b class="num ${s.net < 0 ? 'neg' : 'pos'}">${money(s.net, { sign: true, compact: true })}</b></button>`).join('')}
-      </div>`)}
-  </div>`;
-}
-
-// ---------- Цели ----------
-
-export function goalsView() {
-  const goals = store.goals();
-  const saved = goals.reduce((s, g) => s + store.goalSaved(g), 0);
-  const target = goals.reduce((s, g) => s + (g.target || 0), 0);
-  if (!goals.length) {
-    return `<div class="view">${empty('🎯', 'Копите на мечту', 'Создайте цель — отпуск, подушку безопасности или новую машину. Откладывайте понемногу и следите за прогрессом.', `<button class="btn primary" data-action="newGoal">${icon('plus')} Новая цель</button>`)}</div>`;
-  }
-  return `<div class="view">
-    <div class="hero">
-      <span class="lbl">Накоплено во всех целях</span>
-      <span class="big" data-count="${saved}">${money(saved)}</span>
-      <span class="sub">из ${money(target)} · свободно на балансе ${money(store.balance())}</span>
-      <hr>${progress(saved, target, { warnAt: 99 })}
-    </div>
-    ${goals.map((g) => {
-      const s = store.goalSaved(g);
-      const left = Math.max(0, g.target - s);
-      const done = s >= g.target;
-      let hint = '';
-      if (!done && g.deadline) {
-        const dl = parseDate(g.deadline), now = new Date();
-        const months = (dl.getFullYear() - now.getFullYear()) * 12 + dl.getMonth() - now.getMonth();
-        hint = months > 0 ? `≈ ${money(left / months, { compact: true })} в месяц до ${shortDate(g.deadline)}` : `Срок: ${shortDate(g.deadline)}`;
-      }
-      return `<article class="card goal ${done ? 'done' : ''}">
-        <button class="goal-head" data-action="editGoal" data-id="${g.id}">
-          <span class="goal-ico">${esc(g.icon || '🎯')}</span>
-          <span class="grow"><span class="goal-name">${esc(g.name)}</span>
-            <span class="small muted">${done ? '🎉 Цель достигнута!' : `Осталось ${money(left)}`}</span></span>
-          <span class="goal-pct">${pct(s, g.target)}%</span>
-        </button>
-        ${progress(s, g.target, { warnAt: 99 })}
-        <div class="goal-nums"><span><b>${money(s)}</b> <span class="muted">из ${money(g.target)}</span></span>${hint ? `<span class="muted">${hint}</span>` : ''}</div>
-        <div class="row gap">
-          <button class="btn primary grow" data-action="goalIn" data-id="${g.id}">${icon('plus', 18)} Отложить</button>
-          <button class="btn tonal grow" data-action="goalOut" data-id="${g.id}" ${s <= 0 ? 'disabled' : ''}>Снять</button>
-        </div>
-      </article>`;
-    }).join('')}
-    <button class="btn tonal big" data-action="newGoal">${icon('plus')} Новая цель</button>
+        return `<button class="item" style="padding:9px 0" data-action="filterCat" data-id="${esc(c.id)}">
+          <span class="em sm">${esc(c.cat.icon)}</span>
+          <span class="t"><b>${esc(c.cat.name)}</b><small>${pct(c.total, total)}%${ch !== null && Math.abs(ch) >= 5 ? ` · <span class="${bad(ch) ? 'neg' : 'pos'}">${ch > 0 ? '↑' : '↓'}${Math.abs(ch)}%</span>` : ''}</small></span>
+          <span class="v num">${money(c.total, { compact: true })}</span></button>`;
+      }).join('')}</div>`) : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ничего нет`)}
+    ${cats.length ? card('По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1 })) : ''}
+    ${card('Полгода', '', `
+      ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--accent)', name: 'Расходы' }], { active: 5 })}
+      <div class="row gap" style="justify-content:center"><span class="legend-dot"><i class="dot" style="background:var(--income)"></i>доходы</span><span class="legend-dot"><i class="dot" style="background:var(--accent)"></i>расходы</span></div>`)}
   </div>`;
 }
 
 // ---------- Настройки ----------
 
-function syncStatusText(s) {
+export function syncStatusText(s) {
   const fid = sync.familyId();
-  if (!fid) return { cls: 'off', text: 'Синхронизация выключена' };
+  if (!fid) return { cls: '', text: 'Синхронизация выключена' };
   switch (s.status) {
     case 'online': return { cls: 'ok', text: s.pending ? `Отправка изменений (${s.pending})…` : 'Синхронизировано' };
     case 'connecting': return { cls: 'wait', text: 'Подключение…' };
     case 'offline': return { cls: 'wait', text: `Нет сети${s.pending ? ` · ${s.pending} ${plural(s.pending, 'изменение ждёт', 'изменения ждут', 'изменений ждут')} отправки` : ''}` };
     case 'error': return { cls: 'err', text: s.error || 'Ошибка синхронизации' };
-    default: return { cls: 'off', text: 'Выключено' };
+    default: return { cls: '', text: 'Выключено' };
   }
 }
-export { syncStatusText };
+
+const navRow = (to, em, title, sub = '') => `<button class="item" data-action="go" data-to="${to}"><span class="em sm">${em}</span><span class="t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="chev">${icon('right', 18)}</span></button>`;
 
 function ratesLine() {
   const { date, approx } = ratesInfo();
   const d = date ? date.split('-').reverse().slice(0, 2).join('.') : '';
   const num = (v) => v.toFixed(2).replace('.', ',');
-  const fx = [`1 € = ${num(rate('EUR'))} zł`, `1 $ = ${num(rate('USD'))} zł`, `100 ₴ = ${num(rate('UAH') * 100)} zł`];
-  return `Всё хранится в злотых и пересчитывается по ${approx ? 'примерному курсу (нет связи с НБП)' : `курсу НБП на ${d}`}: ${fx.join(' · ')}. Валюта выбирается на каждом телефоне отдельно.`;
+  return `Всё хранится в злотых и пересчитывается по ${approx ? 'примерному курсу' : `курсу НБП на ${d}`}: 1 € = ${num(rate('EUR'))} zł · 1 $ = ${num(rate('USD'))} zł · 100 ₴ = ${num(rate('UAH') * 100)} zł.`;
 }
-
-const navRow = (to, ic, title, sub = '') => `<button class="nav-row" data-action="go" data-to="${to}">
-  <span class="nav-ico">${icon(ic, 18)}</span><span class="grow"><span>${title}</span>${sub ? `<span class="small muted">${sub}</span>` : ''}</span>${icon('right', 18)}</button>`;
 
 export function settingsView(sub, syncState) {
   if (sub === 'categories') return categoriesView();
@@ -380,42 +337,40 @@ export function settingsView(sub, syncState) {
 
   const s = store.shared();
   const st = syncStatusText(syncState);
-  const theme = store.getLocal('theme') || 'auto';
-  const pi = paletteIndex();
+  const meId = store.me();
   const cur = getCurrency();
   const n = store.list('transactions').length;
+  const numIn = (key, pid, val) => `<input class="mini-input num" inputmode="decimal" data-setting="${key}" data-person="${pid}" value="${Math.round(toDisplay(val) * 100) / 100}">`;
   return `<div class="view">
-    ${card('', '', '', navRow('settings/family', 'users', 'Семья и синхронизация', `<span class="status-dot ${st.cls}"></span>${esc(st.text)}`), { flush: true })}
-    ${card('', '', '', `
-      ${navRow('settings/categories', 'tag', 'Категории', `${store.categories().length} шт.`)}
-      ${navRow('settings/budgets', 'wallet', 'Лимиты на месяц', store.budgets().length || s.totalLimit ? `${store.budgets().length + (s.totalLimit ? 1 : 0)} шт.` : 'не заданы')}
-      ${navRow('settings/recurring', 'repeat', 'Регулярные операции', `${store.recurring().length} шт.`)}`, { flush: true })}
-    ${card('palette', 'Оформление', '', `
-      <div class="muted small">Цвет: ${PALETTES[pi].name}</div>
-      <div class="swatches">${PALETTES.map((p, i) => `<button class="swatch ${i === pi ? 'on' : ''}" style="background:${swatch(p)}" data-action="palette" data-i="${i}" aria-label="${p.name}">${i === pi ? icon('check', 22) : ''}</button>`).join('')}</div>
-      <div class="muted small">Тема</div>
-      <div class="segmented">${[['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([v, l]) => `<button data-action="theme" data-v="${v}" class="${theme === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <p class="muted small">Цвет и тема — у каждого на своём телефоне.</p>`)}
-    ${card('users', 'Участники', '', s.people.map((p, i) => `<div class="person-edit">
-        <input type="color" value="${p.color}" data-person-color="${i}" aria-label="Цвет">
-        <input class="input grow" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">
-      </div>`).join(''))}
-    ${card('coins', 'Валюта', '', `<div class="segmented">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === cur ? 'on' : ''}" title="${c.name}">${c.sign} <span class="muted">${c.code}</span></button>`).join('')}</div>
-      <p class="muted small">${ratesLine()}</p>`)}
-    ${card('', '', '', `
-      <button class="nav-row" data-action="exportJson"><span class="nav-ico">${icon('download', 18)}</span><span class="grow"><span>Резервная копия</span><span class="small muted">Скачать все данные (JSON)</span></span></button>
-      <label class="nav-row"><span class="nav-ico">${icon('upload', 18)}</span><span class="grow"><span>Восстановить из файла</span><span class="small muted">Из резервной копии</span></span>
-        <input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { flush: true })}
-    <div class="footer"><div class="c1">Наш бюджет 2.3 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div></div>
+    ${card('Этот телефон', '', `<div class="seg full">${s.people.map((p) => `<button data-action="setMe" data-id="${p.id}" class="${p.id === meId ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
+      <p class="small dim">От этого зависит, чьи карманные показываются на главной и чьи траты добавляются по умолчанию.</p>`)}
+    ${card('', '', navRow('settings/family', '🔗', 'Семья и синхронизация', esc(st.text)), { tight: true })}
+    ${card(`Деньги на месяц, ${currencySign()}`, '', `
+      <div class="set-row"><span></span><div class="row gap small muted"><span style="width:110px;text-align:right">карманные</span><span style="width:110px;text-align:right">в котёл</span></div></div>
+      ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span><div class="row gap">${numIn('pocket', p.id, s.pocket[p.id] || 0)}${numIn('potTarget', p.id, s.potTarget[p.id] || 0)}</div></div>`).join('')}
+      <p class="small dim">Карманные — личные траты каждого (бывшие деньги на сигареты). «В котёл» — сколько каждый вносит на общее: квартира, продукты.</p>`)}
+    ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
+      ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:34px;height:34px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
+      <p class="small dim">Числа месяца, когда обычно приходит зарплата. Приложение покажет, сколько дней до неё, и напомнит внести.</p>`)}
+    ${card('🚭 Без сигарет', '', `
+      <div class="set-row"><span>Бросили</span><input class="mini-input" type="date" style="width:160px;color-scheme:dark" data-smoke="since" value="${s.smoke.since || ''}"></div>
+      <div class="set-row"><span>Уходило в день, ${currencySign()}</span><input class="mini-input num" inputmode="decimal" data-smoke="perDay" value="${s.smoke.perDay ? Math.round(toDisplay(s.smoke.perDay) * 100) / 100 : ''}" placeholder="0"></div>`)}
+    ${card('Валюта', '', `<div class="seg full">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === cur ? 'on' : ''}">${c.sign}</button>`).join('')}</div><p class="small dim">${ratesLine()}</p>`)}
+    ${card('', '', `
+      ${navRow('settings/categories', '🏷️', 'Категории', `${store.categories().length} шт.`)}
+      ${navRow('settings/budgets', '📏', 'Лимиты', store.budgets().length ? `${store.budgets().length} шт.` : 'не заданы')}
+      ${navRow('settings/recurring', '🔁', 'Регулярные операции', `${store.recurring().length} шт.`)}`, { tight: true })}
+    ${card('Участники', '', s.people.map((p, i) => `<input class="input" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">`).join(''))}
+    ${card('', '', `
+      <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Резервная копия</b><small>Скачать все данные</small></span></button>
+      <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из резервной копии</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
+    <div class="footer">Наш бюджет 3.0 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
   </div>`;
 }
 
-const backBar = (title) => `<div class="back-bar"><button class="round" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h1>${title}</h1></div>`;
+const backBar = (title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 
-const joinForm = () => `<form id="joinForm" class="row gap">
-    <input class="input grow" name="code" placeholder="Код семьи" autocapitalize="off" autocomplete="off" spellcheck="false" required>
-    <button class="btn primary">Подключиться</button>
-  </form>`;
+const joinForm = () => `<form id="joinForm" class="row gap"><input class="input grow" name="code" placeholder="Код семьи" autocapitalize="off" autocomplete="off" spellcheck="false" required><button class="btn primary sm">Подключить</button></form>`;
 
 function familyView(syncState) {
   const fid = sync.familyId();
@@ -423,69 +378,46 @@ function familyView(syncState) {
   const last = syncState.lastSync ? new Date(syncState.lastSync).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
   return `<div class="view">
     ${backBar('Семья и синхронизация')}
-    <div class="hero">
-      <span class="lbl row gap"><span class="status-dot big ${st.cls}"></span>${esc(st.text)}</span>
-      <span class="sub">Последняя синхронизация: ${last}</span>
-    </div>
-    ${fid ? card('link', 'Код семьи', '', `
-      <p class="muted small">Введите этот код на втором телефоне — и данные станут общими. Не показывайте его посторонним: по коду открывается доступ к вашему бюджету.</p>
-      <div class="code-box"><code>${esc(fid)}</code></div>
-      <div class="row gap">
-        <button class="btn tonal grow" data-action="copyFamily">${icon('copy', 18)} Скопировать</button>
-        <button class="btn primary grow" data-action="shareFamily">${icon('share', 18)} Пригласить</button>
-      </div>`) : card('users', 'Как это работает', '', `
-      <p class="muted small">На одном телефоне создайте семью, на втором — введите её код или откройте ссылку-приглашение. После этого все операции, цели и лимиты будут общими и обновляются мгновенно. Без интернета приложение тоже работает, изменения отправятся позже.</p>
-      <button class="btn primary big" data-action="createFamily">Создать семью</button>`)}
-    ${fid ? `<details class="card more">
-      <summary>Другой код семьи или отключить синхронизацию</summary>
-      ${joinForm()}
-      <button class="btn danger-ghost full" data-action="leaveFamily">Отключить синхронизацию на этом телефоне</button>
-    </details>` : card('', 'Уже есть код?', '', joinForm())}
+    ${card('', '', `<div class="row gap"><span class="dot" style="width:12px;height:12px;background:${st.cls === 'ok' ? 'var(--accent)' : st.cls === 'err' ? 'var(--error)' : 'var(--warn)'}"></span><b>${esc(st.text)}</b></div><p class="small muted">Последняя синхронизация: ${last}</p>`)}
+    ${fid ? card('Код семьи', '', `
+      <p class="small muted">Введите его на втором телефоне — и данные станут общими. Никому больше не показывайте.</p>
+      <div class="code-box">${esc(fid)}</div>
+      <div class="row gap"><button class="btn ghost grow" data-action="copyFamily">${icon('copy', 18)} Скопировать</button><button class="btn primary grow" data-action="shareFamily">${icon('share', 18)} Пригласить</button></div>`)
+      : card('Как это работает', '', `<p class="small muted">На одном телефоне создайте семью, на втором — введите код или откройте ссылку-приглашение. Без интернета всё работает, изменения отправятся позже.</p><button class="btn primary full" data-action="createFamily">Создать семью</button>`)}
+    ${fid ? `<details class="card more"><summary>Другой код семьи или отключить</summary>${joinForm()}<button class="btn danger full" data-action="leaveFamily">Отключить синхронизацию</button></details>` : card('Уже есть код?', '', joinForm())}
   </div>`;
 }
 
 function categoriesView() {
-  const block = (type, title) => card(type === 'expense' ? 'arrowUp' : 'arrowDown', title, `<button class="link" data-action="newCat" data-type="${type}">+ Добавить</button>`,
-    store.categories(type).map((c) => `
-      <button class="nav-row" data-action="editCat" data-id="${c.id}"><span class="cat-ico sm" style="--c:${c.color}">${esc(c.icon)}</span><span class="grow">${esc(c.name)}</span>${icon('edit', 16)}</button>`).join('') || '<p class="muted" style="padding:0 16px 12px">Пусто</p>', { flush: true });
+  const block = (type, title) => card(title, `<button class="link" data-action="newCat" data-type="${type}">+ Добавить</button>`,
+    store.categories(type).map((c) => `<button class="item" data-action="editCat" data-id="${c.id}"><span class="em sm">${esc(c.icon)}</span><span class="t"><b>${esc(c.name)}</b>${type === 'expense' ? `<small>${c.scope === 'shared' ? 'обычно общее' : 'обычно личное'}</small>` : ''}</span><span class="chev">${icon('edit', 16)}</span></button>`).join(''), { tight: true });
   return `<div class="view">${backBar('Категории')}${block('expense', 'Расходы')}${block('income', 'Доходы')}</div>`;
 }
 
 function budgetsView() {
   const month = store.inMonth(store.list('transactions'), monthKey());
-  const { totalLimit } = store.shared();
-  const totalSpent = store.totals(month).expense;
   return `<div class="view">${backBar('Лимиты на месяц')}
-    <p class="lead">Лимиты помогают не выходить за рамки. Когда расходы подходят к лимиту, приложение предупредит.</p>
-    ${card('', '', '', `<button class="nav-row" data-action="editTotalLimit"><span class="nav-ico">${icon('wallet', 18)}</span>
-        <span class="grow"><span>Общий лимит</span><span class="small muted">${totalLimit ? `${money(totalSpent, { compact: true })} из ${money(totalLimit, { compact: true })} в этом месяце` : 'не задан'}</span>
-        ${totalLimit ? progress(totalSpent, totalLimit) : ''}</span></button>`, { flush: true })}
-    ${card('tag', 'По категориям', `<button class="link" data-action="newBudget">+ Добавить</button>`, store.budgets().map((b) => {
+    <p class="lead">Лимит на категорию: когда траты подходят к нему, приложение предупредит.</p>
+    ${card('По категориям', `<button class="link" data-action="newBudget">+ Добавить</button>`, store.budgets().map((b) => {
       const cat = store.get('categories', b.categoryId);
       if (!cat) return '';
       const spent = month.filter((t) => t.type === 'expense' && t.categoryId === b.categoryId).reduce((s, t) => s + t.amount, 0);
-      return `<button class="nav-row" data-action="editBudget" data-id="${b.id}"><span class="cat-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
-        <span class="grow"><span class="row between"><span>${esc(cat.name)}</span><span class="small muted">${money(spent, { compact: true })} / ${money(b.limit, { compact: true })}</span></span>${progress(spent, b.limit)}</span></button>`;
-    }).join('') || '<p class="muted small" style="padding:0 16px 12px">Пока нет лимитов по категориям</p>', { flush: true })}
+      return `<button class="item" data-action="editBudget" data-id="${b.id}"><span class="em sm">${esc(cat.icon)}</span><span class="t"><b>${esc(cat.name)}</b>${bar(spent, b.limit, { thin: true })}</span><span class="v num">${money(spent, { compact: true })}<small>из ${money(b.limit, { compact: true })}</small></span></button>`;
+    }).join('') || '<p class="lead" style="padding:4px 18px 12px">Пока нет лимитов</p>', { tight: true })}
   </div>`;
 }
 
 function recurringView() {
-  const freqText = (r) => r.freq === 'weekly' ? 'каждую неделю' : r.freq === 'yearly' ? 'каждый год' : `${r.day} числа каждого месяца`;
+  const freqText = (r) => r.freq === 'weekly' ? `каждый ${weekdayName(r.weekday)}` : r.freq === 'yearly' ? 'каждый год' : `${r.day} числа`;
   const items = store.recurring();
   return `<div class="view">${backBar('Регулярные операции')}
-    <p class="lead">Аренда, подписки, зарплата — добавятся сами в нужный день.</p>
-    ${items.length ? card('', '', '', items.map((r) => {
-      const cat = store.get('categories', r.categoryId) || { icon: '🔁', color: '#94a3b8' };
-      return `<div class="nav-row ${r.active ? '' : 'inactive'}">
-        <button class="grow row gap plain" data-action="editRec" data-id="${r.id}">
-          <span class="cat-ico sm" style="--c:${cat.color}">${esc(cat.icon)}</span>
-          <span class="grow left"><span>${esc(r.name)} · <b class="num ${r.type === 'income' ? 'pos' : ''}">${money(r.type === 'income' ? r.amount : -r.amount, { sign: true })}</b></span>
-          <span class="small muted">${freqText(r)}${r.active ? ` · следующая ${shortDate(r.nextDate)}` : ' · на паузе'}</span></span>
-        </button>
-        <label class="switch" title="Включить/выключить"><input type="checkbox" data-rec-toggle="${r.id}" ${r.active ? 'checked' : ''}><span></span></label>
-      </div>`;
-    }).join(''), { flush: true }) : empty('🔁', 'Пока ничего нет', 'Добавьте то, что повторяется каждый месяц или неделю.')}
-    <button class="btn tonal big" data-action="newRec">${icon('plus')} Добавить</button>
+    <p class="lead">Аренда, подписки, платежи по кредитам — добавятся сами в нужный день.</p>
+    ${items.length ? card('', '', items.map((r) => {
+      const cat = store.get('categories', r.categoryId) || { icon: '🔁' };
+      return `<div class="item" style="${r.active ? '' : 'opacity:.5'}"><span class="em sm">${esc(cat.icon)}</span>
+        <button class="t plain" style="text-align:left" data-action="editRec" data-id="${r.id}"><b>${esc(r.name)} · <span class="num ${r.type === 'income' ? 'pos' : ''}">${money(r.amount, { compact: true })}</span></b><small>${freqText(r)}${r.active ? ` · следующая ${shortDate(r.nextDate)}` : ' · на паузе'}</small></button>
+        <label class="switch"><input type="checkbox" data-rec-toggle="${r.id}" ${r.active ? 'checked' : ''}><span></span></label></div>`;
+    }).join(''), { tight: true }) : empty('🔁', 'Пока ничего нет', 'Добавьте то, что повторяется каждый месяц или неделю.')}
+    <button class="btn ghost full" data-action="newRec">${icon('plus')} Добавить</button>
   </div>`;
 }

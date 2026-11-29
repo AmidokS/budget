@@ -4,18 +4,16 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, registerActions, toast, confirmDialog, icon, closeSheet } from './ui.js';
 import * as forms from './forms.js';
-import { homeView, opsView, analyticsView, goalsView, settingsView, syncStatusText } from './views.js';
-import { applyTheme } from './theme.js';
+import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar } from './views.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
-import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce } from './utils.js';
+import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase } from './utils.js';
 
 store.load();
 setCurrency(store.getLocal('currency') || 'PLN');
 
 let syncState = { status: 'off', pending: 0 };
-const TABS = ['home', 'ops', 'analytics', 'goals'];
-const TITLES = { home: 'Главная', ops: 'Операции', analytics: 'Аналитика', goals: 'Цели', settings: 'Настройки' };
+const TITLES = { home: 'Главная', ops: 'История', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
 
 const route = () => {
   const [page = 'home', sub = ''] = location.hash.replace(/^#\/?/, '').split('/');
@@ -35,14 +33,14 @@ function render() {
   switch (page) {
     case 'ops': html = opsView(); break;
     case 'analytics': html = analyticsView(); break;
-    case 'goals': html = goalsView(); break;
+    case 'money': html = moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
   view.innerHTML = html;
-  fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}`);
+  fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.analyticsScope || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
-  document.getElementById('pageTitle').textContent = TITLES[page];
+  renderTopbar();
 
   document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
     const on = b.dataset.tab === page;
@@ -57,12 +55,8 @@ function render() {
   bindViewInputs(view);
 }
 
-function renderSyncPill() {
-  const pill = document.getElementById('syncPill');
-  const st = syncStatusText(syncState);
-  pill.className = `round sync-pill ${st.cls}`;
-  pill.title = st.text;
-  pill.innerHTML = `${icon(st.cls === 'off' || st.cls === 'err' ? 'cloudOff' : 'cloud', 18)}<span class="status-dot ${st.cls}"></span>`;
+function renderTopbar() {
+  document.getElementById('topbar').innerHTML = topbar(route().page, syncStatusText(syncState).cls);
 }
 
 function bindViewInputs(view) {
@@ -75,10 +69,25 @@ function bindViewInputs(view) {
     store.setShared({ people });
     toast('Имя сохранено', { type: 'success' });
   }));
-  view.querySelectorAll('[data-person-color]').forEach((inp) => inp.addEventListener('change', () => {
-    const people = store.shared().people.map((p) => ({ ...p }));
-    people[Number(inp.dataset.personColor)].color = inp.value;
-    store.setShared({ people });
+  // Карманные и взносы в котёл (вводятся в выбранной валюте, хранятся в злотых)
+  view.querySelectorAll('[data-setting]').forEach((inp) => inp.addEventListener('change', () => {
+    const key = inp.dataset.setting, pid = inp.dataset.person;
+    const v = parseAmount(inp.value);
+    if (!(v >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
+    store.setShared({ [key]: { ...store.shared()[key], [pid]: toBase(v) } });
+    toast('Сохранено', { type: 'success' });
+  }));
+  view.querySelectorAll('[data-payday]').forEach((inp) => inp.addEventListener('change', () => {
+    const v = Math.round(Number(inp.value));
+    if (!(v >= 1 && v <= 31)) { toast('Число от 1 до 31', { type: 'error' }); return; }
+    const paydays = store.shared().paydays.map((w) => ({ ...w }));
+    paydays[Number(inp.dataset.payday)][inp.dataset.k] = v;
+    store.setShared({ paydays });
+  }));
+  view.querySelectorAll('[data-smoke]').forEach((inp) => inp.addEventListener('change', () => {
+    const k = inp.dataset.smoke;
+    const v = k === 'since' ? inp.value : toBase(parseAmount(inp.value) || 0);
+    store.setShared({ smoke: { ...store.shared().smoke, [k]: v } });
   }));
   view.querySelector('#importFile')?.addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -146,8 +155,8 @@ registerActions({
   editTx: ({ id }) => { const t = store.get('transactions', id); if (t) forms.transactionSheet(t); },
   setFilter: ({ group, value }) => { ui.filters[group] = value; render(); },
   clearCat: () => { ui.filters.categoryId = ''; render(); },
-  filterCat: ({ id, type }) => {
-    ui.filters = { ...ui.filters, categoryId: id, type: type || 'expense', person: 'all', q: '' };
+  filterCat: ({ id }) => {
+    ui.filters = { ...ui.filters, categoryId: id, type: 'all', q: '' };
     location.hash = '#/ops';
   },
   filterType: ({ type }) => { ui.filters = { ...ui.filters, type, categoryId: '', q: '' }; location.hash = '#/ops'; },
@@ -170,9 +179,20 @@ registerActions({
   newRec: () => forms.recurringSheet(),
   editRec: ({ id }) => forms.recurringSheet(store.get('recurring', id)),
 
-  theme: ({ v }) => { store.setLocal('theme', v); applyTheme(); },
   currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
-  palette: ({ i }) => { store.setLocal('palette', Number(i)); applyTheme(); },
+  setMe: ({ id }) => { store.setLocal('me', id); toast(`Этот телефон — ${store.personName(id)}`, { type: 'success' }); },
+  homeScope: ({ v }) => { ui.homeScope = v; render(); },
+  analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
+  noop: () => {},
+  addSalary: () => forms.transactionSheet(null, { type: 'income', categoryId: store.categoryId('income', 'Зарплата') }),
+  potIn: () => forms.transferSheet(null, { to: store.POT }),
+  transfer: () => forms.transferSheet(),
+  newWallet: () => forms.walletSheet(),
+  editWallet: ({ id }) => forms.walletSheet(store.get('wallets', id)),
+  newLoan: () => forms.loanSheet(),
+  editLoan: ({ id }) => forms.loanSheet(store.get('loans', id)),
+  addPayday: () => store.setShared({ paydays: [...store.shared().paydays, { person: store.me(), from: 1, to: 5 }] }),
+  delPayday: ({ i }) => store.setShared({ paydays: store.shared().paydays.filter((_, k) => k !== Number(i)) }),
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },
   copyFamily: async () => {
     try { await navigator.clipboard.writeText(sync.familyId()); toast('Код скопирован', { type: 'success' }); } catch { toast('Не удалось скопировать', { type: 'error' }); }
@@ -198,7 +218,7 @@ store.subscribe(() => { setCurrency(store.getLocal('currency') || 'PLN'); render
 sync.onStatus((s) => {
   const prev = syncState.status + syncState.pending;
   syncState = s;
-  renderSyncPill();
+  renderTopbar();
   if (route().page === 'settings' && prev !== s.status + s.pending) render();
 });
 
@@ -210,9 +230,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-applyTheme();
 render();
-renderSyncPill();
+renderTopbar();
 handleJoinLink();
 
 const created = store.runRecurring();

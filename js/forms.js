@@ -1,39 +1,78 @@
-// Формы в шторках: операция, цель, пополнение цели, категория, лимит, регулярный платёж.
+// Формы в шторках: операция, перевод, кошелёк, кредит, цель, категория, лимит, регулярная операция.
+// Все суммы вводятся в выбранной валюте и сохраняются в злотых.
 
 import * as store from './store.js';
 import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
 import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, monthGen, weekdayName, shortDate } from './utils.js';
 
-const currencySymbol = currencySign;
-
 const EMOJIS = ['🛒', '🍽️', '☕', '🍔', '🚗', '⛽', '🚕', '🚌', '🏠', '💡', '💧', '📱', '🌐', '📺', '💊', '🏥', '🦷', '👕', '👟', '💄',
   '💇', '🎬', '🎮', '🎵', '📚', '🎓', '🏋️', '⚽', '✈️', '🏖️', '🎁', '🎉', '🐶', '🐱', '👶', '🧸', '🧹', '🛋️', '🔧', '🚿',
-  '💼', '💻', '💰', '💳', '🏦', '📈', '🪙', '💵', '🎯', '❤️', '🚬', '🍷', '🍕', '🥦', '🧾', '📦', '🛠️', '🌳', '🚲', '💍'];
+  '💼', '💻', '💰', '💳', '🏦', '📈', '🪙', '💵', '🎯', '❤️', '🍷', '🍕', '🥦', '🧾', '📦', '🛠️', '🌳', '🚲', '💍', '🌍'];
+const WALLET_EMOJIS = ['💳', '💵', '🫙', '🌍', '🏦', '🪙', '💰', '👛', '🐷', '🧧', '📱', '💶'];
+const GOAL_EMOJIS = ['🎯', '🏖️', '✈️', '🏠', '🚗', '💍', '👶', '🎓', '💻', '📱', '🛋️', '🎁', '🩺', '🛟', '🐶', '🎄'];
 
-/** Быстрые суммы для копилки — круглые числа в выбранной валюте. */
-const quickSteps = () => ({ UAH: [500, 1000, 2000, 5000], USD: [10, 25, 50, 100], EUR: [10, 25, 50, 100] }[getCurrency()] || [50, 100, 200, 500]);
+// ---------- Общие куски ----------
 
-/** Сумма из поля (в выбранной валюте) → злотые. Если поле не трогали — оставляем прежнюю сумму без округлений. */
+/** Сумма из поля (в выбранной валюте) → злотые. Если поле не трогали — прежняя сумма без округлений. */
 function readAmount(input, originalPln) {
   if (originalPln && input.value === input.defaultValue) return originalPln;
   const v = parseAmount(input.value);
   return v > 0 ? toBase(v) : v;
 }
 
-/** Поле суммы растягивается по содержимому, чтобы символ валюты стоял рядом с числом. */
+/** Большое поле суммы растягивается по содержимому. */
 function autosize(input) {
   const fit = () => { input.style.width = `${Math.max(1, input.value.length || input.placeholder.length) + 0.6}ch`; };
   input.addEventListener('input', fit);
   fit();
 }
 
-function personChips(name, selected) {
-  const people = [...store.shared().people, { id: store.COMMON, name: 'Общее' }];
-  return `<div class="chips" role="radiogroup">${people.map((p) => `
-    <label class="chip"><input type="radio" name="${name}" value="${esc(p.id)}" ${p.id === selected ? 'checked' : ''}>
-      <span>${p.id !== store.COMMON ? `<i class="dot" style="background:${p.color || '#94a3b8'}"></i>` : ''}${esc(p.name)}</span></label>`).join('')}</div>`;
+const amountField = (value, cls = '') => `<label class="amount-field ${cls}">
+  <input name="amount" inputmode="decimal" placeholder="0" value="${value || ''}" enterkeyhint="done" aria-label="Сумма">
+  <span class="cur">${esc(currencySign())}</span></label>`;
+
+/** Ряд «таблеток» с выбором одного варианта. */
+const picks = (name, options, selected) => `<div class="chips" role="radiogroup">${options.map((o) => `
+  <label class="pick"><input type="radio" name="${name}" value="${esc(o.v)}" ${o.v === selected ? 'checked' : ''} ${o.disabled ? 'disabled' : ''}><span>${o.label}</span></label>`).join('')}</div>`;
+
+const peopleOptions = () => store.shared().people.map((p) => ({ v: p.id, label: esc(p.name) }));
+const walletOptions = (filter = () => true) => store.wallets().filter(filter).map((w) => ({ v: w.id, label: `${esc(w.icon)} ${esc(w.name)}` }));
+
+const seg = (name, options, selected) => `<div class="seg full" data-seg="${name}">${options.map((o) => `<button type="button" data-v="${o.v}" class="${o.v === selected ? 'on' : ''}">${o.label}</button>`).join('')}</div>`;
+function bindSeg(body, name, onChange) {
+  body.querySelectorAll(`[data-seg="${name}"] button`).forEach((b) => b.addEventListener('click', () => {
+    body.querySelectorAll(`[data-seg="${name}"] button`).forEach((x) => x.classList.toggle('on', x === b));
+    onChange(b.dataset.v);
+  }));
 }
+const segValue = (body, name) => body.querySelector(`[data-seg="${name}"] button.on`)?.dataset.v;
+const radioValue = (form, name) => form.querySelector(`input[name="${name}"]:checked`)?.value;
+
+function datePicks(date) {
+  const isToday = date === today(), isYesterday = date === addDays(today(), -1);
+  return `<div class="chips">
+    <label class="pick"><input type="radio" name="dateQuick" value="${today()}" ${isToday ? 'checked' : ''}><span>Сегодня</span></label>
+    <label class="pick"><input type="radio" name="dateQuick" value="${addDays(today(), -1)}" ${isYesterday ? 'checked' : ''}><span>Вчера</span></label>
+    <label class="date-pick ${!isToday && !isYesterday ? 'on' : ''}">${icon('calendar', 16)}<input type="date" name="date" value="${date}" max="2100-12-31"></label>
+  </div>`;
+}
+function bindDate(form) {
+  const dateInput = form.date;
+  form.querySelectorAll('input[name=dateQuick]').forEach((r) => r.addEventListener('change', () => {
+    dateInput.value = r.value; dateInput.closest('.date-pick').classList.remove('on');
+  }));
+  dateInput.addEventListener('change', () => {
+    form.querySelectorAll('input[name=dateQuick]').forEach((r) => { r.checked = r.value === dateInput.value; });
+    dateInput.closest('.date-pick').classList.toggle('on', ![today(), addDays(today(), -1)].includes(dateInput.value));
+  });
+}
+
+const actions = (editing, label, delId) => `<div class="form-actions">
+  ${editing ? `<button type="button" class="btn danger" id="${delId}" aria-label="Удалить">${icon('trash', 20)}</button>` : ''}
+  <button class="btn primary grow" type="submit">${label}</button></div>`;
+
+function shake(field) { field.classList.add('shake'); setTimeout(() => field.classList.remove('shake'), 400); }
 
 function usageOrder(type) {
   const since = addDays(today(), -120);
@@ -42,122 +81,103 @@ function usageOrder(type) {
   return store.categories(type).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || (a.order ?? 999) - (b.order ?? 999));
 }
 
-function categoryGrid(type, selected) {
-  const cats = usageOrder(type);
-  return cats.map((c) => `
-    <label class="cat-pick" style="--c:${c.color}">
-      <input type="radio" name="categoryId" value="${c.id}" ${c.id === selected ? 'checked' : ''}>
-      <span class="cat-ico">${esc(c.icon)}</span><span class="cat-name">${esc(c.name)}</span>
-    </label>`).join('') + `
-    <button type="button" class="cat-pick add" data-new-cat="${type}"><span class="cat-ico">${icon('plus', 18)}</span><span class="cat-name">Новая</span></button>`;
-}
+const categoryGrid = (type, selected) => usageOrder(type).map((c) => `
+  <label class="cat-pick"><input type="radio" name="categoryId" value="${c.id}" ${c.id === selected ? 'checked' : ''}>
+    <span class="em">${esc(c.icon)}</span><span class="nm">${esc(c.name)}</span></label>`).join('')
+  + `<button type="button" class="cat-pick add" data-new-cat="${type}"><span class="em">${icon('plus', 20)}</span><span class="nm">Новая</span></button>`;
 
-// ---------- Операция ----------
+// ---------- Операция: расход / доход ----------
 
 export function transactionSheet(tx = null, preset = {}) {
+  if (tx?.type === 'transfer') return transferSheet(tx);
+  if (tx?.type === 'goal') return goalTransferSheet(store.get('goals', tx.goalId), tx);
   const editing = !!tx;
   let type = tx?.type || preset.type || store.getLocal('lastType') || 'expense';
-  if (type === 'goal') return goalTransferSheet(store.get('goals', tx.goalId), tx);
-  const person = tx?.person || preset.person || store.getLocal('lastPerson') || store.shared().people[0]?.id || store.COMMON;
-  const date = tx?.date || preset.date || today();
-  const isToday = date === today(), isYesterday = date === addDays(today(), -1);
+  const meId = store.me();
+  const person = tx?.person && tx.person !== store.COMMON ? tx.person : preset.person || meId;
+  const catId = tx?.categoryId || preset.categoryId;
+  let scope = tx ? store.scopeOf(tx) : preset.scope || (catId && store.get('categories', catId)?.scope) || 'personal';
+  let scopeTouched = !!tx?.scope;
+  const wallet = tx?.wallet || preset.wallet || store.defaultWallet(person);
 
   openSheet({
-    title: editing ? 'Редактировать операцию' : 'Новая операция',
-    body: `
-    <form class="tx-form" autocomplete="off" novalidate>
-      <div class="segmented" role="tablist">
-        <button type="button" data-type="expense" class="${type === 'expense' ? 'on' : ''}">Расход</button>
-        <button type="button" data-type="income" class="${type === 'income' ? 'on' : ''}">Доход</button>
-      </div>
-      <label class="amount-field ${type}">
-        <span class="sr-only">Сумма</span>
-        <input name="amount" inputmode="decimal" placeholder="0" value="${tx ? inputValue(tx.amount) : preset.amount || ''}" enterkeyhint="done" required>
-        <span class="cur">${esc(currencySymbol())}</span>
-      </label>
-      <div class="field">
-        <div class="label">Категория</div>
-        <div class="cat-grid" id="catGrid">${categoryGrid(type, tx?.categoryId || preset.categoryId)}</div>
-      </div>
-      <div class="field">
-        <div class="label">Кто</div>
-        ${personChips('person', person)}
-      </div>
-      <div class="field">
-        <div class="label">Дата</div>
-        <div class="chips">
-          <label class="chip"><input type="radio" name="dateQuick" value="${today()}" ${isToday ? 'checked' : ''}><span>Сегодня</span></label>
-          <label class="chip"><input type="radio" name="dateQuick" value="${addDays(today(), -1)}" ${isYesterday ? 'checked' : ''}><span>Вчера</span></label>
-          <label class="chip date-chip ${!isToday && !isYesterday ? 'on' : ''}">${icon('calendar', 16)}<input type="date" name="date" value="${date}" max="2100-12-31"></label>
-        </div>
-      </div>
-      <label class="field">
-        <span class="label">Комментарий</span>
-        <input class="input" name="note" maxlength="120" placeholder="Например: Lidl, подарок маме…" value="${esc(tx?.note || '')}">
-      </label>
-      <div class="form-actions">
-        ${editing ? `<button type="button" class="btn danger-ghost" id="txDelete">${icon('trash', 18)}</button>` : ''}
-        <button class="btn primary grow" type="submit">${editing ? 'Сохранить' : 'Добавить'}</button>
-      </div>
+    title: editing ? 'Операция' : 'Новая операция',
+    body: `<form autocomplete="off" novalidate>
+      ${seg('type', [{ v: 'expense', label: 'Расход' }, { v: 'income', label: 'Доход' }, ...(editing ? [] : [{ v: 'transfer', label: 'Перевод' }])], type)}
+      ${amountField(tx ? inputValue(tx.amount) : preset.amount, type)}
+      <div class="field"><div class="label">Категория</div><div class="cat-grid" id="catGrid">${categoryGrid(type, catId)}</div></div>
+      <div class="field" id="scopeField" ${type === 'expense' ? '' : 'hidden'}><div class="label">Чья трата</div>
+        ${seg('scope', [{ v: 'shared', label: '🫙 Общая' }, { v: 'personal', label: '🎈 Личная' }], scope)}
+        <p class="hint" id="scopeHint"></p></div>
+      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), wallet)}</div>
+      <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), person)}</div>
+      <div class="field"><div class="label">Дата</div>${datePicks(tx?.date || preset.date || today())}</div>
+      <label class="field"><span class="label">Комментарий</span><input class="input" name="note" maxlength="120" placeholder="Lidl, подарок маме…" value="${esc(tx?.note || preset.note || '')}"></label>
+      ${actions(editing, editing ? 'Сохранить' : 'Добавить', 'txDelete')}
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
       const amount = form.amount;
       autosize(amount);
-      if (!editing) setTimeout(() => amount.focus(), 250);
-
-      body.querySelectorAll('.segmented button').forEach((b) => b.addEventListener('click', () => {
-        type = b.dataset.type;
-        body.querySelectorAll('.segmented button').forEach((x) => x.classList.toggle('on', x === b));
-        form.querySelector('.amount-field').className = `amount-field ${type}`;
+      if (!editing) setTimeout(() => amount.focus(), 280);
+      const scopeHint = () => {
+        const who = store.personName(radioValue(form, 'person'));
+        body.querySelector('#scopeHint').textContent = scope === 'shared'
+          ? (radioValue(form, 'wallet') === store.POT ? 'Оплачено из общего котла' : `Оплачено своими — засчитается как взнос в котёл (${who})`)
+          : `Из карманных: ${who}`;
+      };
+      scopeHint();
+      bindSeg(body, 'scope', (v) => { scope = v; scopeTouched = true; scopeHint(); });
+      bindSeg(body, 'type', (v) => {
+        if (v === 'transfer') { closeSheet(true); transferSheet(null, { amount: amount.value }); return; }
+        type = v;
+        amount.closest('.amount-field').className = `amount-field ${type}`;
         body.querySelector('#catGrid').innerHTML = categoryGrid(type);
-      }));
-
+        body.querySelector('#scopeField').hidden = type !== 'expense';
+      });
+      body.querySelector('#catGrid').addEventListener('change', (e) => {
+        const c = store.get('categories', e.target.value);
+        if (c && type === 'expense' && !scopeTouched && c.scope) {
+          scope = c.scope;
+          body.querySelectorAll('[data-seg="scope"] button').forEach((x) => x.classList.toggle('on', x.dataset.v === scope));
+          scopeHint();
+        }
+      });
       body.querySelector('#catGrid').addEventListener('click', (e) => {
         const add = e.target.closest('[data-new-cat]');
         if (!add) return;
-        const keep = { type, amount: amount.value, person: form.person.value, date: form.date.value, note: form.note.value };
+        const keep = { type, amount: amount.value, person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'), date: form.date.value, note: form.note.value };
         categorySheet(null, add.dataset.newCat, (cat) => transactionSheet(tx, { ...keep, categoryId: cat.id }));
       });
-      if (preset.note) form.note.value = preset.note;
-
-      // дата: быстрые чипы <-> поле
-      const dateInput = form.date;
-      form.querySelectorAll('input[name=dateQuick]').forEach((r) => r.addEventListener('change', () => {
-        dateInput.value = r.value;
-        dateInput.closest('.date-chip').classList.remove('on');
-      }));
-      dateInput.addEventListener('change', () => {
-        form.querySelectorAll('input[name=dateQuick]').forEach((r) => { r.checked = r.value === dateInput.value; });
-        dateInput.closest('.date-chip').classList.toggle('on', ![today(), addDays(today(), -1)].includes(dateInput.value));
+      form.addEventListener('change', (e) => {
+        if (e.target.name === 'person' && !editing) {
+          const w = store.defaultWallet(e.target.value);
+          form.querySelectorAll('input[name=wallet]').forEach((r) => { r.checked = r.value === w; });
+        }
+        scopeHint();
       });
+      bindDate(form);
 
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const value = readAmount(amount, tx?.amount);
-        if (!(value > 0)) { amount.focus(); amount.closest('.amount-field').classList.add('shake'); setTimeout(() => amount.closest('.amount-field').classList.remove('shake'), 400); return; }
-        const categoryId = form.querySelector('input[name=categoryId]:checked')?.value;
+        if (!(value > 0)) { amount.focus(); shake(amount.closest('.amount-field')); return; }
+        const categoryId = radioValue(form, 'categoryId');
         if (!categoryId) { toast('Выберите категорию', { type: 'error' }); return; }
         const cur = getCurrency();
-        const orig = amount.value === amount.defaultValue && tx ? tx.orig
+        const orig = amount.value === amount.defaultValue && tx ? tx.orig || null
           : cur !== 'PLN' ? { amount: parseAmount(amount.value), currency: cur } : null;
         const rec = store.put('transactions', {
-          ...(tx || {}), type, amount: value, orig, categoryId, person: form.person.value,
-          date: dateInput.value || today(), note: form.note.value.trim(),
+          ...(tx || {}), type, amount: value, orig, categoryId, person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'),
+          scope: type === 'expense' ? scope : null, date: form.date.value || today(), note: form.note.value.trim(),
           createdAt: tx?.createdAt || Date.now(),
         });
-        store.setLocal('lastPerson', form.person.value);
         store.setLocal('lastType', type);
         closeSheet();
         if (!editing) celebrate(); else haptic();
-        toast(editing ? 'Сохранено' : `${type === 'income' ? 'Доход' : 'Расход'} ${money(value)} добавлен`, { type: 'success' });
         checkBudget(rec);
       });
-
-      body.querySelector('#txDelete')?.addEventListener('click', async () => {
-        closeSheet(true);
-        deleteTransaction(tx);
-      });
+      body.querySelector('#txDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
     },
   });
 }
@@ -169,14 +189,156 @@ export function deleteTransaction(tx) {
 
 function checkBudget(tx) {
   if (tx.type !== 'expense') return;
+  const month = tx.date.slice(0, 7);
+  if (store.scopeOf(tx) === 'personal' && month === today().slice(0, 7)) {
+    const allowance = store.shared().pocket[tx.person] || 0;
+    const spent = store.pocketSpent(tx.person, month);
+    if (allowance && spent > allowance) setTimeout(() => toast(`Карманные закончились: перерасход ${money(spent - allowance)}`, { type: 'error', timeout: 5000 }), 900);
+    else if (allowance && spent >= allowance * 0.85) setTimeout(() => toast(`Карманных осталось ${money(allowance - spent)}`, { type: 'warn', timeout: 4500 }), 900);
+  }
   const b = store.budgets().find((x) => x.categoryId === tx.categoryId);
   if (!b) return;
-  const month = tx.date.slice(0, 7);
-  const spent = store.inMonth(store.list('transactions'), month)
-    .filter((t) => t.type === 'expense' && t.categoryId === tx.categoryId).reduce((s, t) => s + t.amount, 0);
+  const spent = store.inMonth(store.list('transactions'), month).filter((t) => t.type === 'expense' && t.categoryId === tx.categoryId).reduce((s, t) => s + t.amount, 0);
   const cat = store.categoryOf(tx);
-  if (spent > b.limit) setTimeout(() => toast(`Лимит «${cat.name}» превышен на ${money(spent - b.limit)}`, { type: 'error', timeout: 5000 }), 600);
-  else if (spent >= b.limit * 0.8) setTimeout(() => toast(`«${cat.name}»: осталось ${money(b.limit - spent)} из лимита`, { type: 'warn', timeout: 4500 }), 600);
+  if (spent > b.limit) setTimeout(() => toast(`Лимит «${cat.name}» превышен на ${money(spent - b.limit)}`, { type: 'error', timeout: 5000 }), 1400);
+  else if (spent >= b.limit * 0.8) setTimeout(() => toast(`«${cat.name}»: до лимита ${money(b.limit - spent)}`, { type: 'warn', timeout: 4500 }), 1400);
+}
+
+// ---------- Перевод между кошельками / взнос в котёл ----------
+
+export function transferSheet(tx = null, preset = {}) {
+  const editing = !!tx;
+  const meId = store.me();
+  const from = tx?.from || preset.from || store.defaultWallet(meId);
+  const to = tx?.to || preset.to || store.POT;
+  const canSend = (w) => w.kind !== 'restricted';
+  openSheet({
+    title: !editing && to === store.POT ? 'Внести в общий котёл' : 'Перевод',
+    body: `<form autocomplete="off" novalidate>
+      ${amountField(tx ? inputValue(tx.amount) : preset.amount)}
+      <div class="field"><div class="label">Откуда</div>${picks('from', walletOptions(canSend), from)}</div>
+      <div class="field"><div class="label">Куда</div>${picks('to', walletOptions(), to)}</div>
+      <div class="field"><div class="label">Кто переводит</div>${picks('person', peopleOptions(), tx?.person || meId)}</div>
+      <div class="field"><div class="label">Дата</div>${datePicks(tx?.date || today())}</div>
+      <label class="field"><span class="label">Комментарий</span><input class="input" name="note" maxlength="120" value="${esc(tx?.note || '')}"></label>
+      <p class="hint">С иностранной карты перевести нельзя — ею можно только платить за покупки.</p>
+      ${actions(editing, editing ? 'Сохранить' : 'Перевести', 'trDelete')}
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      autosize(form.amount);
+      if (!editing) setTimeout(() => form.amount.focus(), 280);
+      bindDate(form);
+      form.addEventListener('change', (e) => {
+        if (e.target.name === 'from') {
+          const w = store.get('wallets', e.target.value);
+          if (w && w.owner !== 'common') form.querySelectorAll('input[name=person]').forEach((r) => { r.checked = r.value === w.owner; });
+        }
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const value = readAmount(form.amount, tx?.amount);
+        if (!(value > 0)) { form.amount.focus(); shake(form.amount.closest('.amount-field')); return; }
+        const f = radioValue(form, 'from'), t = radioValue(form, 'to');
+        if (!f || !t || f === t) { toast('Выберите разные кошельки', { type: 'error' }); return; }
+        store.put('transactions', {
+          ...(tx || {}), type: 'transfer', amount: value, from: f, to: t, person: radioValue(form, 'person'),
+          date: form.date.value || today(), note: form.note.value.trim(), createdAt: tx?.createdAt || Date.now(),
+        });
+        closeSheet();
+        if (!editing) celebrate(); else haptic();
+      });
+      body.querySelector('#trDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
+    },
+  });
+}
+
+// ---------- Кошелёк ----------
+
+export function walletSheet(w = null) {
+  let chosen = w?.icon || '💳';
+  const isPot = w?.id === store.POT;
+  openSheet({
+    title: w ? 'Кошелёк' : 'Новый кошелёк',
+    body: `<form autocomplete="off">
+      ${w ? `<p class="lead">Баланс: <b class="num">${money(store.walletBalance(w.id))}</b></p>` : ''}
+      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(w?.name || '')}" placeholder="Карта, наличные…"></label>
+      ${isPot ? '' : `<div class="field"><div class="label">Чей</div>${picks('owner', [...peopleOptions(), { v: 'common', label: 'Общий' }], w?.owner || store.me())}</div>
+      <div class="field"><div class="label">Тип</div>${picks('kind', [{ v: 'card', label: 'Карта' }, { v: 'cash', label: 'Наличные' }, { v: 'restricted', label: 'Только покупки' }], w?.kind || 'card')}</div>`}
+      <div class="field"><div class="label">Значок</div><div class="emoji-grid">${WALLET_EMOJIS.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div></div>
+      ${actions(w && !isPot, 'Сохранить', 'wDelete')}
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      body.querySelector('.emoji-grid').addEventListener('click', (e) => {
+        const b = e.target.closest('.emoji'); if (!b) return;
+        chosen = b.dataset.e; body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = form.name.value.trim();
+        if (!name) return;
+        store.put('wallets', { ...(w || {}), name, icon: chosen, owner: isPot ? 'common' : radioValue(form, 'owner'), kind: isPot ? 'pot' : radioValue(form, 'kind'), order: w?.order ?? 50 });
+        closeSheet(); toast('Кошелёк сохранён', { type: 'success' });
+      });
+      body.querySelector('#wDelete')?.addEventListener('click', async () => {
+        const used = store.list('transactions').some((t) => t.wallet === w.id || t.from === w.id || t.to === w.id);
+        if (await confirmDialog(used ? 'По кошельку есть операции — они останутся, но кошелёк пропадёт из списка.' : `Удалить «${w.name}»?`)) store.remove('wallets', w.id);
+      });
+    },
+  });
+}
+
+// ---------- Кредит ----------
+
+export function loanSheet(loan = null) {
+  const st = loan ? store.loanState(loan) : null;
+  const rec = loan && store.get('recurring', 'rl_' + loan.id);
+  openSheet({
+    title: loan ? 'Кредит' : 'Новый кредит',
+    body: `<form autocomplete="off">
+      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(loan?.name || '')}" placeholder="Машина, телефон…"></label>
+      <label class="field"><span class="label">Сколько осталось выплатить, ${esc(currencySign())}</span><input class="input num" name="left" inputmode="decimal" required value="${st ? inputValue(st.left) : ''}" placeholder="0"></label>
+      <div class="row gap">
+        <label class="field grow"><span class="label">Платёж в месяц</span><input class="input num" name="monthly" inputmode="decimal" required value="${loan ? inputValue(loan.monthly) : ''}" placeholder="0"></label>
+        <label class="field" style="width:110px"><span class="label">Число</span><input class="input num" name="day" inputmode="numeric" value="${loan?.day || 15}"></label>
+      </div>
+      <div class="field"><div class="label">Чей кредит</div>${seg('scope', [{ v: 'shared', label: '🫙 Общий' }, { v: 'personal', label: '🎈 Личный' }], loan?.scope || 'shared')}</div>
+      <div class="field"><div class="label">Кто платит</div>${picks('person', peopleOptions(), loan?.person || store.me())}</div>
+      <div class="field"><div class="label">С какого кошелька</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), loan?.wallet || store.POT)}</div>
+      <div class="field"><div class="set-row"><span>Добавлять платёж автоматически</span><label class="switch"><input type="checkbox" name="auto" ${!loan || rec?.active ? 'checked' : ''}><span></span></label></div></div>
+      ${st ? `<p class="hint">Осталось ${st.payments} платежей · последний примерно в ${monthGen(Number(st.endMonth.slice(5)) - 1)} ${st.endMonth.slice(0, 4)}</p>` : ''}
+      ${actions(!!loan, 'Сохранить', 'lDelete')}
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const left = readAmount(form.left, st?.left);
+        const monthly = readAmount(form.monthly, loan?.monthly);
+        const day = Math.min(31, Math.max(1, Math.round(Number(form.day.value) || 1)));
+        if (!form.name.value.trim() || !(left >= 0) || !(monthly > 0)) { toast('Заполните название, остаток и платёж', { type: 'error' }); return; }
+        const data = {
+          ...(loan || {}), name: form.name.value.trim(), monthly, day, scope: segValue(body, 'scope'),
+          person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'),
+          total: Math.round((left + (loan ? store.loanPaid(loan) : 0)) * 100) / 100, paidBefore: 0,
+        };
+        const saved = store.put('loans', data);
+        const r = {
+          id: 'rl_' + saved.id, name: saved.name, type: 'expense', amount: monthly, categoryId: store.categoryId('expense', 'Кредиты'),
+          person: data.person, scope: data.scope, wallet: data.wallet, freq: 'monthly', day, loanId: saved.id,
+          active: form.auto.checked, nextDate: store.nextOccurrence({ freq: 'monthly', day }, addDays(today(), -1)),
+        };
+        if (form.auto.checked || rec) store.put('recurring', { ...(rec || {}), ...r, nextDate: rec && rec.day === day ? rec.nextDate : r.nextDate });
+        closeSheet(); toast('Кредит сохранён', { type: 'success' });
+      });
+      body.querySelector('#lDelete')?.addEventListener('click', async () => {
+        if (!await confirmDialog(`Удалить кредит «${loan.name}»? Уже внесённые платежи останутся в истории.`)) return;
+        store.remove('loans', loan.id);
+        if (rec) store.remove('recurring', rec.id);
+      });
+    },
+  });
 }
 
 // ---------- Категория ----------
@@ -186,45 +348,34 @@ export function categorySheet(cat = null, type = 'expense', after) {
   let chosen = cat?.icon || EMOJIS[0];
   openSheet({
     title: cat ? 'Категория' : type === 'income' ? 'Новая категория дохода' : 'Новая категория расхода',
-    body: `
-    <form autocomplete="off">
-      <label class="field"><span class="label">Название</span>
-        <input class="input" name="name" required maxlength="40" value="${esc(cat?.name || '')}" placeholder="Например: Кофе"></label>
-      <div class="field"><div class="label">Иконка</div>
-        <div class="emoji-grid">${EMOJIS.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div>
-      </div>
-      <div class="form-actions">
-        ${cat ? `<button type="button" class="btn danger-ghost" id="catDelete">${icon('trash', 18)}</button>` : ''}
-        <button class="btn primary grow">${cat ? 'Сохранить' : 'Создать'}</button>
-      </div>
+    body: `<form autocomplete="off">
+      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(cat?.name || '')}" placeholder="Например: Кофе"></label>
+      ${type === 'expense' ? `<div class="field"><div class="label">Обычно это</div>${seg('scope', [{ v: 'shared', label: '🫙 Общая трата' }, { v: 'personal', label: '🎈 Личная' }], cat?.scope || 'personal')}</div>` : ''}
+      <div class="field"><div class="label">Значок</div><div class="emoji-grid">${EMOJIS.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div></div>
+      ${actions(!!cat, cat ? 'Сохранить' : 'Создать', 'catDelete')}
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
-      if (!cat) setTimeout(() => form.name.focus(), 250);
+      if (!cat) setTimeout(() => form.name.focus(), 280);
       body.querySelector('.emoji-grid').addEventListener('click', (e) => {
         const b = e.target.closest('.emoji'); if (!b) return;
-        chosen = b.dataset.e;
-        body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
+        chosen = b.dataset.e; body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
       });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const name = form.name.value.trim();
         if (!name) return;
-        const dup = store.categories(type).find((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== cat?.id);
-        if (dup) { toast('Такая категория уже есть', { type: 'error' }); return; }
+        if (store.categories(type).some((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== cat?.id)) { toast('Такая категория уже есть', { type: 'error' }); return; }
         const rec = store.put('categories', {
           ...(cat || {}), id: cat?.id || store.categoryId(type, name), type, name, icon: chosen,
-          color: cat?.color || store.colorFor(name), order: cat?.order ?? 500,
+          color: cat?.color || store.colorFor(name), order: cat?.order ?? 500, ...(type === 'expense' ? { scope: segValue(body, 'scope') } : {}),
         });
         closeSheet(true);
         if (after) after(rec); else toast('Категория сохранена', { type: 'success' });
       });
       body.querySelector('#catDelete')?.addEventListener('click', async () => {
         const used = store.list('transactions').filter((t) => t.categoryId === cat.id).length;
-        const ok = await confirmDialog(used
-          ? `В категории ${used} операций. Они останутся, но будут показаны как «Без категории».`
-          : `Удалить категорию «${cat.name}»?`);
-        if (ok) { store.remove('categories', cat.id); toast('Категория удалена'); }
+        if (await confirmDialog(used ? `В категории ${used} операций. Они останутся как «Без категории».` : `Удалить «${cat.name}»?`)) store.remove('categories', cat.id);
       });
     },
   });
@@ -234,61 +385,49 @@ export function categorySheet(cat = null, type = 'expense', after) {
 
 export function goalSheet(goal = null) {
   let chosen = goal?.icon || '🎯';
-  const GOAL_EMOJI = ['🎯', '🏖️', '✈️', '🏠', '🚗', '💍', '👶', '🎓', '💻', '📱', '🛋️', '🎁', '🩺', '🛟', '🐶', '🎄'];
   openSheet({
     title: goal ? 'Цель' : 'Новая цель',
-    body: `
-    <form autocomplete="off">
-      <label class="field"><span class="label">Название</span>
-        <input class="input" name="name" required maxlength="40" value="${esc(goal?.name || '')}" placeholder="Отпуск, подушка безопасности…"></label>
+    body: `<form autocomplete="off">
+      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(goal?.name || '')}" placeholder="Отпуск, подушка безопасности…"></label>
       <div class="row gap">
-        <label class="field grow"><span class="label">Нужно собрать</span>
-          <input class="input" name="target" inputmode="decimal" required value="${goal?.target ? inputValue(goal.target) : ''}" placeholder="0"></label>
-        <label class="field grow"><span class="label">Срок (необяз.)</span>
-          <input class="input" type="date" name="deadline" value="${goal?.deadline || ''}"></label>
+        <label class="field grow"><span class="label">Нужно, ${esc(currencySign())}</span><input class="input num" name="target" inputmode="decimal" required value="${goal?.target ? inputValue(goal.target) : ''}" placeholder="0"></label>
+        <label class="field grow"><span class="label">Срок</span><input class="input" type="date" name="deadline" value="${goal?.deadline || ''}" style="color-scheme:dark"></label>
       </div>
-      ${goal ? '' : `<label class="field"><span class="label">Уже отложено (не спишется с баланса)</span>
-        <input class="input" name="initial" inputmode="decimal" placeholder="0"></label>`}
-      <div class="field"><div class="label">Иконка</div>
-        <div class="emoji-grid">${GOAL_EMOJI.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div>
-      </div>
-      <div class="form-actions">
-        ${goal ? `<button type="button" class="btn danger-ghost" id="goalDelete">${icon('trash', 18)}</button>` : ''}
-        <button class="btn primary grow">${goal ? 'Сохранить' : 'Создать цель'}</button>
-      </div>
+      ${goal ? '' : `<label class="field"><span class="label">Уже отложено</span><input class="input num" name="initial" inputmode="decimal" placeholder="0"></label>`}
+      <div class="field"><div class="label">Значок</div><div class="emoji-grid">${GOAL_EMOJIS.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div></div>
+      ${goal ? `<div class="row gap" style="margin-top:18px"><button type="button" class="btn ghost grow" id="gIn">Отложить</button><button type="button" class="btn ghost grow" id="gOut">Снять</button></div>` : ''}
+      ${actions(!!goal, goal ? 'Сохранить' : 'Создать цель', 'goalDelete')}
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
       body.querySelector('.emoji-grid').addEventListener('click', (e) => {
         const b = e.target.closest('.emoji'); if (!b) return;
-        chosen = b.dataset.e;
-        body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
+        chosen = b.dataset.e; body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
       });
+      body.querySelector('#gIn')?.addEventListener('click', () => goalTransferSheet(goal, null, 'in'));
+      body.querySelector('#gOut')?.addEventListener('click', () => goalTransferSheet(goal, null, 'out'));
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const target = readAmount(form.target, goal?.target);
         if (!form.name.value.trim() || !(target > 0)) { toast('Укажите название и сумму', { type: 'error' }); return; }
         store.put('goals', {
           ...(goal || {}), name: form.name.value.trim(), target, deadline: form.deadline.value, icon: chosen,
-          initial: goal ? goal.initial || 0 : readAmount(form.initial) || 0,
-          createdAt: goal?.createdAt || Date.now(),
+          initial: goal ? goal.initial || 0 : readAmount(form.initial) || 0, createdAt: goal?.createdAt || Date.now(),
         });
-        closeSheet();
-        toast(goal ? 'Цель сохранена' : 'Цель создана', { type: 'success' });
+        closeSheet(); toast(goal ? 'Цель сохранена' : 'Цель создана', { type: 'success' });
       });
       body.querySelector('#goalDelete')?.addEventListener('click', async () => {
         const saved = store.goalSaved(goal);
-        const ok = await confirmDialog(saved > 0
-          ? `В цели ${money(saved)}. Отложенные переводами деньги вернутся на баланс.`
-          : `Удалить цель «${goal.name}»?`);
-        if (!ok) return;
+        if (!await confirmDialog(saved > 0 ? `В цели ${money(saved)}. Отложенное вернётся в кошельки.` : `Удалить цель «${goal.name}»?`)) return;
         for (const t of store.list('transactions')) if (t.type === 'goal' && t.goalId === goal.id) store.remove('transactions', t.id);
         store.remove('goals', goal.id);
-        toast('Цель удалена');
       });
     },
   });
 }
+
+/** Быстрые суммы для цели — круглые числа в выбранной валюте. */
+const quickSteps = () => ({ UAH: [500, 1000, 2000, 5000], USD: [10, 25, 50, 100], EUR: [10, 25, 50, 100] }[getCurrency()] || [50, 100, 200, 500]);
 
 export function goalTransferSheet(goal, tx = null, direction = 'in') {
   if (!goal && !tx) return;
@@ -296,36 +435,24 @@ export function goalTransferSheet(goal, tx = null, direction = 'in') {
   let dir = tx ? (tx.amount >= 0 ? 'in' : 'out') : direction;
   const saved = goal ? store.goalSaved(goal) : 0;
   openSheet({
-    title: goal ? `${goal.icon || '🎯'} ${goal.name}` : 'Перевод в копилку',
-    body: `
-    <form autocomplete="off">
-      ${goal ? `<p class="muted center">Накоплено ${money(saved)} из ${money(goal.target)} · на балансе ${money(store.balance())}</p>` : ''}
-      <div class="segmented">
-        <button type="button" data-dir="in" class="${dir === 'in' ? 'on' : ''}">Отложить</button>
-        <button type="button" data-dir="out" class="${dir === 'out' ? 'on' : ''}">Снять</button>
-      </div>
-      <label class="amount-field goal">
-        <input name="amount" inputmode="decimal" placeholder="0" value="${tx ? inputValue(Math.abs(tx.amount)) : ''}">
-        <span class="cur">${esc(currencySymbol())}</span>
-      </label>
-      ${goal && !editing ? `<div class="chips center mt-s" id="quick">
-        ${quickSteps().map((v) => `<button type="button" class="chip-btn" data-v="${v}">${v} ${esc(currencySymbol())}</button>`).join('')}
-        ${goal.target - saved > 0 ? `<button type="button" class="chip-btn" data-v="${inputValue(goal.target - saved).replace(',', '.')}">Всё до цели</button>` : ''}
+    title: goal ? `${goal.icon || '🎯'} ${goal.name}` : 'Копилка',
+    body: `<form autocomplete="off" novalidate>
+      ${goal ? `<p class="lead center">Накоплено ${money(saved)} из ${money(goal.target)}</p>` : ''}
+      ${seg('dir', [{ v: 'in', label: 'Отложить' }, { v: 'out', label: 'Снять' }], dir)}
+      ${amountField(tx ? inputValue(Math.abs(tx.amount)) : '')}
+      ${goal && !editing ? `<div class="chips" style="justify-content:center" id="quick">
+        ${quickSteps().map((v) => `<button type="button" class="chip" data-v="${v}">${v} ${esc(currencySign())}</button>`).join('')}
+        ${goal.target - saved > 0 ? `<button type="button" class="chip" data-v="${inputValue(goal.target - saved).replace(',', '.')}">Всё до цели</button>` : ''}
       </div>` : ''}
-      <div class="field"><div class="label">Кто</div>${personChips('person', tx?.person || store.getLocal('lastPerson') || store.COMMON)}</div>
-      <div class="form-actions">
-        ${editing ? `<button type="button" class="btn danger-ghost" id="gtDelete">${icon('trash', 18)}</button>` : ''}
-        <button class="btn primary grow">${editing ? 'Сохранить' : 'Готово'}</button>
-      </div>
+      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), tx?.wallet || store.defaultWallet(store.me()))}</div>
+      <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), tx?.person || store.me())}</div>
+      ${actions(editing, editing ? 'Сохранить' : 'Готово', 'gtDelete')}
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
       autosize(form.amount);
-      if (!editing) setTimeout(() => form.amount.focus(), 250);
-      body.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => {
-        dir = b.dataset.dir;
-        body.querySelectorAll('[data-dir]').forEach((x) => x.classList.toggle('on', x === b));
-      }));
+      if (!editing) setTimeout(() => form.amount.focus(), 280);
+      bindSeg(body, 'dir', (v) => { dir = v; });
       body.querySelector('#quick')?.addEventListener('click', (e) => {
         const b = e.target.closest('[data-v]');
         if (b) { form.amount.value = String(b.dataset.v).replace('.', ','); form.amount.dispatchEvent(new Event('input')); }
@@ -333,19 +460,17 @@ export function goalTransferSheet(goal, tx = null, direction = 'in') {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const v = readAmount(form.amount, tx ? Math.abs(tx.amount) : 0);
-        if (!(v > 0)) { form.amount.focus(); return; }
+        if (!(v > 0)) { form.amount.focus(); shake(form.amount.closest('.amount-field')); return; }
         const current = tx ? saved - tx.amount : saved;
         if (goal && dir === 'out' && v > current + 0.001) { toast(`В цели только ${money(current)}`, { type: 'error' }); return; }
         store.put('transactions', {
           ...(tx || {}), type: 'goal', goalId: goal?.id || tx?.goalId || null, amount: dir === 'in' ? v : -v,
-          person: form.person.value, date: tx?.date || today(), createdAt: tx?.createdAt || Date.now(),
-          note: tx?.note || '',
+          wallet: radioValue(form, 'wallet'), person: radioValue(form, 'person'), date: tx?.date || today(), createdAt: tx?.createdAt || Date.now(), note: tx?.note || '',
         });
-        haptic();
         closeSheet();
         const after = goal ? store.goalSaved(goal) : 0;
         if (goal && dir === 'in' && after >= goal.target && saved < goal.target) { celebrate(true); toast(`🎉 Цель «${goal.name}» достигнута!`, { type: 'success', timeout: 6000 }); }
-        else toast(dir === 'in' ? `Отложено ${money(v)}` : `Снято ${money(v)}`, { type: 'success' });
+        else if (!editing) celebrate(); else haptic();
       });
       body.querySelector('#gtDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
     },
@@ -357,103 +482,73 @@ export function goalTransferSheet(goal, tx = null, direction = 'in') {
 export function budgetSheet(budget = null) {
   const used = new Set(store.budgets().map((b) => b.categoryId));
   const cats = store.categories('expense').filter((c) => !used.has(c.id) || c.id === budget?.categoryId);
-  const isTotal = budget?.id === 'total';
   openSheet({
     title: budget ? 'Лимит' : 'Новый лимит на месяц',
-    body: `
-    <form autocomplete="off">
-      ${isTotal ? '<p class="muted">Общий лимит расходов на месяц по всем категориям.</p>' : `
-      <label class="field"><span class="label">Категория</span>
-        <select class="input" name="categoryId" ${budget ? 'disabled' : ''}>
-          ${cats.map((c) => `<option value="${c.id}" ${c.id === budget?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}
-        </select></label>`}
-      <label class="field"><span class="label">Сумма в месяц</span>
-        <input class="input" name="limit" inputmode="decimal" required value="${budget?.limit ? inputValue(budget.limit) : ''}" placeholder="0"></label>
-      <div class="form-actions">
-        ${budget ? `<button type="button" class="btn danger-ghost" id="bDelete">${icon('trash', 18)}</button>` : ''}
-        <button class="btn primary grow">Сохранить</button>
-      </div>
+    body: `<form autocomplete="off">
+      <label class="field"><span class="label">Категория</span><select class="input" name="categoryId" ${budget ? 'disabled' : ''}>
+        ${cats.map((c) => `<option value="${c.id}" ${c.id === budget?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="field"><span class="label">Сумма в месяц, ${esc(currencySign())}</span><input class="input num" name="limit" inputmode="decimal" required value="${budget?.limit ? inputValue(budget.limit) : ''}" placeholder="0"></label>
+      ${actions(!!budget, 'Сохранить', 'bDelete')}
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
-      setTimeout(() => form.limit.focus(), 250);
+      setTimeout(() => form.limit.focus(), 280);
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const limit = readAmount(form.limit, budget?.limit);
         if (!(limit > 0)) return;
-        if (isTotal) store.setShared({ totalLimit: limit });
-        else {
-          const categoryId = budget?.categoryId || form.categoryId.value;
-          if (!categoryId) return;
-          store.put('budgets', { id: budget?.id || 'b_' + categoryId, categoryId, limit });
-        }
-        closeSheet();
-        toast('Лимит сохранён', { type: 'success' });
+        const categoryId = budget?.categoryId || form.categoryId.value;
+        if (!categoryId) return;
+        store.put('budgets', { id: budget?.id || 'b_' + categoryId, categoryId, limit });
+        closeSheet(); toast('Лимит сохранён', { type: 'success' });
       });
-      body.querySelector('#bDelete')?.addEventListener('click', () => {
-        if (isTotal) store.setShared({ totalLimit: 0 }); else store.remove('budgets', budget.id);
-        closeSheet();
-      });
+      body.querySelector('#bDelete')?.addEventListener('click', () => { store.remove('budgets', budget.id); closeSheet(); });
     },
   });
 }
 
-// ---------- Регулярный платёж ----------
+// ---------- Регулярная операция ----------
 
 export function recurringSheet(r = null) {
   let type = r?.type || 'expense';
   const d = new Date();
   openSheet({
     title: r ? 'Регулярная операция' : 'Новая регулярная операция',
-    body: `
-    <form autocomplete="off">
-      <div class="segmented">
-        <button type="button" data-type="expense" class="${type === 'expense' ? 'on' : ''}">Расход</button>
-        <button type="button" data-type="income" class="${type === 'income' ? 'on' : ''}">Доход</button>
-      </div>
-      <label class="field"><span class="label">Название</span>
-        <input class="input" name="name" required maxlength="40" value="${esc(r?.name || '')}" placeholder="Аренда, Netflix, зарплата…"></label>
-      <label class="field"><span class="label">Сумма</span>
-        <input class="input" name="amount" inputmode="decimal" required value="${r ? inputValue(r.amount) : ''}" placeholder="0"></label>
-      <label class="field"><span class="label">Категория</span>
-        <select class="input" name="categoryId" id="recCat"></select></label>
+    body: `<form autocomplete="off">
+      ${seg('type', [{ v: 'expense', label: 'Расход' }, { v: 'income', label: 'Доход' }], type)}
+      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(r?.name || '')}" placeholder="Аренда, Netflix…"></label>
+      <label class="field"><span class="label">Сумма, ${esc(currencySign())}</span><input class="input num" name="amount" inputmode="decimal" required value="${r ? inputValue(r.amount) : ''}" placeholder="0"></label>
+      <label class="field"><span class="label">Категория</span><select class="input" name="categoryId"></select></label>
       <div class="row gap">
-        <label class="field grow"><span class="label">Повтор</span>
-          <select class="input" name="freq">
-            <option value="monthly" ${r?.freq === 'monthly' || !r ? 'selected' : ''}>Каждый месяц</option>
-            <option value="weekly" ${r?.freq === 'weekly' ? 'selected' : ''}>Каждую неделю</option>
-            <option value="yearly" ${r?.freq === 'yearly' ? 'selected' : ''}>Каждый год</option>
-          </select></label>
-        <label class="field grow" data-for="monthly yearly"><span class="label">Число</span>
+        <label class="field grow"><span class="label">Повтор</span><select class="input" name="freq">
+          <option value="monthly" ${!r || r.freq === 'monthly' ? 'selected' : ''}>Каждый месяц</option>
+          <option value="weekly" ${r?.freq === 'weekly' ? 'selected' : ''}>Каждую неделю</option>
+          <option value="yearly" ${r?.freq === 'yearly' ? 'selected' : ''}>Каждый год</option></select></label>
+        <label class="field" style="width:100px" data-for="monthly yearly"><span class="label">Число</span>
           <select class="input" name="day">${Array.from({ length: 31 }, (_, i) => `<option ${(r?.day || d.getDate()) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+      </div>
+      <div class="row gap">
         <label class="field grow" data-for="yearly"><span class="label">Месяц</span>
           <select class="input" name="month">${Array.from({ length: 12 }, (_, i) => `<option value="${i}" ${(r?.month ?? d.getMonth()) === i ? 'selected' : ''}>${monthGen(i)}</option>`).join('')}</select></label>
         <label class="field grow" data-for="weekly"><span class="label">День недели</span>
           <select class="input" name="weekday">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<option value="${i}" ${(r?.weekday ?? 1) === i ? 'selected' : ''}>${weekdayName(i)}</option>`).join('')}</select></label>
       </div>
-      <div class="field"><div class="label">Кто</div>${personChips('person', r?.person || store.COMMON)}</div>
-      <p class="muted small" id="recNext"></p>
-      <div class="form-actions">
-        ${r ? `<button type="button" class="btn danger-ghost" id="rDelete">${icon('trash', 18)}</button>` : ''}
-        <button class="btn primary grow">Сохранить</button>
-      </div>
+      <div class="field" id="recScope" ${type === 'expense' ? '' : 'hidden'}><div class="label">Чья трата</div>${seg('scope', [{ v: 'shared', label: '🫙 Общая' }, { v: 'personal', label: '🎈 Личная' }], r?.scope || 'shared')}</div>
+      <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), r?.person && r.person !== store.COMMON ? r.person : store.me())}</div>
+      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), r?.wallet || store.POT)}</div>
+      <p class="hint" id="recNext"></p>
+      ${actions(!!r, 'Сохранить', 'rDelete')}
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
-      const fillCats = () => {
-        form.categoryId.innerHTML = store.categories(type).map((c) => `<option value="${c.id}" ${c.id === r?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('');
-      };
+      const fillCats = () => { form.categoryId.innerHTML = store.categories(type).map((c) => `<option value="${c.id}" ${c.id === r?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join(''); };
       const calcNext = () => store.nextOccurrence({ freq: form.freq.value, day: form.day.value, weekday: form.weekday.value, month: form.month.value }, addDays(today(), -1));
       const sync = () => {
         body.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(form.freq.value); });
-        body.querySelector('#recNext').textContent = `Ближайшая операция: ${shortDate(calcNext())}. Она добавится автоматически, когда откроете приложение.`;
+        body.querySelector('#recNext').textContent = `Ближайшая: ${shortDate(calcNext())}. Добавится сама, когда откроете приложение.`;
       };
       fillCats(); sync();
-      body.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => {
-        type = b.dataset.type;
-        body.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('on', x === b));
-        fillCats();
-      }));
+      bindSeg(body, 'type', (v) => { type = v; fillCats(); body.querySelector('#recScope').hidden = type !== 'expense'; });
       form.addEventListener('change', sync);
       form.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -461,15 +556,13 @@ export function recurringSheet(r = null) {
         if (!form.name.value.trim() || !(amount > 0)) { toast('Укажите название и сумму', { type: 'error' }); return; }
         const rec = {
           ...(r || {}), name: form.name.value.trim(), type, amount, categoryId: form.categoryId.value,
-          person: form.person.value, freq: form.freq.value, day: Number(form.day.value),
-          weekday: Number(form.weekday.value), month: Number(form.month.value), active: r?.active ?? true,
+          person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'), scope: type === 'expense' ? segValue(body, 'scope') : null,
+          freq: form.freq.value, day: Number(form.day.value), weekday: Number(form.weekday.value), month: Number(form.month.value), active: r?.active ?? true,
         };
-        const scheduleChanged = !r || ['freq', 'day', 'weekday', 'month'].some((k) => r[k] !== rec[k]);
-        if (scheduleChanged) rec.nextDate = calcNext();
+        if (!r || ['freq', 'day', 'weekday', 'month'].some((k) => r[k] !== rec[k])) rec.nextDate = calcNext();
         store.put('recurring', rec);
         store.runRecurring();
-        closeSheet();
-        toast('Сохранено', { type: 'success' });
+        closeSheet(); toast('Сохранено', { type: 'success' });
       });
       body.querySelector('#rDelete')?.addEventListener('click', async () => {
         if (await confirmDialog(`Удалить «${r.name}»? Уже созданные операции останутся.`)) store.remove('recurring', r.id);
