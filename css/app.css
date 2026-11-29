@@ -426,3 +426,9 @@ a.item { color: inherit; text-decoration: none; }
 .menu-grid .menu-btn { flex-direction: column; justify-content: center; gap: 6px; padding: 16px 6px; font-size: 13px; text-align: center; }
 .menu-grid .menu-btn span { font-size: 26px; }
 .wish-photo.ph.big { aspect-ratio: auto; height: 96px; }
+
+/* Выбор фото желания */
+.photo-pick { display: flex; flex-direction: column; gap: 8px; cursor: default; }
+.photo-view { cursor: pointer; }
+.photo-btns { display: flex; gap: 8px; }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }

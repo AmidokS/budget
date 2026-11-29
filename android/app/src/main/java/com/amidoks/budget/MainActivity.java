@@ -6,7 +6,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.View;
@@ -76,9 +78,23 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
+                boolean images = false;
+                for (String t : params.getAcceptTypes()) if (t != null && t.startsWith("image")) images = true;
+                Intent intent;
+                if (images && Build.VERSION.SDK_INT >= 33) {
+                    // Системный выбор фото (галерея) — Android 13+
+                    intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
+                } else if (images) {
+                    // Галерея / Google Фото
+                    intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("image/*");
+                    intent = Intent.createChooser(intent, "Выберите фото");
+                } else {
+                    intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                }
                 try {
                     startActivityForResult(intent, REQ_FILE_PICK);
                 } catch (ActivityNotFoundException e) {

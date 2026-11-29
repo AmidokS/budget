@@ -53,20 +53,34 @@ const occasionText = (w) => {
 // ---------- Фото ----------
 
 /** Сжать фото до ~720px JPEG, чтобы влезло в базу (обычно 40–90 КБ). */
-async function compressImage(file, max = 720, q = 0.72) {
+async function decodeImage(file) {
+  if (window.createImageBitmap) {
+    try { const b = await createImageBitmap(file, { imageOrientation: 'from-image' }); return { img: b, w: b.width, h: b.height }; } catch { /* ниже — запасной способ */ }
+  }
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    if (img.decode) await img.decode().catch(() => {});
+    return { img, w: img.naturalWidth, h: img.naturalHeight };
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+
+async function compressImage(file, max = 720, q = 0.72) {
+  {
+    const { img, w, h } = await decodeImage(file);
+    if (!w || !h) throw new Error('empty image');
+    const k = Math.min(1, max / Math.max(w, h));
     const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
+    img.close?.();
     return c.toDataURL('image/jpeg', q);
-  } finally { URL.revokeObjectURL(url); }
+  }
 }
 
+const PHOTO_EMPTY = '<span class="wish-photo ph big">🖼<small>Нажмите, чтобы выбрать фото</small></span>';
 const photoTag = (w, cls = '') => w.photoAt
   ? `<img class="wish-photo ${cls}" data-photo="${w.id}" data-at="${w.photoAt}" alt="">`
   : `<span class="wish-photo ph ${cls}">${w.person === store.COMMON ? '💞' : '🎁'}</span>`;
@@ -149,11 +163,16 @@ export function wishSheet(w = null, { common = false } = {}) {
   openSheet({
     title: w ? (isCommon ? 'Общее желание' : 'Желание') : isCommon ? 'Новое общее желание' : 'Новое желание',
     body: `<form autocomplete="off" novalidate>
-      <label class="photo-pick" id="photoPick">
-        ${w?.photoAt ? photoTag(w, 'big') : '<span class="wish-photo ph big">📷<small>Добавить фото</small></span>'}
-        <input type="file" name="photo" accept="image/*" hidden>
-      </label>
-      ${w?.photoAt ? '<button type="button" class="link small" id="photoDel" style="align-self:center">Убрать фото</button>' : ''}
+      <div class="photo-pick" id="photoPick">
+        <div class="photo-view" data-pick="gallery">${w?.photoAt ? photoTag(w, 'big') : PHOTO_EMPTY}</div>
+        <div class="photo-btns">
+          <button type="button" class="btn ghost sm grow" data-pick="gallery">🖼 Из галереи</button>
+          ${window.AndroidApp ? '' : '<button type="button" class="btn ghost sm grow" data-pick="camera">📷 Камера</button>'}
+          <button type="button" class="btn ghost sm" id="photoDel" aria-label="Убрать фото" ${w?.photoAt ? '' : 'hidden'}>✕</button>
+        </div>
+        <input type="file" name="photo" accept="image/*" class="vh" tabindex="-1">
+        <input type="file" name="photoCam" accept="image/*" capture="environment" class="vh" tabindex="-1">
+      </div>
       <label class="field"><span class="label">Что хочется</span><input class="input" name="name" required maxlength="60" value="${esc(w?.name || '')}" placeholder="${isCommon ? 'Отпуск, кофемашина…' : 'Кроссовки, наушники…'}"></label>
       <div class="row gap">
         <label class="field grow"><span class="label">Цена, ${esc(currencySign())}</span><input class="input num" name="price" inputmode="decimal" value="${w?.price ? inputValue(w.price) : ''}" placeholder="0"></label>
@@ -184,19 +203,30 @@ export function wishSheet(w = null, { common = false } = {}) {
       hydratePhotos(body);
       if (!w) setTimeout(() => form.name.focus(), 280);
 
-      form.photo.addEventListener('change', async () => {
-        const f = form.photo.files?.[0];
+      const view = body.querySelector('#photoPick .photo-view');
+      const delBtn = body.querySelector('#photoDel');
+      body.querySelector('#photoPick').addEventListener('click', (e) => {
+        const k = e.target.closest('[data-pick]')?.dataset.pick;
+        if (k) (k === 'camera' ? form.photoCam : form.photo).click();
+      });
+      const onFile = async (input) => {
+        const f = input.files?.[0];
         if (!f) return;
+        view.innerHTML = '<span class="wish-photo ph big">⏳<small>Обрабатываю…</small></span>';
         try {
           photo = await compressImage(f);
-          body.querySelector('#photoPick .wish-photo').outerHTML = `<img class="wish-photo big" src="${photo}" alt="">`;
-        } catch { toast('Не получилось открыть фото', { type: 'error' }); }
-      });
-      body.querySelector('#photoDel')?.addEventListener('click', (e) => {
-        photo = '';
-        body.querySelector('#photoPick .wish-photo').outerHTML = '<span class="wish-photo ph big">📷<small>Добавить фото</small></span>';
-        e.target.remove();
-      });
+          view.innerHTML = `<img class="wish-photo big" src="${photo}" alt="">`;
+          delBtn.hidden = false;
+        } catch {
+          view.innerHTML = w?.photoAt && photo === null ? photoTag(w, 'big') : PHOTO_EMPTY;
+          hydratePhotos(view);
+          toast('Не получилось открыть это фото — попробуйте другое', { type: 'error' });
+        }
+        input.value = '';   // чтобы можно было выбрать то же фото ещё раз
+      };
+      form.photo.addEventListener('change', () => onFile(form.photo));
+      form.photoCam.addEventListener('change', () => onFile(form.photoCam));
+      delBtn.addEventListener('click', () => { photo = ''; view.innerHTML = PHOTO_EMPTY; delBtn.hidden = true; });
       form.addEventListener('change', (e) => {
         if (e.target.name === 'occasion') {
           form.occasionDate.hidden = !e.target.value;
