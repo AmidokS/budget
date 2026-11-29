@@ -328,3 +328,29 @@ form > .field:first-child { margin-top: 0; }
 }
 
 a.item { color: inherit; text-decoration: none; }
+
+/* ---------- Календарь трат ---------- */
+.cal-head, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-head { text-align: center; font-size: 12px; font-weight: 650; color: var(--text2); padding: 2px 0 8px; }
+.cal-cell { position: relative; height: 54px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: var(--card-hi); }
+.cal-cell b { font-size: 14px; font-weight: 650; }
+.cal-cell small { font-size: 10px; font-weight: 650; opacity: .85; font-variant-numeric: tabular-nums; }
+.cal-cell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-ev { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.cal-ev.in { background: var(--income); }
+.cal-ev.out { background: var(--warn); }
+
+/* ---------- Год в цифрах ---------- */
+.wrap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.wrap-card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wrap-emoji { font-size: 28px; margin-bottom: 4px; }
+.wrap-num { font-size: 20px; font-weight: 750; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Реакции ---------- */
+.reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; font-size: 13px; }
+.reacts .bubble { background: var(--card-hi); color: var(--text2); border-radius: 10px; padding: 1px 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.react { font-size: 18px; padding: 0 12px; }
+
+/* ---------- Прогноз ---------- */
+.line-chart { display: block; height: auto; overflow: visible; }
+.line-chart .axis { font-size: 10px; fill: var(--text2); }

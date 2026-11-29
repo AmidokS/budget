@@ -5,6 +5,7 @@ import * as sync from './sync.js';
 import { ui, registerActions, toast, confirmDialog, icon, closeSheet } from './ui.js';
 import * as forms from './forms.js';
 import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar } from './views.js';
+import { forecastView } from './views-more.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
 import { requestReview } from './ai.js';
@@ -34,12 +35,12 @@ function render() {
   switch (page) {
     case 'ops': html = opsView(); break;
     case 'analytics': html = analyticsView(); break;
-    case 'money': html = moneyView(); break;
+    case 'money': html = sub === 'forecast' ? forecastView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
   view.innerHTML = html;
-  fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.analyticsScope || ''}`);
+  fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
 
@@ -77,6 +78,12 @@ function bindViewInputs(view) {
     if (!(v >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
     store.setShared({ [key]: { ...store.shared()[key], [pid]: toBase(v) } });
     toast('Сохранено', { type: 'success' });
+  }));
+  // «А что если» в прогнозе
+  view.querySelectorAll('[data-fc]').forEach((inp) => inp.addEventListener('change', () => {
+    const v = parseAmount(inp.value) || 0;
+    ui.fc = { ...(ui.fc || { days: 90 }), [inp.dataset.fc]: inp.dataset.fc === 'save' ? toBase(v) : Math.max(0, Math.min(90, v)) };
+    render();
   }));
   view.querySelectorAll('[data-payday]').forEach((inp) => inp.addEventListener('change', () => {
     const v = Math.round(Number(inp.value));
@@ -185,6 +192,12 @@ registerActions({
   homeScope: ({ v }) => { ui.homeScope = v; render(); },
   analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
   noop: () => {},
+  analyticsMode: ({ v }) => { ui.analyticsMode = v; render(); },
+  setYear: ({ v }) => { ui.year = v; render(); },
+  calDay: ({ date }) => { ui.calDay = ui.calDay === date ? '' : date; render(); },
+  fcDays: ({ v }) => { ui.fc = { ...(ui.fc || {}), days: Number(v) }; render(); },
+  newWish: () => forms.wishSheet(),
+  editWish: ({ id }) => forms.wishSheet(store.get('wishes', id)),
   aiReview: async ({ k }) => {
     if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }
     ui.aiLoading = true; render();

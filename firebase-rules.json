@@ -12,7 +12,7 @@
         ".write": "$familyId.length >= 12",
         "v2": {
           "$collection": {
-            ".validate": "$collection.matches(/^(transactions|categories|goals|budgets|recurring|shared|wallets|loans)$/)",
+            ".validate": "$collection.matches(/^(transactions|categories|goals|budgets|recurring|shared|wallets|loans|wishes|reactions)$/)",
             "$id": {
               ".validate": "newData.hasChild('updatedAt') && newData.child('updatedAt').isNumber()"
             }

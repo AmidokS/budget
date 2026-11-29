@@ -5,6 +5,7 @@ import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
 import { insights, topInsight } from './insights.js';
 import { savedReview } from './ai.js';
+import { forecastCard, wishesCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
 import {
@@ -42,7 +43,7 @@ function heroNum(pln, cls = '') {
   return `<div class="hero-num ${cls}" data-count="${pln}" data-hero="1">${numPart}<span class="cur"> ${sign}</span></div>`;
 }
 
-function card(title, trailing, body, { tight = false } = {}) {
+export function card(title, trailing, body, { tight = false } = {}) {
   return `<section class="card ${tight ? 'tight' : ''}">${title ? `<div class="card-head"><h4>${title}</h4>${trailing || ''}</div>` : ''}${body}</section>`;
 }
 
@@ -79,9 +80,11 @@ export function txRow(t) {
     walletName(t.wallet) && t.wallet !== store.defaultWallet(t.person) ? esc(walletName(t.wallet)) : '',
     orig,
   ].filter(Boolean).join(' · ');
+  const reacts = store.reactionsFor(t.id);
+  const reactLine = reacts.length ? `<span class="reacts">${reacts.map((r) => `${r.emoji ? `<span>${esc(r.emoji)}</span>` : ''}${r.text ? `<span class="bubble">${esc(store.personName(r.person)[0])}: ${esc(r.text)}</span>` : ''}`).join('')}</span>` : '';
   return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
     <span class="em">${esc(cat.icon)}</span>
-    <span class="t"><b>${esc(t.note || cat.name)}${t.recurringId ? ` <span class="dim">${icon('repeat', 12)}</span>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}</span>
+    <span class="t"><b>${esc(t.note || cat.name)}${t.recurringId ? ` <span class="dim">${icon('repeat', 12)}</span>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}${reactLine}</span>
     <span class="v num ${t.type === 'income' ? 'pos' : ''}">${money(shown, { sign: t.type === 'income' })}</span>
   </button>`;
 }
@@ -247,18 +250,29 @@ export function moneyView() {
       <button class="chip" data-action="transfer">↔️ Перевод</button>
       <button class="chip" data-action="potIn">🫙 Внести в котёл</button>
     </div>
+    ${forecastCard()}
     ${card('Кошельки', `<button class="link" data-action="newWallet">+ Добавить</button>`, ws.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span>
         <span class="t"><b>${esc(w.name)}</b><small>${w.owner === 'common' ? 'общий' : esc(store.personName(w.owner))}${w.kind === 'restricted' ? ' · только покупки' : ''}</small></span>
         <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true })}
     ${card('Кредиты', `<button class="link" data-action="newLoan">+ Добавить</button>`, loans.length ? loans.map(loanRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Добавьте кредит — приложение будет помнить о платежах и покажет, когда он закончится.</p>`, { tight: true })}
     ${card('Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, подушка безопасности, ремонт — откладывайте понемногу.</p>`, { tight: true })}
+    ${wishesCard()}
+    ${subscriptionsCard()}
   </div>`;
 }
 
 // ---------- Анализ ----------
 
 export function analyticsView() {
+  const mode = ui.analyticsMode || 'month';
+  const modeSeg = `<div class="seg full">${[['month', 'Месяц'], ['calendar', 'Календарь'], ['year', 'Год']].map(([v, l]) => `<button data-action="analyticsMode" data-v="${v}" class="${mode === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  if (mode === 'calendar') return `<div class="view">${modeSeg}${monthNav('календарь трат')}${calendarView()}</div>`;
+  if (mode === 'year') return `<div class="view">${modeSeg}${yearView()}</div>`;
+  return analyticsMonth(modeSeg);
+}
+
+function analyticsMonth(modeSeg) {
   const type = ui.analyticsType || 'expense';
   const scopeF = ui.analyticsScope || 'all';
   const meId = store.me();
@@ -283,6 +297,7 @@ export function analyticsView() {
   const center = `<span class="small muted">${type === 'expense' ? 'расходы' : 'доходы'}</span><b data-count="${total}" data-compact="1">${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${bad(diff) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${monthShort(prevKey)}</span>` : ''}`;
 
   return `<div class="view">
+    ${modeSeg}
     ${monthNav('итоги месяца')}
     <div class="seg full">
       <button data-action="analyticsType" data-type="expense" class="${type === 'expense' ? 'on' : ''}">Расходы</button>
@@ -379,7 +394,7 @@ export function settingsView(sub, syncState) {
       <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Резервная копия</b><small>Скачать все данные</small></span></button>
       <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из резервной копии</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
     ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=2" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
-    <div class="footer">Наш бюджет 3.1 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+    <div class="footer">Наш бюджет 3.2 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
   </div>`;
 }
 

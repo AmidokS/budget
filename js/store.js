@@ -4,7 +4,7 @@
 
 import { uid, hash, today, parseDate, toISODate } from './utils.js';
 
-export const COLLECTIONS = ['transactions', 'categories', 'goals', 'budgets', 'recurring', 'shared', 'wallets', 'loans'];
+export const COLLECTIONS = ['transactions', 'categories', 'goals', 'budgets', 'recurring', 'shared', 'wallets', 'loans', 'wishes', 'reactions'];
 const KEY = 'budget.v2';
 const LOCAL_KEY = 'budget.v2.local';
 
@@ -348,7 +348,13 @@ export function loanPaid(loan) {
 }
 export function loanState(loan) {
   const left = Math.max(0, Math.round(((loan.total || 0) - (loan.paidBefore || 0) - loanPaid(loan)) * 100) / 100);
-  const payments = loan.monthly > 0 ? Math.ceil(left / loan.monthly) : 0;
+  // Со ставкой — с учётом процентов (остаток = основной долг), без ставки — просто остаток / платёж
+  let payments = loan.monthly > 0 ? Math.ceil(left / loan.monthly) : 0;
+  if (loan.rate > 0 && loan.monthly > 0) {
+    const r = loan.rate / 100 / 12;
+    let bal = left; payments = 0;
+    while (bal > 0.005 && payments < 600 && loan.monthly > bal * r) { bal = bal * (1 + r) - loan.monthly; payments++; }
+  }
   const d = parseDate(today());
   const end = new Date(d.getFullYear(), d.getMonth() + payments, loan.day || 1);
   const next = (() => {
@@ -361,6 +367,15 @@ export function loanState(loan) {
   })();
   return { left, payments, endMonth: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`, next, done: left <= 0 };
 }
+
+// ---------- Желания и реакции ----------
+
+export const wishes = (person) => list('wishes').filter((w) => !person || w.person === person)
+  .sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.priority ?? 1) - (b.priority ?? 1) || (a.createdAt || 0) - (b.createdAt || 0));
+
+/** Реакции и комментарии к операции: по одной записи от каждого человека (id = операция_человек). */
+export const reactionsFor = (txId) => list('reactions').filter((r) => r.txId === txId && (r.emoji || r.text));
+export const reactionId = (txId, person) => `${txId}_${person}`;
 
 // ---------- Без сигарет ----------
 

@@ -4,7 +4,8 @@
 import * as store from './store.js';
 import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
-import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, monthGen, weekdayName, shortDate } from './utils.js';
+import { payoffOptions, payoffAdvice } from './extras.js';
+import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, monthGen, monthTitle, weekdayName, shortDate } from './utils.js';
 
 const EMOJIS = ['🛒', '🍽️', '☕', '🍔', '🚗', '⛽', '🚕', '🚌', '🏠', '💡', '💧', '📱', '🌐', '📺', '💊', '🏥', '🦷', '👕', '👟', '💄',
   '💇', '🎬', '🎮', '🎵', '📚', '🎓', '🏋️', '⚽', '✈️', '🏖️', '🎁', '🎉', '🐶', '🐱', '👶', '🧸', '🧹', '🛋️', '🔧', '🚿',
@@ -113,6 +114,7 @@ export function transactionSheet(tx = null, preset = {}) {
       <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), person)}</div>
       <div class="field"><div class="label">Дата</div>${datePicks(tx?.date || preset.date || today())}</div>
       <label class="field"><span class="label">Комментарий</span><input class="input" name="note" maxlength="120" placeholder="Lidl, подарок маме…" value="${esc(tx?.note || preset.note || '')}"></label>
+      ${editing ? reactionsBlock(tx) : ''}
       ${actions(editing, editing ? 'Сохранить' : 'Добавить', 'txDelete')}
     </form>`,
     onMount(body) {
@@ -178,6 +180,7 @@ export function transactionSheet(tx = null, preset = {}) {
         checkBudget(rec);
       });
       body.querySelector('#txDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
+      if (editing) bindReactions(body, tx);
     },
   });
 }
@@ -291,6 +294,20 @@ export function walletSheet(w = null) {
 
 // ---------- Кредит ----------
 
+/** Таблица «если доплачивать»: на сколько раньше закроется кредит и сколько процентов сэкономится. */
+function payoffTable(loan) {
+  const opts = payoffOptions(loan);
+  const adv = payoffAdvice();
+  const row = (o) => `<div class="row between small" style="padding:7px 0;border-top:1px solid var(--line);gap:8px">
+    <span style="width:34%">${o.extra ? `+${money(o.extra, { compact: true })}/мес` : 'Как сейчас'}</span>
+    <span style="width:30%">${monthTitle(o.end.slice(0, 7)).toLowerCase().replace(/ \d{4}$/, '')} ${o.end.slice(0, 4)}</span>
+    <b class="${o.extra ? 'pos' : ''}" style="text-align:right">${o.extra ? `−${o.savedMonths} мес${loan.rate ? ` · −${money(o.savedInterest, { compact: true })}` : ''}` : `${o.months} мес`}</b></div>`;
+  return `<div class="field"><div class="label">Если доплачивать</div>
+    <div class="card" style="padding:4px 14px;gap:0;background:var(--card-hi)">${opts.map(row).join('')}</div>
+    <p class="hint">${loan.rate ? 'Справа — на сколько раньше закроется кредит и сколько процентов не придётся платить.' : 'Укажите ставку — покажу ещё и экономию на процентах.'}</p>
+    ${adv ? `<p class="hint">💡 Доплачивать выгоднее всего «${esc(adv.loan.name)}»: ${esc(adv.reason)}.</p>` : ''}</div>`;
+}
+
 export function loanSheet(loan = null) {
   const st = loan ? store.loanState(loan) : null;
   const rec = loan && store.get('recurring', 'rl_' + loan.id);
@@ -298,16 +315,18 @@ export function loanSheet(loan = null) {
     title: loan ? 'Кредит' : 'Новый кредит',
     body: `<form autocomplete="off">
       <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(loan?.name || '')}" placeholder="Машина, телефон…"></label>
-      <label class="field"><span class="label">Сколько осталось выплатить, ${esc(currencySign())}</span><input class="input num" name="left" inputmode="decimal" required value="${st ? inputValue(st.left) : ''}" placeholder="0"></label>
+      <label class="field"><span class="label">Остаток долга, ${esc(currencySign())}</span><input class="input num" name="left" inputmode="decimal" required value="${st ? inputValue(st.left) : ''}" placeholder="0"></label>
       <div class="row gap">
         <label class="field grow"><span class="label">Платёж в месяц</span><input class="input num" name="monthly" inputmode="decimal" required value="${loan ? inputValue(loan.monthly) : ''}" placeholder="0"></label>
         <label class="field" style="width:110px"><span class="label">Число</span><input class="input num" name="day" inputmode="numeric" value="${loan?.day || 15}"></label>
       </div>
+      <label class="field"><span class="label">Процентная ставка, % годовых (если знаете)</span><input class="input num" name="rate" inputmode="decimal" value="${loan?.rate ? String(loan.rate).replace('.', ',') : ''}" placeholder="например 9,9"></label>
+      ${loan && !st.done ? payoffTable(loan) : ''}
       <div class="field"><div class="label">Чей кредит</div>${seg('scope', [{ v: 'shared', label: '🫙 Общий' }, { v: 'personal', label: '🎈 Личный' }], loan?.scope || 'shared')}</div>
       <div class="field"><div class="label">Кто платит</div>${picks('person', peopleOptions(), loan?.person || store.me())}</div>
       <div class="field"><div class="label">С какого кошелька</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), loan?.wallet || store.POT)}</div>
       <div class="field"><div class="set-row"><span>Добавлять платёж автоматически</span><label class="switch"><input type="checkbox" name="auto" ${!loan || rec?.active ? 'checked' : ''}><span></span></label></div></div>
-      ${st ? `<p class="hint">Осталось ${st.payments} платежей · последний примерно в ${monthGen(Number(st.endMonth.slice(5)) - 1)} ${st.endMonth.slice(0, 4)}</p>` : ''}
+      ${st ? `<p class="hint">Осталось ${st.payments} платежей · последний примерно: ${monthTitle(st.endMonth).toLowerCase().replace(/ \d{4}$/, '')} ${st.endMonth.slice(0, 4)}</p>` : ''}
       ${actions(!!loan, 'Сохранить', 'lDelete')}
     </form>`,
     onMount(body) {
@@ -320,7 +339,7 @@ export function loanSheet(loan = null) {
         if (!form.name.value.trim() || !(left >= 0) || !(monthly > 0)) { toast('Заполните название, остаток и платёж', { type: 'error' }); return; }
         const data = {
           ...(loan || {}), name: form.name.value.trim(), monthly, day, scope: segValue(body, 'scope'),
-          person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'),
+          person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'), rate: parseAmount(form.rate.value) || 0,
           total: Math.round((left + (loan ? store.loanPaid(loan) : 0)) * 100) / 100, paidBefore: 0,
         };
         const saved = store.put('loans', data);
@@ -569,4 +588,101 @@ export function recurringSheet(r = null) {
       });
     },
   });
+}
+
+// ---------- Желание ----------
+
+const PRIORITIES = [{ v: '0', label: '🔥 Очень хочу' }, { v: '1', label: '🙂 Хочу' }, { v: '2', label: '💭 Когда-нибудь' }];
+
+export function wishSheet(w = null) {
+  const meId = store.me();
+  const own = !w || w.person === meId;
+  if (!own) return partnerWishSheet(w);
+  openSheet({
+    title: w ? 'Желание' : 'Новое желание',
+    body: `<form autocomplete="off">
+      <label class="field"><span class="label">Что хочется</span><input class="input" name="name" required maxlength="60" value="${esc(w?.name || '')}" placeholder="Кроссовки, наушники…"></label>
+      <label class="field"><span class="label">Примерная цена, ${esc(currencySign())}</span><input class="input num" name="price" inputmode="decimal" value="${w?.price ? inputValue(w.price) : ''}" placeholder="0"></label>
+      <label class="field"><span class="label">Ссылка (необязательно)</span><input class="input" name="link" type="url" inputmode="url" value="${esc(w?.link || '')}" placeholder="https://…"></label>
+      <div class="field"><div class="label">Насколько хочется</div>${picks('priority', PRIORITIES, String(w?.priority ?? 1))}</div>
+      <p class="hint">${esc(store.personName(store.partner()))} увидит ваш список — пусть будет подсказкой для подарков.</p>
+      ${w ? `<button type="button" class="btn ghost full" id="wBought" style="margin-top:18px">🛍️ Купил(а) — записать трату из карманных</button>` : ''}
+      ${actions(!!w, w ? 'Сохранить' : 'Добавить', 'wDel')}
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      if (!w) setTimeout(() => form.name.focus(), 280);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!form.name.value.trim()) return;
+        const price = readAmount(form.price, w?.price);
+        store.put('wishes', { ...(w || {}), person: meId, name: form.name.value.trim(), price: price > 0 ? price : 0, link: form.link.value.trim(), priority: Number(radioValue(form, 'priority') ?? 1), createdAt: w?.createdAt || Date.now() });
+        closeSheet(); toast('Сохранено', { type: 'success' });
+      });
+      body.querySelector('#wBought')?.addEventListener('click', () => {
+        store.put('wishes', { ...w, done: true, doneAt: Date.now() });
+        closeSheet(true);
+        transactionSheet(null, { type: 'expense', amount: w.price ? inputValue(w.price) : '', note: w.name, scope: 'personal', categoryId: store.categoryId('expense', 'Другое') });
+      });
+      body.querySelector('#wDel')?.addEventListener('click', () => { store.remove('wishes', w.id); closeSheet(); });
+    },
+  });
+}
+
+/** Желание второго человека: можно тайно отметить «дарю я» — он этого не увидит. */
+function partnerWishSheet(w) {
+  const meId = store.me();
+  const mine = w.reservedBy === meId;
+  openSheet({
+    title: `Хочет ${store.personName(w.person)}`,
+    body: `<div>
+      <p class="big-num" style="font-size:24px">${esc(w.name)}</p>
+      <p class="lead">${PRIORITIES[w.priority ?? 1].label}${w.price ? ` · ≈ ${money(w.price)}` : ''}</p>
+      ${w.link && /^https?:\/\//.test(w.link) ? `<p class="mt-s"><a class="link" href="${esc(w.link)}" target="_blank" rel="noopener">Открыть ссылку</a></p>` : ''}
+      <p class="hint mt">Отметка «Дарю я» видна только вам — для ${esc(store.personName(w.person))} это останется сюрпризом.</p>
+      <div class="form-actions"><button type="button" class="btn ${mine ? 'ghost' : 'primary'} grow" id="reserve">${mine ? 'Передумал(а) дарить' : '🤫 Дарю я'}</button></div>
+    </div>`,
+    onMount(body) {
+      body.querySelector('#reserve').addEventListener('click', () => {
+        store.put('wishes', { ...w, reservedBy: mine ? null : meId });
+        closeSheet(); toast(mine ? 'Отметка снята' : 'Отмечено — это секрет 🤫', { type: 'success' });
+      });
+    },
+  });
+}
+
+// ---------- Реакции и комментарии к операции ----------
+
+const REACTIONS = ['❤️', '👍', '😂', '😮', '🙈', '💸'];
+
+/** Блок реакций для окна операции: свои эмодзи и комментарий, плюс что ответил второй. */
+export function reactionsBlock(tx) {
+  const meId = store.me();
+  const mine = store.get('reactions', store.reactionId(tx.id, meId)) || {};
+  const others = store.reactionsFor(tx.id).filter((r) => r.person !== meId);
+  return `<div class="field" id="reactBox"><div class="label">Реакция</div>
+    ${others.map((r) => `<p class="small">${esc(store.personName(r.person))}: ${r.emoji ? esc(r.emoji) : ''} ${r.text ? `«${esc(r.text)}»` : ''}</p>`).join('')}
+    <div class="chips">${REACTIONS.map((e) => `<button type="button" class="chip react ${mine.emoji === e ? 'on' : ''}" data-react="${e}">${e}</button>`).join('')}</div>
+    <div class="row gap"><input class="input grow" id="reactText" maxlength="140" enterkeyhint="done" placeholder="Комментарий…" value="${esc(mine.text || '')}"><button type="button" class="btn ghost sm" id="reactSend">ОК</button></div>
+  </div>`;
+}
+
+export function bindReactions(body, tx) {
+  const meId = store.me();
+  const id = store.reactionId(tx.id, meId);
+  const save = (patch) => {
+    const cur = store.get('reactions', id) || { id, txId: tx.id, person: meId };
+    store.put('reactions', { ...cur, ...patch, at: Date.now() });
+  };
+  body.querySelectorAll('[data-react]').forEach((b) => b.addEventListener('click', () => {
+    const on = b.classList.contains('on');
+    body.querySelectorAll('[data-react]').forEach((el) => el.classList.remove('on'));
+    if (!on) b.classList.add('on');
+    save({ emoji: on ? '' : b.dataset.react });
+    haptic();
+  }));
+  const text = body.querySelector('#reactText');
+  const send = () => { save({ text: text.value.trim() }); toast('Комментарий сохранён', { type: 'success' }); };
+  body.querySelector('#reactSend')?.addEventListener('click', send);
+  text?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
 }
