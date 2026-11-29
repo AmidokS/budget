@@ -9,6 +9,7 @@ import { workCode, workData, expectedForWindow } from './work.js';
 import { forecastCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
 import { recapCard, hasRecap } from './recap.js';
 import { upcomingEvents } from './extras.js';
+import { shopCard } from './shop.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
 import {
@@ -27,7 +28,7 @@ export function topbar(page, syncCls) {
     const d = new Date();
     return `<div class="hello">${WEEKDAYS_SHORT[d.getDay()]}, ${d.getDate()} ${monthGen(d.getMonth())}<b>Привет, ${esc(meP?.name || '')}</b></div>${avatar}`;
   }
-  const titles = { ops: 'История', wishes: 'Желания', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
+  const titles = { ops: 'История', wishes: 'Желания', shop: 'Покупки', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
   return `<h1 class="topbar-title">${titles[page] || ''}</h1>${avatar}`;
 }
 
@@ -149,10 +150,12 @@ function homeMe(meId) {
       ${bar(spent, allowance)}
     </div>
     <div class="chips scroll">
+      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
       ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : ''}
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
     ${recapCard()}
+    ${shopCard()}
     ${upcomingCard(meId)}
     ${insightCard(ins)}
     ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
@@ -185,7 +188,7 @@ function upcomingCard(meId) {
     return `<div class="item up-row${e.gift ? ' gift' : ''}">
       <span class="up-date"><b>${dt.getDate()}</b><small>${WEEKDAYS_SHORT[dt.getDay()]}</small></span>
       <span class="t"><b>${e.icon} ${esc(e.label)}</b><small>${e.gift ? 'повод · ' : ''}${when(e.date)}${e.estimate ? ' · примерно' : ''}</small></span>
-      ${e.amount != null ? `<span class="v num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, { sign: e.amount > 0, compact: true })}</span>` : ''}
+      ${e.amount ? `<span class="v num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, { sign: e.amount > 0, compact: true })}</span>` : ''}
     </div>`;
   }).join(''), { tight: true });
 }
@@ -222,7 +225,9 @@ function homeCommon() {
     <div class="chips">
       <button class="chip ${potBal < 0 ? 'warn' : ''}" data-action="potIn"><span class="dot"></span>Внести в котёл</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
+      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
     </div>
+    ${shopCard()}
     ${insightCard(ins)}
     ${card(`Взносы · ${monthTitle(mk).toLowerCase()}`, '', `<div class="people">${people.map((p) => `
       <div class="person"><b>${esc(p.name)}</b>${bar(contrib[p.id] || 0, potTarget[p.id] || 0, { warnAt: 2, thin: true })}<span class="num">${money(contrib[p.id] || 0, { compact: true })} из ${money(potTarget[p.id] || 0, { compact: true })}</span></div>`).join('')}</div>

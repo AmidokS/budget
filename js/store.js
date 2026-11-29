@@ -173,6 +173,8 @@ export const markAllDirty = () => {
 
 export const getLocal = (k) => local[k];
 export const setLocal = (k, v) => { local[k] = v; saveLocal(); notify(); };
+/** То же, но без перерисовки экрана (для служебных отметок вроде «просмотрено»). */
+export const setLocalQuiet = (k, v) => { local[k] = v; saveLocal(); };
 
 // ---------- Общие настройки семьи ----------
 

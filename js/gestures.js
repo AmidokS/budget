@@ -69,6 +69,8 @@ function quickMenu() {
       ${menuBtn('pot', '<span>🫙</span>В котёл')}
       ${menuBtn('wish', '<span>🎁</span>Желание')}
       ${menuBtn('fixed', '<span>📌</span>Обязательная')}
+      ${menuBtn('shop', '<span>🛒</span>В покупки')}
+      ${menuBtn('shoplist', '<span>📝</span>Список покупок')}
     </div>`,
     onMount(body) {
       body.addEventListener('click', (e) => {
@@ -79,6 +81,8 @@ function quickMenu() {
         if (m === 'fixed') forms.transactionSheet(null, { type: 'expense', scope: 'fixed' });
         if (m === 'transfer') forms.transferSheet();
         if (m === 'pot') forms.transferSheet(null, { to: store.POT });
+        if (m === 'shop') import('./shop.js').then((s) => s.quickAddSheet());
+        if (m === 'shoplist') location.hash = '#/shop';
         if (m === 'wish') import('./wishes.js').then((w) => w.wishSheet());
       });
     },
