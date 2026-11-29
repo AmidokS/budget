@@ -7,6 +7,7 @@ import { insights, topInsight } from './insights.js';
 import { savedReview } from './ai.js';
 import { workCode, workData, expectedForWindow } from './work.js';
 import { forecastCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
+import { recapCard, hasRecap } from './recap.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
 import {
@@ -146,6 +147,7 @@ function homeMe(meId) {
       ${pd ? (pd.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : `<span class="chip"><span class="dot"></span>Зарплата через ${pd.daysLeft} ${plural(pd.daysLeft, 'день', 'дня', 'дней')}${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''}</span>`) : ''}
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
+    ${recapCard()}
     ${insightCard(ins)}
     ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span><span class="t"><b>${esc(w.name)}</b>${w.kind === 'restricted' ? '<small>только покупки</small>' : ''}</span><span class="v num">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true }) : ''}
@@ -302,6 +304,7 @@ function analyticsMonth(modeSeg) {
   return `<div class="view">
     ${modeSeg}
     ${monthNav('итоги месяца')}
+    ${hasRecap(ui.month) ? `<button class="recap-card seen" data-action="openRecap" data-mk="${ui.month}"><span class="rc-ring"><span>✨</span></span><span class="t"><b>${isCurrent ? 'Месяц пока что' : `Итоги: ${monthTitle(ui.month).toLowerCase()}`}</b><small>в стиле сторис — для двоих</small></span><span class="rc-go">›</span></button>` : ''}
     <div class="seg full">
       <button data-action="analyticsType" data-type="expense" class="${type === 'expense' ? 'on' : ''}">Расходы</button>
       <button data-action="analyticsType" data-type="income" class="${type === 'income' ? 'on' : ''}">Доходы</button>

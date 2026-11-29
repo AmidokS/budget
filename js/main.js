@@ -8,6 +8,7 @@ import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusTe
 import { forecastView } from './views-more.js';
 import { wishesView, wishSheet, hydratePhotos } from './wishes.js';
 import { initGestures } from './gestures.js';
+import { openRecap } from './recap.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
 import { requestReview } from './ai.js';
@@ -213,6 +214,7 @@ registerActions({
   fcDays: ({ v }) => { ui.fc = { ...(ui.fc || {}), days: Number(v) }; render(); },
   newWish: () => wishSheet(),
   editWish: ({ id }) => wishSheet(store.get('wishes', id)),
+  openRecap: ({ mk }) => openRecap(mk),
   wishTab: ({ v }) => { ui.wishTab = v; render(); },
   aiReview: async ({ k }) => {
     if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }

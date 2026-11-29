@@ -441,3 +441,45 @@ dialog.photo-full img { max-width: 100%; max-height: 100%; object-fit: contain; 
 dialog.photo-full.out { opacity: 0; transition: opacity .18s; }
 .photo-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 14px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 18px; }
 @keyframes photo-in { from { opacity: 0; } }
+
+/* ---------- Итоги месяца (сторис) ---------- */
+.recap-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border-radius: 22px; text-align: left;
+  background: linear-gradient(120deg, rgba(199,232,90,.16), rgba(168,85,247,.16)); border: 1px solid rgba(199,232,90,.25); }
+.recap-card .t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.recap-card small { color: var(--text2); font-size: 12.5px; }
+.rc-ring { width: 46px; height: 46px; border-radius: 50%; padding: 2.5px; background: conic-gradient(#c7e85a, #a855f7, #f97316, #c7e85a); flex: none; }
+.rc-ring span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--bg); font-size: 20px; }
+.recap-card.seen .rc-ring { background: var(--line); }
+.rc-go { font-size: 26px; color: var(--text3); }
+dialog.story { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: #fff; overflow: hidden;
+  background: #111; touch-action: none; user-select: none; -webkit-user-select: none; animation: photo-in .2s ease both; transition: background .5s; }
+dialog.story::backdrop { background: #000; }
+dialog.story.out { opacity: 0; transition: opacity .2s; }
+dialog.story[data-bg="g1"] { background: radial-gradient(120% 80% at 20% 0%, #3b2a6b, #111 70%); }
+dialog.story[data-bg="g2"] { background: radial-gradient(120% 80% at 80% 0%, #44551a, #111 70%); }
+dialog.story[data-bg="g3"] { background: radial-gradient(120% 80% at 20% 10%, #6b2a3a, #111 70%); }
+dialog.story[data-bg="g4"] { background: radial-gradient(120% 80% at 80% 10%, #1e4a6b, #111 70%); }
+dialog.story[data-bg="g5"] { background: radial-gradient(120% 80% at 50% 0%, #5a4a16, #111 70%); }
+dialog.story[data-bg="g6"] { background: radial-gradient(120% 80% at 30% 0%, #165a3e, #111 70%); }
+dialog.story[data-bg="g7"] { background: radial-gradient(120% 80% at 70% 0%, #6b2a5e, #111 70%); }
+dialog.story[data-bg="g8"] { background: radial-gradient(120% 80% at 40% 0%, #2a3f6b, #111 70%); }
+.st-progress { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; display: flex; gap: 4px; z-index: 2; }
+.st-progress span { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+.st-progress i { display: block; height: 100%; width: 0; background: #fff; }
+.st-x { position: absolute; top: calc(22px + env(safe-area-inset-top, 0px)); right: 12px; z-index: 3; width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 18px; background: rgba(255,255,255,.1); }
+.st-stage { height: 100%; display: flex; align-items: center; justify-content: center; padding: 70px 28px 40px; }
+.st-slide { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px; animation: st-in .45s cubic-bezier(.2,.9,.3,1) both; }
+@keyframes st-in { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+.st-emoji { font-size: 44px; } .st-emoji.xl { font-size: 72px; }
+.st-kicker { font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.6); }
+.st-big { font-size: 56px; font-weight: 800; line-height: 1.02; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.st-big.md { font-size: 40px; }
+.st-text { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.35; }
+.st-dim { margin: 0; font-size: 14px; color: rgba(255,255,255,.6); }
+.st-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.08); font-size: 15px; }
+.st-row span { color: rgba(255,255,255,.75); } .st-row b { text-align: right; } .st-row small { color: rgba(255,255,255,.55); font-weight: 500; }
+.st-row .pos { color: #c7e85a; } .st-row .neg { color: #f87171; }
+.st-person { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.st-bar { height: 10px; border-radius: 10px; background: rgba(255,255,255,.12); overflow: hidden; }
+.st-bar i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(90deg, #c7e85a, #f9d84a); }
+.st-btn { margin-top: 18px; height: 52px; border-radius: 99px; background: #fff; color: #111; font-weight: 700; font-size: 16px; }
