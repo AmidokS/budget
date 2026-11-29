@@ -78,7 +78,7 @@ export function wishesCard() {
   const meId = store.me(), pid = store.partner();
   const mine = store.wishes(meId).filter((w) => !w.done);
   const theirs = store.wishes(pid).filter((w) => !w.done);
-  const left = (store.shared().pocket[meId] || 0) - store.pocketSpent(meId, monthKey());
+  const left = store.pocketAvailable(meId, monthKey()) - store.pocketSpent(meId, monthKey());
   const row = (w, own) => {
     const can = own && left >= w.price;
     const reserved = !own && w.reservedBy === meId;

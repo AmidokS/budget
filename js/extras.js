@@ -225,7 +225,7 @@ export function yearStats(year) {
   }
   const byPerson = store.shared().people.map((p) => ({
     p, expense: exp.filter((x) => x.person === p.id).reduce((s, x) => s + x.amount, 0),
-    personal: exp.filter((x) => x.person === p.id && store.scopeOf(x) === 'personal').reduce((s, x) => s + x.amount, 0),
+    personal: exp.filter((x) => x.person === p.id && store.scopeOf(x) !== 'shared').reduce((s, x) => s + x.amount, 0),
   }));
   return {
     year, count: txs.length, income: t.income, expense: t.expense, net: t.net, months,

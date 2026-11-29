@@ -31,7 +31,7 @@ export function buildSummary(mk = monthKey()) {
     daysInMonth: daysInMonth(mk),
     people: people.map((p) => p.name),
     months,
-    pocket: Object.fromEntries(people.map((p) => [name(p.id), { allowance: round(pocket[p.id] || 0), spent: round(store.pocketSpent(p.id, mk)) }])),
+    pocket: Object.fromEntries(people.map((p) => [name(p.id), { allowance: round(pocket[p.id] || 0), carriedOver: round(store.pocketCarry(p.id, mk)), spent: round(store.pocketSpent(p.id, mk)) }])),
     pot: {
       balance: round(store.walletBalance(store.POT)),
       contributions: Object.fromEntries(people.map((p) => [name(p.id), { paid: round(contrib[p.id] || 0), target: round(potTarget[p.id] || 0) }])),

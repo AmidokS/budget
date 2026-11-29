@@ -19,7 +19,7 @@ export function insights(person = store.me()) {
   const { pocket, potTarget, people } = store.shared();
 
   // 1. Карманные: темп трат
-  const allowance = pocket[person] || 0;
+  const allowance = store.pocketAvailable(person, mk);
   if (allowance > 0) {
     const spent = store.pocketSpent(person, mk);
     const p = spent / allowance;

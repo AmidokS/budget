@@ -121,7 +121,8 @@ export function homeView() {
 function homeMe(meId) {
   const mk = monthKey();
   const { pocket } = store.shared();
-  const allowance = pocket[meId] || 0;
+  const allowance = store.pocketAvailable(meId, mk);
+  const carry = store.pocketCarry(meId, mk);
   const spent = store.pocketSpent(meId, mk);
   const left = allowance - spent;
   const d = new Date();
@@ -138,6 +139,7 @@ function homeMe(meId) {
       <div class="hero-lbl">Мои карманные на ${monthTitle(mk).toLowerCase()}</div>
       ${heroNum(left, left < 0 ? 'neg' : '')}
       <div class="hero-sub">${left >= 0 ? `осталось из ${money(allowance, { compact: true })} · ≈ ${money(left / daysLeft, { compact: true })} в день` : `перерасход — потрачено ${money(spent, { compact: true })} из ${money(allowance, { compact: true })}`}</div>
+      ${carry ? `<div class="small ${carry > 0 ? 'pos' : 'neg'}" style="margin-top:4px">${carry > 0 ? `+${money(carry, { compact: true })} перенесено с прошлых месяцев` : `−${money(-carry, { compact: true })} перерасход прошлых месяцев`}</div>` : ''}
       ${bar(spent, allowance)}
     </div>
     <div class="chips">
@@ -280,7 +282,7 @@ function analyticsMonth(modeSeg) {
   const meId = store.me();
   const all = store.transactions();
   const filt = (txs) => txs.filter((t) => t.type === type && (scopeF === 'all'
-    || (scopeF === 'shared' ? store.scopeOf(t) === 'shared' : t.person === meId && (type === 'income' || store.scopeOf(t) === 'personal'))));
+    || (scopeF === 'shared' ? store.scopeOf(t) === 'shared' : t.person === meId && (type === 'income' || store.scopeOf(t) !== 'shared'))));
   const month = filt(store.inMonth(all, ui.month));
   const prevKey = shiftMonth(ui.month, -1);
   const cats = store.byCategory(month, type);
@@ -379,7 +381,7 @@ export function settingsView(sub, syncState) {
     ${card(`Деньги на месяц, ${currencySign()}`, '', `
       <div class="set-row"><span></span><div class="row gap small muted"><span style="width:110px;text-align:right">карманные</span><span style="width:110px;text-align:right">в котёл</span></div></div>
       ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span><div class="row gap">${numIn('pocket', p.id, s.pocket[p.id] || 0)}${numIn('potTarget', p.id, s.potTarget[p.id] || 0)}</div></div>`).join('')}
-      <p class="small dim">Карманные — личные траты каждого (бывшие деньги на сигареты). «В котёл» — сколько каждый вносит на общее: квартира, продукты.</p>`)}
+      <p class="small dim">Карманные — личные траты каждого (бывшие деньги на сигареты). Что не потратили — переходит на следующий месяц, перерасход тоже. «В котёл» — сколько каждый вносит на общее: квартира, продукты.</p>`)}
     ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
       ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:34px;height:34px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
       <p class="small dim">Числа месяца, когда обычно приходит зарплата. Приложение покажет, сколько дней до неё, и напомнит внести.</p>`)}
@@ -476,7 +478,7 @@ function budgetsView() {
 }
 
 function recurringView() {
-  const freqText = (r) => r.freq === 'weekly' ? `каждый ${weekdayName(r.weekday)}` : r.freq === 'yearly' ? 'каждый год' : `${r.day} числа`;
+  const freqText = (r) => r.freq === 'biweekly' ? 'каждые 2 недели' : r.freq === 'weekly' ? `каждый ${weekdayName(r.weekday)}` : r.freq === 'yearly' ? 'каждый год' : `${r.day} числа`;
   const items = store.recurring();
   return `<div class="view">${backBar('Регулярные операции')}
     <p class="lead">Аренда, подписки, платежи по кредитам — добавятся сами в нужный день.</p>

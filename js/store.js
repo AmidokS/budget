@@ -2,7 +2,7 @@
 // Каждая запись имеет id и updatedAt. Удаление = «надгробие» { id, deleted: true }.
 // Слияние с сервером — по правилу «последняя запись побеждает» (по updatedAt).
 
-import { uid, hash, today, parseDate, toISODate } from './utils.js';
+import { uid, hash, today, parseDate, toISODate, monthKey, shiftMonth } from './utils.js';
 
 export const COLLECTIONS = ['transactions', 'categories', 'goals', 'budgets', 'recurring', 'shared', 'wallets', 'loans', 'wishes', 'reactions'];
 const KEY = 'budget.v2';
@@ -193,6 +193,9 @@ export function shared() {
     ],
     // Бросили курить: с какой даты и сколько уходило на сигареты в день (на двоих)
     smoke: { since: '', perDay: 0, ...(s.smoke || {}) },
+    // С какого месяца копится перенос карманных (остаток прошлых месяцев переходит дальше).
+    // По умолчанию — с ноября 2026, когда появился перенос; запись в базу не нужна.
+    pocketSince: s.pocketSince || '2026-11',
   };
 }
 
@@ -308,9 +311,24 @@ export function potContributions(monthKey) {
 export const sharedSpent = (monthKey) => inMonth(list('transactions'), monthKey)
   .filter((t) => t.type === 'expense' && scopeOf(t) === 'shared').reduce((s, t) => s + t.amount, 0);
 
-/** Личные траты человека за месяц — идут из его карманных. */
-export const pocketSpent = (person, monthKey) => inMonth(list('transactions'), monthKey)
-  .filter((t) => t.type === 'expense' && scopeOf(t) === 'personal' && t.person === person).reduce((s, t) => s + t.amount, 0);
+/** Личные траты человека за месяц — идут из его карманных. Сюда же — то, что он отложил на свои желания. */
+export const pocketSpent = (person, mk) => inMonth(list('transactions'), mk)
+  .filter((t) => t.person === person && ((t.type === 'expense' && scopeOf(t) === 'personal') || (t.type === 'goal' && t.wishId)))
+  .reduce((s, t) => s + t.amount, 0);
+
+/** Перенос карманных: сумма (карманные − потрачено) за все месяцы с pocketSince до mk (не включая). Может быть минусом. */
+export function pocketCarry(person, mk) {
+  const { pocket, pocketSince } = shared();
+  if (!pocketSince || pocketSince >= mk) return 0;
+  let carry = 0;
+  for (let k = pocketSince, guard = 0; k < mk && guard < 120; k = shiftMonth(k, 1), guard++) {
+    carry += (pocket[person] || 0) - pocketSpent(person, k);
+  }
+  return Math.round(carry * 100) / 100;
+}
+
+/** Сколько карманных доступно в месяце: сумма на месяц + перенос с прошлых. */
+export const pocketAvailable = (person, mk) => (shared().pocket[person] || 0) + pocketCarry(person, mk);
 
 export const personIncome = (person, monthKey) => inMonth(list('transactions'), monthKey)
   .filter((t) => t.type === 'income' && t.person === person).reduce((s, t) => s + t.amount, 0);
@@ -391,6 +409,12 @@ export function smokeStats() {
 export function nextOccurrence(r, fromIso) {
   // Следующая дата строго после fromIso (или равная, если inclusive)
   const from = parseDate(fromIso);
+  if (r.freq === 'biweekly') {
+    // Каждые 14 дней от даты первой оплаты
+    const d = parseDate(r.start || fromIso);
+    while (d <= from) d.setDate(d.getDate() + 14);
+    return toISODate(d);
+  }
   if (r.freq === 'weekly') {
     const d = new Date(from); d.setDate(d.getDate() + 1);
     while (d.getDay() !== Number(r.weekday)) d.setDate(d.getDate() + 1);
