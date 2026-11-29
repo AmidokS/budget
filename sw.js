@@ -2,7 +2,7 @@
 // Файлы приложения — «сначала сеть, при ошибке кэш» (чтобы обновления приходили сразу),
 // библиотеки Firebase с CDN — «сначала кэш».
 
-const VERSION = 'v3.3.1';
+const VERSION = 'v3.3.2';
 const CACHE = `budget-${VERSION}`;
 const APP_SHELL = [
   './', './index.html', './manifest.json', './css/app.css',
@@ -11,7 +11,8 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' — берём свежие файлы с сервера, а не из кэша браузера (GitHub Pages разрешает ему хранить их 10 минут)
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -40,7 +41,8 @@ self.addEventListener('fetch', (event) => {
 
   const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
   event.respondWith(
-    Promise.race([fetch(req), timeout]).then((res) => {
+    // no-cache: браузер обязательно сверяется с сервером, поэтому обновление видно сразу, а не через 10 минут
+    Promise.race([fetch(req, { cache: 'no-cache' }), timeout]).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))),
