@@ -5,6 +5,7 @@ import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
 import { insights, topInsight } from './insights.js';
 import { savedReview } from './ai.js';
+import { workCode, workData, expectedForWindow, periodExpected } from './work.js';
 import { forecastCard, wishesCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
@@ -126,6 +127,7 @@ function homeMe(meId) {
   const d = new Date();
   const daysLeft = daysInMonth(mk) - d.getDate() + 1;
   const pd = store.payday(meId);
+  const pdSum = pd ? expectedForWindow(meId, pd.from) : null;
   const sm = store.smokeStats();
   const ins = insights(meId).find((x) => !['🫙', '🏦'].includes(x.icon)) || topInsight(meId);
   const myWallets = store.wallets().filter((w) => w.owner === meId);
@@ -139,7 +141,7 @@ function homeMe(meId) {
       ${bar(spent, allowance)}
     </div>
     <div class="chips">
-      ${pd ? (pd.now ? `<button class="chip warn" data-action="addSalary"><span class="dot"></span>Зарплата ожидается — внести</button>` : `<span class="chip"><span class="dot"></span>Зарплата через ${pd.daysLeft} ${plural(pd.daysLeft, 'день', 'дня', 'дней')}</span>`) : ''}
+      ${pd ? (pd.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : `<span class="chip"><span class="dot"></span>Зарплата через ${pd.daysLeft} ${plural(pd.daysLeft, 'день', 'дня', 'дней')}${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''}</span>`) : ''}
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
     ${insightCard(ins)}
@@ -381,6 +383,7 @@ export function settingsView(sub, syncState) {
     ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
       ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:34px;height:34px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
       <p class="small dim">Числа месяца, когда обычно приходит зарплата. Приложение покажет, сколько дней до неё, и напомнит внести.</p>`)}
+    ${workCard()}
     ${card('🚭 Без сигарет', '', `
       <div class="set-row"><span>Бросили</span><input class="mini-input" type="date" style="width:160px;color-scheme:dark" data-smoke="since" value="${s.smoke.since || ''}"></div>
       <div class="set-row"><span>Уходило в день, ${currencySign()}</span><input class="mini-input num" inputmode="decimal" data-smoke="perDay" value="${s.smoke.perDay ? Math.round(toDisplay(s.smoke.perDay) * 100) / 100 : ''}" placeholder="0"></div>`)}
@@ -394,8 +397,24 @@ export function settingsView(sub, syncState) {
       <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Резервная копия</b><small>Скачать все данные</small></span></button>
       <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из резервной копии</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
     ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=2" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
-    <div class="footer">Наш бюджет 3.2 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+    <div class="footer">Наш бюджет 3.3 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
   </div>`;
+}
+
+function workCard() {
+  const d = workData();
+  const when = d ? new Date(d.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  if (!workCode()) {
+    return card('💼 Учёт работы', '', `
+      <p class="small dim">Подключите свой код из «Учёта работы» — бюджет будет знать, сколько вам заплатят за период 1–15 и 16–конец месяца, и подставит это в прогноз и зарплату. Код остаётся только на этом телефоне.</p>
+      <form id="workForm" class="row gap"><input class="input grow num" name="code" inputmode="numeric" autocomplete="off" placeholder="Ваш код" maxlength="16" required><button class="btn primary sm">Подключить</button></form>`);
+  }
+  const ps = (d?.periods || []).slice(0, 3);
+  const fmt = (iso) => `${Number(iso.slice(8))}.${iso.slice(5, 7)}`;
+  return card('💼 Учёт работы', `<span class="small dim">${when}</span>`, `
+    ${ps.map((p) => `<div class="row between small"><span>${fmt(p.from)}–${fmt(p.to)}${p.finished ? '' : ' <span class="dim">(идёт)</span>'}</span>
+      <span><b class="num">${money(p.finished ? p.amount : periodExpected(p), { compact: true })}</b>${p.finished ? '' : ' <span class="dim">прогноз</span>'}${p.received != null ? ` · пришло ${money(p.received, { compact: true })}` : ''}</span></div>`).join('') || '<p class="small dim">Пока нет данных</p>'}
+    <div class="row gap"><button class="btn ghost grow sm" data-action="workRefresh">Обновить</button><button class="btn danger sm" data-action="workDisconnect">Отключить</button></div>`);
 }
 
 const backBar = (title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;

@@ -9,7 +9,8 @@ import { forecastView } from './views-more.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
 import { requestReview } from './ai.js';
-import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase } from './utils.js';
+import { fetchPayout, refreshWork } from './work.js';
+import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase, inputValue } from './utils.js';
 
 store.load();
 setCurrency(store.getLocal('currency') || 'PLN');
@@ -115,6 +116,16 @@ function bindViewInputs(view) {
     if (inp.checked && r.nextDate < today()) patch.nextDate = store.nextOccurrence(r, addDays(today(), -1));
     store.put('recurring', patch);
   }));
+  view.querySelector('#workForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = e.target.code.value.trim();
+    if (!code) return;
+    try {
+      await fetchPayout(code);
+      store.setLocal('workCode', code);
+      toast('Учёт работы подключён', { type: 'success' });
+    } catch (err) { toast(err.message, { type: 'error', timeout: 6000 }); }
+  });
   view.querySelector('#joinForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     joinFamily(e.target.code.value.trim());
@@ -204,7 +215,15 @@ registerActions({
     try { await requestReview(k); } catch (e) { toast('Не получилось: ' + e.message, { type: 'error' }); }
     ui.aiLoading = false; render();
   },
-  addSalary: () => forms.transactionSheet(null, { type: 'income', categoryId: store.categoryId('income', 'Зарплата') }),
+  addSalary: ({ amount }) => forms.transactionSheet(null, { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: amount ? inputValue(Number(amount)) : '' }),
+  workRefresh: async () => {
+    try { await fetchPayout(); toast('Обновлено', { type: 'success' }); } catch (e) { toast(e.message, { type: 'error' }); }
+  },
+  workDisconnect: async () => {
+    if (!await confirmDialog('Бюджет перестанет получать суммы из «Учёта работы». Код с этого телефона удалится.', { ok: 'Отключить', title: 'Отключить Учёт работы?' })) return;
+    store.setLocal('workCode', '');
+    store.remove('shared', 'work_' + store.me());
+  },
   potIn: () => forms.transferSheet(null, { to: store.POT }),
   transfer: () => forms.transferSheet(),
   newWallet: () => forms.walletSheet(),
@@ -260,8 +279,9 @@ if (created) toast(`Добавлено регулярных операций: ${
 sync.start();
 
 // Проверять регулярные операции при возвращении в приложение (новый день)
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { store.runRecurring(); refreshRates(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { store.runRecurring(); refreshRates(); refreshWork(); } });
 refreshRates();
+refreshWork();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').then((reg) => {

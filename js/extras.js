@@ -3,6 +3,7 @@
 
 import * as store from './store.js';
 import { today, addDays, parseDate, toISODate, monthKey, shiftMonth, daysInMonth } from './utils.js';
+import { expectedForWindow } from './work.js';
 
 const DAY = 864e5;
 const round = (n) => Math.round(n * 100) / 100;
@@ -39,7 +40,8 @@ export function upcomingEvents(days = 90) {
         const got = store.list('transactions').some((x) => x.type === 'income' && x.person === p.id && x.categoryId === salaryCat && x.date >= from && x.date <= to);
         if (got) continue;
         const mid = toISODate(new Date(y, mo, Math.min(Math.round((w.from + w.to) / 2), dim)));
-        events.push({ date: mid < t ? t : mid, amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}`, estimate: true });
+        const fromWork = expectedForWindow(p.id, from);
+        events.push({ date: mid < t ? t : mid, amount: fromWork ? fromWork.amount : amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}${fromWork ? ' (Учёт работы)' : ''}`, estimate: !fromWork || fromWork.estimate });
       }
     }
   }
