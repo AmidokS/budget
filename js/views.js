@@ -412,8 +412,8 @@ function workCard() {
   const ps = (d?.periods || []).slice(0, 3);
   const fmt = (iso) => `${Number(iso.slice(8))}.${iso.slice(5, 7)}`;
   return card('💼 Учёт работы', `<span class="small dim">${when}</span>`, `
-    ${ps.map((p) => `<div class="row between small"><span>${fmt(p.from)}–${fmt(p.to)}${p.finished ? '' : ' <span class="dim">(идёт)</span>'}</span>
-      <span><b class="num">${money(p.finished ? p.amount : periodExpected(p), { compact: true })}</b>${p.finished ? '' : ' <span class="dim">прогноз</span>'}${p.received != null ? ` · пришло ${money(p.received, { compact: true })}` : ''}</span></div>`).join('') || '<p class="small dim">Пока нет данных</p>'}
+    ${ps.map((p) => `<div class="row between small"><span>${fmt(p.from)}–${fmt(p.to)}${p.second ? ' <span class="dim">+ Жабки за месяц</span>' : ''}${p.finished ? '' : ' <span class="dim">(идёт)</span>'}</span>
+      <span><b class="num">${money(p.finished ? p.amount : periodExpected(p))}</b>${p.finished ? '' : ' <span class="dim">прогноз</span>'}${p.received != null ? ` · пришло ${money(p.received)}` : ''}</span></div>`).join('') || '<p class="small dim">Пока нет данных</p>'}
     <div class="row gap"><button class="btn ghost grow sm" data-action="workRefresh">Обновить</button><button class="btn danger sm" data-action="workDisconnect">Отключить</button></div>`);
 }
 
