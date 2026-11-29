@@ -136,6 +136,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .insight.info { background: var(--card); color: var(--text); border: 1px solid var(--line); }
 .insight.info .spark { background: var(--card-hi); color: var(--accent); }
 .insight.info small { color: var(--text2); }
+.ai-text { display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.5; }
 .insight-list { display: flex; flex-direction: column; gap: 10px; }
 .insight-list .insight:not(.warn) { background: var(--card); color: var(--text); border: 1px solid var(--line); }
 .insight-list .insight:not(.warn):not(.info) .spark { background: var(--accent); color: #111; }
@@ -325,3 +326,5 @@ form > .field:first-child { margin-top: 0; }
   .sheet-inner { border-radius: 30px; border-bottom: 1px solid var(--line); }
   .cat-grid { grid-template-columns: repeat(5, 1fr); }
 }
+
+a.item { color: inherit; text-decoration: none; }

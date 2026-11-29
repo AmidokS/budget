@@ -4,6 +4,7 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
 import { insights, topInsight } from './insights.js';
+import { savedReview } from './ai.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
 import {
@@ -288,7 +289,8 @@ export function analyticsView() {
       <button data-action="analyticsType" data-type="income" class="${type === 'income' ? 'on' : ''}">Доходы</button>
     </div>
     <div class="chips">${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}</div>
-    ${ins.length ? `<div class="section-title"><span>Разбор месяца</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
+    ${aiCard()}
+    ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
     ${cats.length ? card('', '', `
       <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 210, stroke: 20 })}</div>
       <div>${cats.map((c) => {
@@ -304,6 +306,18 @@ export function analyticsView() {
       ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--accent)', name: 'Расходы' }], { active: 5 })}
       <div class="row gap" style="justify-content:center"><span class="legend-dot"><i class="dot" style="background:var(--income)"></i>доходы</span><span class="legend-dot"><i class="dot" style="background:var(--accent)"></i>расходы</span></div>`)}
   </div>`;
+}
+
+function aiCard() {
+  const r = savedReview(ui.month);
+  const when = r ? new Date(r.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const btn = ui.aiLoading
+    ? `<button class="btn ghost full" disabled>✦ ИИ думает…</button>`
+    : `<button class="btn ${r ? 'ghost' : 'primary'} full" data-action="aiReview" data-k="${ui.month}">✦ ${r ? 'Обновить разбор' : 'Разбор месяца от ИИ'}</button>`;
+  return card('✦ Разбор от ИИ', r ? `<span class="small dim">${when}</span>` : '', `
+    ${r ? `<div class="ai-text">${esc(r.text).split(/\r?\n/).filter((l) => l.trim()).map((l) => `<p>${l}</p>`).join('')}</div>`
+      : `<p class="lead">ИИ посмотрит на траты, карманные и котёл, сравнит с прошлыми месяцами и скажет, что получается хорошо, а что стоит поправить.</p>`}
+    ${btn}`);
 }
 
 // ---------- Настройки ----------
@@ -364,7 +378,8 @@ export function settingsView(sub, syncState) {
     ${card('', '', `
       <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Резервная копия</b><small>Скачать все данные</small></span></button>
       <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из резервной копии</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
-    <div class="footer">Наш бюджет 3.0 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+    ${/Android/i.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches && !document.referrer.startsWith('android-app://') ? card('', '', `<a class="item" href="nash-budget.apk" download><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
+    <div class="footer">Наш бюджет 3.1 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
   </div>`;
 }
 

@@ -16,6 +16,13 @@
 - **Карманные**: личные траты человека за месяц вычитаются из его суммы карманных.
 - Иностранной картой можно только платить — переводы с неё запрещены.
 
+## Android и iPhone
+- **Android**: APK — https://amidoks.github.io/budget/nash-budget.apk (или Настройки → «Приложение для Android»). Это Trusted Web Activity: внутри тот же сайт, обновления приходят сами. Проект — папка `android/`, сборка: `android\gradlew.bat assembleRelease`. Ключ подписи лежит вне проекта: `%USERPROFILE%\.budget\` (без него обновить APK нельзя — не терять!). Подтверждение домена — репозиторий `AmidokS/amidoks.github.io` (`.well-known/assetlinks.json`).
+- **iPhone**: Safari → «Поделиться» → «На экран Домой».
+
+## Разбор месяца от ИИ
+Кнопка в «Анализе». Сервер — папка `ai-server/` (Cloudflare Worker `budget-ai` + бесплатный Workers AI, модель Llama 3.3 70B). На сервер уходит только сводка сумм, без комментариев к операциям. Выкладка: `cd ai-server; npx wrangler deploy`.
+
 ## Устройство
 - Чистый HTML/CSS/JS без сборки: `index.html`, `css/app.css`, `js/*.js`, `sw.js` (офлайн-режим).
 - Данные хранятся на телефоне и синхронизируются через Firebase Realtime Database (проект `budget-ami`) в `families/<код семьи>/v2` (операции, категории, кошельки, кредиты, цели, лимиты, регулярные, общие настройки).

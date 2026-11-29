@@ -7,6 +7,7 @@ import * as forms from './forms.js';
 import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar } from './views.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
+import { requestReview } from './ai.js';
 import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase } from './utils.js';
 
 store.load();
@@ -184,6 +185,12 @@ registerActions({
   homeScope: ({ v }) => { ui.homeScope = v; render(); },
   analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
   noop: () => {},
+  aiReview: async ({ k }) => {
+    if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }
+    ui.aiLoading = true; render();
+    try { await requestReview(k); } catch (e) { toast('Не получилось: ' + e.message, { type: 'error' }); }
+    ui.aiLoading = false; render();
+  },
   addSalary: () => forms.transactionSheet(null, { type: 'income', categoryId: store.categoryId('income', 'Зарплата') }),
   potIn: () => forms.transferSheet(null, { to: store.POT }),
   transfer: () => forms.transferSheet(),

@@ -1,0 +1,8 @@
+# Сервер «Разбора месяца» для приложения «Наш бюджет»: Cloudflare Worker + бесплатный Workers AI.
+# Выкладка: npx wrangler deploy   (из этой папки)
+name = "budget-ai"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[ai]
+binding = "AI"

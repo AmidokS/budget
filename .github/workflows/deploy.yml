@@ -28,7 +28,7 @@ jobs:
         # Публикуем только само приложение (без _legacy, документации и служебных файлов)
         run: |
           mkdir site
-          cp -r index.html manifest.json sw.js css js icons site/
+          cp -r index.html manifest.json sw.js css js icons nash-budget.apk site/
           touch site/.nojekyll
 
       - name: Setup Pages
