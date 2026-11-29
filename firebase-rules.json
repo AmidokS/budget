@@ -2,6 +2,10 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "presence": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
     "families": {
       "$familyId": {
         ".read": "$familyId.length >= 12",
