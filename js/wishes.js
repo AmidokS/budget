@@ -65,7 +65,7 @@ async function decodeImage(file) {
   } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
-async function compressImage(file, max = 720, q = 0.72) {
+async function compressImage(file, max = 1280, q = 0.78) {
   {
     const { img, w, h } = await decodeImage(file);
     if (!w || !h) throw new Error('empty image');
@@ -84,6 +84,18 @@ const PHOTO_EMPTY = '<span class="wish-photo ph big">🖼<small>Нажмите, 
 const photoTag = (w, cls = '') => w.photoAt
   ? `<img class="wish-photo ${cls}" data-photo="${w.id}" data-at="${w.photoAt}" alt="">`
   : `<span class="wish-photo ph ${cls}">${w.person === store.COMMON ? '💞' : '🎁'}</span>`;
+
+/** Фото на весь экран (поверх окна). Закрыть — нажать в любом месте. Можно увеличивать пальцами. */
+export function showPhoto(src) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'photo-full';
+  dlg.innerHTML = `<img src="${src}" alt=""><button type="button" class="photo-close" aria-label="Закрыть">✕</button>`;
+  document.body.appendChild(dlg);
+  const close = () => { dlg.classList.add('out'); setTimeout(() => dlg.remove(), 180); };
+  dlg.addEventListener('click', close);
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  dlg.showModal();
+}
 
 /** Подставить фото в <img data-photo> (из кэша телефона или из базы). */
 export function hydratePhotos(root) {
@@ -164,7 +176,7 @@ export function wishSheet(w = null, { common = false } = {}) {
     title: w ? (isCommon ? 'Общее желание' : 'Желание') : isCommon ? 'Новое общее желание' : 'Новое желание',
     body: `<form autocomplete="off" novalidate>
       <div class="photo-pick" id="photoPick">
-        <div class="photo-view" data-pick="gallery">${w?.photoAt ? photoTag(w, 'big') : PHOTO_EMPTY}</div>
+        <div class="photo-view">${w?.photoAt ? photoTag(w, 'big') : PHOTO_EMPTY}</div>
         <div class="photo-btns">
           <button type="button" class="btn ghost sm grow" data-pick="gallery">🖼 Из галереи</button>
           ${window.AndroidApp ? '' : '<button type="button" class="btn ghost sm grow" data-pick="camera">📷 Камера</button>'}
@@ -207,7 +219,10 @@ export function wishSheet(w = null, { common = false } = {}) {
       const delBtn = body.querySelector('#photoDel');
       body.querySelector('#photoPick').addEventListener('click', (e) => {
         const k = e.target.closest('[data-pick]')?.dataset.pick;
-        if (k) (k === 'camera' ? form.photoCam : form.photo).click();
+        if (k) { (k === 'camera' ? form.photoCam : form.photo).click(); return; }
+        if (!e.target.closest('.photo-view')) return;
+        const img = view.querySelector('img');
+        if (img?.src) showPhoto(img.src); else form.photo.click();   // нет фото — открыть галерею
       });
       const onFile = async (input) => {
         const f = input.files?.[0];
@@ -363,6 +378,7 @@ function partnerWishSheet(w) {
     </div>`,
     onMount(body) {
       hydratePhotos(body);
+      body.querySelector('img.wish-photo')?.addEventListener('click', (e) => { if (e.target.src) showPhoto(e.target.src); });
       body.querySelector('#reserve').addEventListener('click', () => {
         store.put('wishes', { ...w, reservedBy: mine ? null : meId });
         closeSheet(); toast(mine ? 'Отметка снята' : 'Отмечено — это секрет 🤫', { type: 'success' });

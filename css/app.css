@@ -432,3 +432,12 @@ a.item { color: inherit; text-decoration: none; }
 .photo-view { cursor: pointer; }
 .photo-btns { display: flex; gap: 8px; }
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+
+/* Фото желания на весь экран */
+.photo-view img { cursor: zoom-in; }
+dialog.photo-full { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(0,0,0,.94); display: grid; place-items: center; touch-action: pinch-zoom; animation: photo-in .18s ease both; }
+dialog.photo-full::backdrop { background: transparent; }
+dialog.photo-full img { max-width: 100%; max-height: 100%; object-fit: contain; }
+dialog.photo-full.out { opacity: 0; transition: opacity .18s; }
+.photo-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 14px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 18px; }
+@keyframes photo-in { from { opacity: 0; } }
