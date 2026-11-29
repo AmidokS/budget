@@ -1,5 +1,7 @@
 // Общие утилиты: даты, деньги, id, экранирование.
 
+import { rate } from './rates.js';
+
 export const uid = (prefix = '') =>
   prefix + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
     : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
@@ -94,8 +96,21 @@ export const setCurrency = (c) => { currentCurrency = CURRENCIES.some((x) => x.c
 export const getCurrency = () => currentCurrency;
 export const currencySign = (c = currentCurrency) => (CURRENCIES.find((x) => x.code === c) || CURRENCIES[0]).sign;
 
+/** Злотые → выбранная валюта (для показа) и обратно (для сохранения). Всё хранится в злотых. */
+export const toDisplay = (pln) => (Number(pln) || 0) / rate(currentCurrency);
+export const toBase = (amount) => Math.round((Number(amount) || 0) * rate(currentCurrency) * 100) / 100;
+/** Сумма в злотых → строка для поля ввода в выбранной валюте («45,9»). */
+export const inputValue = (pln) => (pln ? String(Math.round(toDisplay(pln) * 100) / 100).replace('.', ',') : '');
+
+/** Сумма в конкретной валюте как есть, без пересчёта (например, «500 ₴»). */
+export const moneyIn = (amount, code) => {
+  const v = Math.abs(Number(amount) || 0);
+  return `${(Number.isInteger(v) ? nf.whole : nf.cents).format(v)} ${currencySign(code)}`;
+};
+
+/** Сумма n — в злотых; показывается в выбранной валюте. */
 export const money = (n, { sign = false, compact = false } = {}) => {
-  const v = Math.round((Number(n) || 0) * 100) / 100;
+  const v = Math.round(toDisplay(n) * 100) / 100;
   // Целые суммы и «компактный» вид — без копеек, дробные — всегда с двумя знаками
   const num = (compact || Number.isInteger(v) ? nf.whole : nf.cents).format(Math.abs(v));
   const s = `${num} ${currencySign()}`;

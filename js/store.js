@@ -169,7 +169,6 @@ export function shared() {
   const s = get('shared', 'main') || {};
   return {
     people: s.people?.length ? s.people : DEFAULT_PEOPLE,
-    currency: ['PLN', 'UAH', 'USD', 'EUR'].includes(s.currency) ? s.currency : 'PLN',
     totalLimit: s.totalLimit || 0,
   };
 }

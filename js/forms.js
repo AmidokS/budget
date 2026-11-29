@@ -3,13 +3,23 @@
 import * as store from './store.js';
 import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
-import { esc, money, today, addDays, parseAmount, currencySign, monthGen, weekdayName, shortDate } from './utils.js';
+import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, monthGen, weekdayName, shortDate } from './utils.js';
 
 const currencySymbol = currencySign;
 
 const EMOJIS = ['🛒', '🍽️', '☕', '🍔', '🚗', '⛽', '🚕', '🚌', '🏠', '💡', '💧', '📱', '🌐', '📺', '💊', '🏥', '🦷', '👕', '👟', '💄',
   '💇', '🎬', '🎮', '🎵', '📚', '🎓', '🏋️', '⚽', '✈️', '🏖️', '🎁', '🎉', '🐶', '🐱', '👶', '🧸', '🧹', '🛋️', '🔧', '🚿',
   '💼', '💻', '💰', '💳', '🏦', '📈', '🪙', '💵', '🎯', '❤️', '🚬', '🍷', '🍕', '🥦', '🧾', '📦', '🛠️', '🌳', '🚲', '💍'];
+
+/** Быстрые суммы для копилки — круглые числа в выбранной валюте. */
+const quickSteps = () => ({ UAH: [500, 1000, 2000, 5000], USD: [10, 25, 50, 100], EUR: [10, 25, 50, 100] }[getCurrency()] || [50, 100, 200, 500]);
+
+/** Сумма из поля (в выбранной валюте) → злотые. Если поле не трогали — оставляем прежнюю сумму без округлений. */
+function readAmount(input, originalPln) {
+  if (originalPln && input.value === input.defaultValue) return originalPln;
+  const v = parseAmount(input.value);
+  return v > 0 ? toBase(v) : v;
+}
 
 /** Поле суммы растягивается по содержимому, чтобы символ валюты стоял рядом с числом. */
 function autosize(input) {
@@ -62,7 +72,7 @@ export function transactionSheet(tx = null, preset = {}) {
       </div>
       <label class="amount-field ${type}">
         <span class="sr-only">Сумма</span>
-        <input name="amount" inputmode="decimal" placeholder="0" value="${tx ? String(tx.amount).replace('.', ',') : preset.amount || ''}" enterkeyhint="done" required>
+        <input name="amount" inputmode="decimal" placeholder="0" value="${tx ? inputValue(tx.amount) : preset.amount || ''}" enterkeyhint="done" required>
         <span class="cur">${esc(currencySymbol())}</span>
       </label>
       <div class="field">
@@ -124,12 +134,15 @@ export function transactionSheet(tx = null, preset = {}) {
 
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const value = parseAmount(amount.value);
+        const value = readAmount(amount, tx?.amount);
         if (!(value > 0)) { amount.focus(); amount.closest('.amount-field').classList.add('shake'); setTimeout(() => amount.closest('.amount-field').classList.remove('shake'), 400); return; }
         const categoryId = form.querySelector('input[name=categoryId]:checked')?.value;
         if (!categoryId) { toast('Выберите категорию', { type: 'error' }); return; }
+        const cur = getCurrency();
+        const orig = amount.value === amount.defaultValue && tx ? tx.orig
+          : cur !== 'PLN' ? { amount: parseAmount(amount.value), currency: cur } : null;
         const rec = store.put('transactions', {
-          ...(tx || {}), type, amount: value, categoryId, person: form.person.value,
+          ...(tx || {}), type, amount: value, orig, categoryId, person: form.person.value,
           date: dateInput.value || today(), note: form.note.value.trim(),
           createdAt: tx?.createdAt || Date.now(),
         });
@@ -230,7 +243,7 @@ export function goalSheet(goal = null) {
         <input class="input" name="name" required maxlength="40" value="${esc(goal?.name || '')}" placeholder="Отпуск, подушка безопасности…"></label>
       <div class="row gap">
         <label class="field grow"><span class="label">Нужно собрать</span>
-          <input class="input" name="target" inputmode="decimal" required value="${goal?.target ? String(goal.target).replace('.', ',') : ''}" placeholder="0"></label>
+          <input class="input" name="target" inputmode="decimal" required value="${goal?.target ? inputValue(goal.target) : ''}" placeholder="0"></label>
         <label class="field grow"><span class="label">Срок (необяз.)</span>
           <input class="input" type="date" name="deadline" value="${goal?.deadline || ''}"></label>
       </div>
@@ -253,11 +266,11 @@ export function goalSheet(goal = null) {
       });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const target = parseAmount(form.target.value);
+        const target = readAmount(form.target, goal?.target);
         if (!form.name.value.trim() || !(target > 0)) { toast('Укажите название и сумму', { type: 'error' }); return; }
         store.put('goals', {
           ...(goal || {}), name: form.name.value.trim(), target, deadline: form.deadline.value, icon: chosen,
-          initial: goal ? goal.initial || 0 : parseAmount(form.initial.value) || 0,
+          initial: goal ? goal.initial || 0 : readAmount(form.initial) || 0,
           createdAt: goal?.createdAt || Date.now(),
         });
         closeSheet();
@@ -292,12 +305,12 @@ export function goalTransferSheet(goal, tx = null, direction = 'in') {
         <button type="button" data-dir="out" class="${dir === 'out' ? 'on' : ''}">Снять</button>
       </div>
       <label class="amount-field goal">
-        <input name="amount" inputmode="decimal" placeholder="0" value="${tx ? String(Math.abs(tx.amount)).replace('.', ',') : ''}">
+        <input name="amount" inputmode="decimal" placeholder="0" value="${tx ? inputValue(Math.abs(tx.amount)) : ''}">
         <span class="cur">${esc(currencySymbol())}</span>
       </label>
       ${goal && !editing ? `<div class="chips center mt-s" id="quick">
-        ${[50, 100, 200, 500].map((v) => `<button type="button" class="chip-btn" data-v="${v}">${money(v, { compact: true })}</button>`).join('')}
-        ${goal.target - saved > 0 ? `<button type="button" class="chip-btn" data-v="${Math.round((goal.target - saved) * 100) / 100}">Всё до цели</button>` : ''}
+        ${quickSteps().map((v) => `<button type="button" class="chip-btn" data-v="${v}">${v} ${esc(currencySymbol())}</button>`).join('')}
+        ${goal.target - saved > 0 ? `<button type="button" class="chip-btn" data-v="${inputValue(goal.target - saved).replace(',', '.')}">Всё до цели</button>` : ''}
       </div>` : ''}
       <div class="field"><div class="label">Кто</div>${personChips('person', tx?.person || store.getLocal('lastPerson') || store.COMMON)}</div>
       <div class="form-actions">
@@ -319,7 +332,7 @@ export function goalTransferSheet(goal, tx = null, direction = 'in') {
       });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const v = parseAmount(form.amount.value);
+        const v = readAmount(form.amount, tx ? Math.abs(tx.amount) : 0);
         if (!(v > 0)) { form.amount.focus(); return; }
         const current = tx ? saved - tx.amount : saved;
         if (goal && dir === 'out' && v > current + 0.001) { toast(`В цели только ${money(current)}`, { type: 'error' }); return; }
@@ -355,7 +368,7 @@ export function budgetSheet(budget = null) {
           ${cats.map((c) => `<option value="${c.id}" ${c.id === budget?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}
         </select></label>`}
       <label class="field"><span class="label">Сумма в месяц</span>
-        <input class="input" name="limit" inputmode="decimal" required value="${budget?.limit ? String(budget.limit).replace('.', ',') : ''}" placeholder="0"></label>
+        <input class="input" name="limit" inputmode="decimal" required value="${budget?.limit ? inputValue(budget.limit) : ''}" placeholder="0"></label>
       <div class="form-actions">
         ${budget ? `<button type="button" class="btn danger-ghost" id="bDelete">${icon('trash', 18)}</button>` : ''}
         <button class="btn primary grow">Сохранить</button>
@@ -366,7 +379,7 @@ export function budgetSheet(budget = null) {
       setTimeout(() => form.limit.focus(), 250);
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const limit = parseAmount(form.limit.value);
+        const limit = readAmount(form.limit, budget?.limit);
         if (!(limit > 0)) return;
         if (isTotal) store.setShared({ totalLimit: limit });
         else {
@@ -401,7 +414,7 @@ export function recurringSheet(r = null) {
       <label class="field"><span class="label">Название</span>
         <input class="input" name="name" required maxlength="40" value="${esc(r?.name || '')}" placeholder="Аренда, Netflix, зарплата…"></label>
       <label class="field"><span class="label">Сумма</span>
-        <input class="input" name="amount" inputmode="decimal" required value="${r ? String(r.amount).replace('.', ',') : ''}" placeholder="0"></label>
+        <input class="input" name="amount" inputmode="decimal" required value="${r ? inputValue(r.amount) : ''}" placeholder="0"></label>
       <label class="field"><span class="label">Категория</span>
         <select class="input" name="categoryId" id="recCat"></select></label>
       <div class="row gap">
@@ -444,7 +457,7 @@ export function recurringSheet(r = null) {
       form.addEventListener('change', sync);
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const amount = parseAmount(form.amount.value);
+        const amount = readAmount(form.amount, r?.amount);
         if (!form.name.value.trim() || !(amount > 0)) { toast('Укажите название и сумму', { type: 'error' }); return; }
         const rec = {
           ...(r || {}), name: form.name.value.trim(), type, amount, categoryId: form.categoryId.value,

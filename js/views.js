@@ -4,9 +4,10 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
 import { PALETTES, paletteIndex, swatch } from './theme.js';
+import { rate, ratesInfo } from './rates.js';
 import { donut, bars, dayBars, progress } from './charts.js';
 import {
-  esc, money, CURRENCIES, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen,
+  esc, money, moneyIn, CURRENCIES, getCurrency, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen,
 } from './utils.js';
 
 // ---------- Общие куски ----------
@@ -41,7 +42,8 @@ export function txRow(t) {
   const amountCls = t.type === 'income' ? 'pos' : t.type === 'goal' ? 'goal' : '';
   const shown = t.type === 'goal' ? -t.amount : sign * t.amount;
   const who = store.shared().people.find((p) => p.id === t.person);
-  const sub = [t.note, t.type === 'goal' ? (t.amount >= 0 ? 'в копилку' : 'из копилки') : ''].filter(Boolean).join(' · ');
+  const orig = t.orig && t.orig.currency !== getCurrency() ? moneyIn(t.orig.amount, t.orig.currency) : '';
+  const sub = [t.note, orig, t.type === 'goal' ? (t.amount >= 0 ? 'в копилку' : 'из копилки') : ''].filter(Boolean).join(' · ');
   return `<button class="tx" data-action="editTx" data-id="${esc(t.id)}">
     <span class="cat-ico" style="--c:${cat.color}">${esc(cat.icon)}</span>
     <span class="tx-main">
@@ -359,6 +361,14 @@ function syncStatusText(s) {
 }
 export { syncStatusText };
 
+function ratesLine() {
+  const { date, approx } = ratesInfo();
+  const d = date ? date.split('-').reverse().slice(0, 2).join('.') : '';
+  const num = (v) => v.toFixed(2).replace('.', ',');
+  const fx = [`1 € = ${num(rate('EUR'))} zł`, `1 $ = ${num(rate('USD'))} zł`, `100 ₴ = ${num(rate('UAH') * 100)} zł`];
+  return `Всё хранится в злотых и пересчитывается по ${approx ? 'примерному курсу (нет связи с НБП)' : `курсу НБП на ${d}`}: ${fx.join(' · ')}. Валюта выбирается на каждом телефоне отдельно.`;
+}
+
 const navRow = (to, ic, title, sub = '') => `<button class="nav-row" data-action="go" data-to="${to}">
   <span class="nav-ico">${icon(ic, 18)}</span><span class="grow"><span>${title}</span>${sub ? `<span class="small muted">${sub}</span>` : ''}</span>${icon('right', 18)}</button>`;
 
@@ -372,6 +382,7 @@ export function settingsView(sub, syncState) {
   const st = syncStatusText(syncState);
   const theme = store.getLocal('theme') || 'auto';
   const pi = paletteIndex();
+  const cur = getCurrency();
   const n = store.list('transactions').length;
   return `<div class="view">
     ${card('', '', '', navRow('settings/family', 'users', 'Семья и синхронизация', `<span class="status-dot ${st.cls}"></span>${esc(st.text)}`), { flush: true })}
@@ -389,13 +400,13 @@ export function settingsView(sub, syncState) {
         <input type="color" value="${p.color}" data-person-color="${i}" aria-label="Цвет">
         <input class="input grow" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">
       </div>`).join(''))}
-    ${card('coins', 'Валюта', '', `<div class="segmented">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === s.currency ? 'on' : ''}" title="${c.name}">${c.sign} <span class="muted">${c.code}</span></button>`).join('')}</div>
-      <p class="muted small">Меняет только знак у сумм — суммы не пересчитываются.</p>`)}
+    ${card('coins', 'Валюта', '', `<div class="segmented">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === cur ? 'on' : ''}" title="${c.name}">${c.sign} <span class="muted">${c.code}</span></button>`).join('')}</div>
+      <p class="muted small">${ratesLine()}</p>`)}
     ${card('', '', '', `
       <button class="nav-row" data-action="exportJson"><span class="nav-ico">${icon('download', 18)}</span><span class="grow"><span>Резервная копия</span><span class="small muted">Скачать все данные (JSON)</span></span></button>
       <label class="nav-row"><span class="nav-ico">${icon('upload', 18)}</span><span class="grow"><span>Восстановить из файла</span><span class="small muted">Из резервной копии</span></span>
         <input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { flush: true })}
-    <div class="footer"><div class="c1">Наш бюджет 2.2 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div></div>
+    <div class="footer"><div class="c1">Наш бюджет 2.3 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div></div>
   </div>`;
 }
 

@@ -7,10 +7,11 @@ import * as forms from './forms.js';
 import { homeView, opsView, analyticsView, goalsView, settingsView, syncStatusText } from './views.js';
 import { applyTheme } from './theme.js';
 import * as fx from './fx.js';
+import { refreshRates, onRates } from './rates.js';
 import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce } from './utils.js';
 
 store.load();
-setCurrency(store.shared().currency);
+setCurrency(store.getLocal('currency') || 'PLN');
 
 let syncState = { status: 'off', pending: 0 };
 const TABS = ['home', 'ops', 'analytics', 'goals'];
@@ -170,7 +171,7 @@ registerActions({
   editRec: ({ id }) => forms.recurringSheet(store.get('recurring', id)),
 
   theme: ({ v }) => { store.setLocal('theme', v); applyTheme(); },
-  currency: ({ c }) => store.setShared({ currency: c }),
+  currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
   palette: ({ i }) => { store.setLocal('palette', Number(i)); applyTheme(); },
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },
   copyFamily: async () => {
@@ -193,7 +194,7 @@ registerActions({
 
 // ---------- Запуск ----------
 
-store.subscribe(() => { setCurrency(store.shared().currency); render(); });
+store.subscribe(() => { setCurrency(store.getLocal('currency') || 'PLN'); render(); });
 sync.onStatus((s) => {
   const prev = syncState.status + syncState.pending;
   syncState = s;
@@ -219,7 +220,8 @@ if (created) toast(`Добавлено регулярных операций: ${
 sync.start();
 
 // Проверять регулярные операции при возвращении в приложение (новый день)
-document.addEventListener('visibilitychange', () => { if (!document.hidden) store.runRecurring(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { store.runRecurring(); refreshRates(); } });
+refreshRates();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').then((reg) => {
