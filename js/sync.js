@@ -1,6 +1,5 @@
 // Синхронизация через Firebase Realtime Database.
 // Данные семьи хранятся в families/{familyId}/v2/{collection}/{id}.
-// Старые данные (families/{familyId}/transactions и т.п.) один раз импортируются и не изменяются.
 
 import * as store from './store.js';
 import { uid, debounce } from './utils.js';
@@ -60,18 +59,14 @@ export async function start() {
   const { db, ref, onValue } = fb;
   const root = ref(db, `families/${fid}/v2`);
 
+  unsubs.push(onValue(ref(db, '.info/serverTimeOffset'), (snap) => store.setClockOffset(Number(snap.val()) || 0)));
   unsubs.push(onValue(ref(db, '.info/connected'), (snap) => {
     connected = !!snap.val();
     if (connected) { setStatus('online'); flush(); } else if (state.status !== 'error') setStatus(navigator.onLine ? 'connecting' : 'offline');
   }));
 
-  let first = true;
-  unsubs.push(onValue(root, async (snap) => {
+  unsubs.push(onValue(root, (snap) => {
     const remote = snap.val() || {};
-    if (first) {
-      first = false;
-      await importLegacyRemote(fid, remote);
-    }
     store.applyRemote(remote);
     state.lastSync = Date.now();
     localStorage.setItem('budget.v2.lastSync', String(state.lastSync));
@@ -90,24 +85,6 @@ export function stop() {
   unsubs.forEach((u) => u());
   unsubs = [];
   connected = false;
-}
-
-async function importLegacyRemote(fid, remoteV2) {
-  const flag = `legacyImported:${fid}`;
-  if (store.getLocal(flag)) return;
-  try {
-    const { db, ref, get } = fb;
-    const [tx, goals, cats, del] = await Promise.all(
-      ['transactions', 'goals', 'categories', 'deletedTransactions'].map((k) => get(ref(db, `families/${fid}/${k}`)).then((s) => s.val()).catch(() => null)),
-    );
-    if (tx || goals || cats) {
-      const n = store.importLegacy({ transactions: tx, goals, categories: cats, deletedMap: del || {} });
-      if (n) console.info(`Импортировано из старой версии: ${n}`);
-    }
-    store.setLocal(flag, Date.now());
-  } catch (e) {
-    console.warn('Импорт старых данных не удался', e);
-  }
 }
 
 /** Отправить накопленные локальные изменения. */

@@ -76,33 +76,29 @@ export function shortDate(iso) {
 
 // ---------- Деньги ----------
 
-const fmtCache = new Map();
-function formatter(currency, compact) {
-  const k = currency + compact;
-  if (!fmtCache.has(k)) {
-    let f;
-    try {
-      f = new Intl.NumberFormat('ru-RU', {
-        style: 'currency', currency,
-        maximumFractionDigits: compact ? 0 : 2,
-        minimumFractionDigits: compact ? 0 : 2,
-      });
-    } catch {
-      f = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
-    }
-    fmtCache.set(k, f);
-  }
-  return fmtCache.get(k);
-}
+/** Валюты, которые нужны в приложении: код → знак после суммы. */
+export const CURRENCIES = [
+  { code: 'PLN', sign: 'zł', name: 'Злотый' },
+  { code: 'UAH', sign: '₴', name: 'Гривна' },
+  { code: 'USD', sign: '$', name: 'Доллар' },
+  { code: 'EUR', sign: '€', name: 'Евро' },
+];
+
+const nf = {
+  whole: new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }),
+  cents: new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+};
 
 let currentCurrency = 'PLN';
-export const setCurrency = (c) => { currentCurrency = c || 'PLN'; };
+export const setCurrency = (c) => { currentCurrency = CURRENCIES.some((x) => x.code === c) ? c : 'PLN'; };
 export const getCurrency = () => currentCurrency;
+export const currencySign = (c = currentCurrency) => (CURRENCIES.find((x) => x.code === c) || CURRENCIES[0]).sign;
 
 export const money = (n, { sign = false, compact = false } = {}) => {
   const v = Math.round((Number(n) || 0) * 100) / 100;
-  // Целые суммы — без копеек, дробные — всегда с двумя знаками
-  const s = formatter(currentCurrency, compact || Number.isInteger(v)).format(Math.abs(v));
+  // Целые суммы и «компактный» вид — без копеек, дробные — всегда с двумя знаками
+  const num = (compact || Number.isInteger(v) ? nf.whole : nf.cents).format(Math.abs(v));
+  const s = `${num} ${currencySign()}`;
   if (sign) return (v > 0 ? '+' : v < 0 ? '−' : '') + s;
   return v < 0 ? '−' + s : s;
 };

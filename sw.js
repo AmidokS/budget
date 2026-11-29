@@ -2,7 +2,7 @@
 // Файлы приложения — «сначала сеть, при ошибке кэш» (чтобы обновления приходили сразу),
 // библиотеки Firebase с CDN — «сначала кэш».
 
-const VERSION = 'v2.1.0';
+const VERSION = 'v2.2.0';
 const CACHE = `budget-${VERSION}`;
 const APP_SHELL = [
   './', './index.html', './manifest.json', './css/app.css',

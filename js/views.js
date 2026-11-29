@@ -6,7 +6,7 @@ import { ui, icon } from './ui.js';
 import { PALETTES, paletteIndex, swatch } from './theme.js';
 import { donut, bars, dayBars, progress } from './charts.js';
 import {
-  esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen,
+  esc, money, CURRENCIES, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen,
 } from './utils.js';
 
 // ---------- Общие куски ----------
@@ -389,17 +389,22 @@ export function settingsView(sub, syncState) {
         <input type="color" value="${p.color}" data-person-color="${i}" aria-label="Цвет">
         <input class="input grow" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">
       </div>`).join(''))}
-    ${card('coins', 'Валюта', `<select class="input auto" id="currencySelect">${['PLN', 'EUR', 'USD', 'UAH', 'RUB', 'BYN', 'KZT', 'GBP', 'CZK', 'GEL', 'TRY'].map((c) => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select>`, '')}
+    ${card('coins', 'Валюта', '', `<div class="segmented">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === s.currency ? 'on' : ''}" title="${c.name}">${c.sign} <span class="muted">${c.code}</span></button>`).join('')}</div>
+      <p class="muted small">Меняет только знак у сумм — суммы не пересчитываются.</p>`)}
     ${card('', '', '', `
       <button class="nav-row" data-action="exportJson"><span class="nav-ico">${icon('download', 18)}</span><span class="grow"><span>Резервная копия</span><span class="small muted">Скачать все данные (JSON)</span></span></button>
-      <button class="nav-row" data-action="exportCsv"><span class="nav-ico">${icon('table', 18)}</span><span class="grow"><span>Экспорт в Excel</span><span class="small muted">Операции в CSV</span></span></button>
-      <label class="nav-row"><span class="nav-ico">${icon('upload', 18)}</span><span class="grow"><span>Восстановить из файла</span><span class="small muted">Подходит и бэкап старой версии</span></span>
+      <label class="nav-row"><span class="nav-ico">${icon('upload', 18)}</span><span class="grow"><span>Восстановить из файла</span><span class="small muted">Из резервной копии</span></span>
         <input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { flush: true })}
-    <div class="footer"><div class="c1">Наш бюджет 2.1 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div></div>
+    <div class="footer"><div class="c1">Наш бюджет 2.2 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div></div>
   </div>`;
 }
 
 const backBar = (title) => `<div class="back-bar"><button class="round" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h1>${title}</h1></div>`;
+
+const joinForm = () => `<form id="joinForm" class="row gap">
+    <input class="input grow" name="code" placeholder="Код семьи" autocapitalize="off" autocomplete="off" spellcheck="false" required>
+    <button class="btn primary">Подключиться</button>
+  </form>`;
 
 function familyView(syncState) {
   const fid = sync.familyId();
@@ -420,12 +425,11 @@ function familyView(syncState) {
       </div>`) : card('users', 'Как это работает', '', `
       <p class="muted small">На одном телефоне создайте семью, на втором — введите её код или откройте ссылку-приглашение. После этого все операции, цели и лимиты будут общими и обновляются мгновенно. Без интернета приложение тоже работает, изменения отправятся позже.</p>
       <button class="btn primary big" data-action="createFamily">Создать семью</button>`)}
-    ${card('', fid ? 'Сменить семью' : 'Уже есть код?', '', `
-      <form id="joinForm" class="row gap">
-        <input class="input grow" name="code" placeholder="Код семьи" autocapitalize="off" autocomplete="off" spellcheck="false" required>
-        <button class="btn primary">Подключиться</button>
-      </form>
-      ${fid ? `<button class="btn danger-ghost full" data-action="leaveFamily">Отключить синхронизацию на этом телефоне</button>` : ''}`)}
+    ${fid ? `<details class="card more">
+      <summary>Другой код семьи или отключить синхронизацию</summary>
+      ${joinForm()}
+      <button class="btn danger-ghost full" data-action="leaveFamily">Отключить синхронизацию на этом телефоне</button>
+    </details>` : card('', 'Уже есть код?', '', joinForm())}
   </div>`;
 }
 

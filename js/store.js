@@ -2,7 +2,7 @@
 // Каждая запись имеет id и updatedAt. Удаление = «надгробие» { id, deleted: true }.
 // Слияние с сервером — по правилу «последняя запись побеждает» (по updatedAt).
 
-import { uid, hash, today, parseDate, toISODate, addDays } from './utils.js';
+import { uid, hash, today, parseDate, toISODate } from './utils.js';
 
 export const COLLECTIONS = ['transactions', 'categories', 'goals', 'budgets', 'recurring', 'shared'];
 const KEY = 'budget.v2';
@@ -62,12 +62,13 @@ export function load() {
   try { local = JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}'); } catch { local = {}; }
   if (!local.deviceId) local.deviceId = uid('d_');
 
-  if (!local.initialized) {
-    migrateLegacyLocal();
-    seedDefaults();
-    local.initialized = Date.now();
-    saveLocal();
+  if (!local.legacyPurged) {
+    purgeLegacy();
+    local.legacyPurged = Date.now();
   }
+  if (!local.initialized) local.initialized = Date.now();
+  seedDefaults();
+  saveLocal();
   persist();
 }
 
@@ -86,13 +87,24 @@ function notify() {
 }
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
+// ---------- Время ----------
+// Версии записей сравниваются по времени изменения. Чтобы сбитые часы телефона не мешали,
+// используем время сервера Firebase (поправку присылает sync.js).
+
+export const now = () => Date.now() + (Number(local.clockOffset) || 0);
+export function setClockOffset(ms) {
+  if (Math.abs((Number(local.clockOffset) || 0) - ms) < 1000) return;
+  local.clockOffset = Math.round(ms);
+  saveLocal();
+}
+
 // ---------- Базовые операции ----------
 
 export const list = (col) => Object.values(data[col]).filter((x) => x && !x.deleted);
 export const get = (col, id) => { const x = data[col][id]; return x && !x.deleted ? x : null; };
 
 export function put(col, item, { silent = false, ts } = {}) {
-  const rec = { ...item, id: item.id || uid(), updatedAt: ts ?? Date.now(), by: local.deviceId };
+  const rec = { ...item, id: item.id || uid(), updatedAt: ts ?? now(), by: local.deviceId };
   data[col][rec.id] = rec;
   dirty.add(`${col}/${rec.id}`);
   persist();
@@ -102,7 +114,7 @@ export function put(col, item, { silent = false, ts } = {}) {
 
 export function remove(col, id) {
   if (!data[col][id]) return;
-  data[col][id] = { id, deleted: true, updatedAt: Date.now(), by: local.deviceId };
+  data[col][id] = { id, deleted: true, updatedAt: now(), by: local.deviceId };
   dirty.add(`${col}/${id}`);
   persist();
   notify();
@@ -157,7 +169,7 @@ export function shared() {
   const s = get('shared', 'main') || {};
   return {
     people: s.people?.length ? s.people : DEFAULT_PEOPLE,
-    currency: s.currency || 'PLN',
+    currency: ['PLN', 'UAH', 'USD', 'EUR'].includes(s.currency) ? s.currency : 'PLN',
     totalLimit: s.totalLimit || 0,
   };
 }
@@ -182,7 +194,7 @@ export function categoryOf(tx) {
     const g = tx.goalId && get('goals', tx.goalId);
     return { ...GOAL_CAT, name: g ? g.name : tx.amount >= 0 ? 'Перевод в копилку' : 'Из копилки', icon: g?.icon || '🎯' };
   }
-  return get('categories', tx.categoryId) || data.categories[tx.categoryId] || UNKNOWN_CAT;
+  return get('categories', tx.categoryId) || UNKNOWN_CAT; // удалённая категория — «Без категории»
 }
 
 export const transactions = () => list('transactions')
@@ -287,119 +299,37 @@ export function runRecurring() {
 // ---------- Начальные данные ----------
 
 function seedDefaults() {
-  if (list('categories').length) return;
+  if (categories('expense').length && categories('income').length) return;
   DEFAULT_CATEGORIES.forEach(([type, name, icon, color], i) => {
     const id = categoryId(type, name);
     if (!data.categories[id]) put('categories', { id, type, name, icon, color, order: i }, { silent: true, ts: 1 });
   });
 }
 
-// ---------- Миграция со старой версии приложения ----------
+// ---------- Удаление данных старой версии ----------
 
-const readOld = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+// Ключи, которые оставила в памяти телефона первая версия приложения
+const OLD_KEYS = ['transactions', 'goals', 'categories', 'budgets', 'templates', 'recurringTransactions', 'deletedTransactions',
+  'monthlyBudget', 'familyId', 'userId', 'lastSyncTime', 'lastBackup', 'savedFilters', 'transactionSortSettings',
+  'customColorScheme', 'customFontSize', 'customTheme', 'fontSize', 'welcomeShown'];
 
-function migrateLegacyLocal() {
-  const old = {
-    transactions: readOld('transactions'),
-    goals: readOld('goals'),
-    categories: readOld('categories'),
-    budgets: readOld('budgets'),
-    recurring: readOld('recurringTransactions'),
-    deleted: readOld('deletedTransactions'),
-  };
-  if (old.familyId === undefined) old.familyId = localStorage.getItem('familyId');
-  if (old.familyId && !local.familyId) local.familyId = old.familyId;
-  const n = importLegacy(old);
-  if (n) local.migratedFromLegacy = n;
-}
-
-const SYSTEM_GOAL_CATS = ['Перевод в цель', 'Возврат из цели'];
-const DEMO_TEMPLATE_IDS = /_template$/;
-
-/** Импорт данных старого формата (из localStorage или из старой ветки Firebase).
- *  Записи получают детерминированные id и updatedAt=1, поэтому повторный импорт
- *  с другого устройства не создаёт дублей и не перетирает новые правки. */
-export function importLegacy(old) {
-  let count = 0;
-  const toArr = (x) => (Array.isArray(x) ? x : x && typeof x === 'object' ? Object.values(x) : []);
-  const deleted = new Set(toArr(old.deleted).concat(Object.keys(old.deletedMap || {})));
-  const ensureCat = (type, name, icon, color) => {
-    const nm = (name || '').trim() || (type === 'income' ? 'Другой доход' : 'Другое');
-    const id = categoryId(type, nm);
-    if (!data.categories[id]) {
-      put('categories', { id, type, name: nm, icon: icon || (type === 'income' ? '💰' : '📦'), color: color && !['#10b981', '#ef4444'].includes(color) ? color : colorFor(nm) }, { silent: true, ts: 1 });
-    }
-    return id;
-  };
-
-  for (const c of toArr(old.categories)) {
-    if (!c?.name || SYSTEM_GOAL_CATS.includes(c.name)) continue;
-    ensureCat(c.type === 'income' ? 'income' : 'expense', c.name, c.icon, c.color);
+/** Один раз: стереть остатки первой версии. Записи, которые версия 2.0 перенесла из неё
+ *  (у них updatedAt = 1 и потом их не меняли), удаляются и на втором телефоне — через синхронизацию. */
+function purgeLegacy() {
+  OLD_KEYS.forEach((k) => localStorage.removeItem(k));
+  for (const k of Object.keys(local)) if (k.startsWith('legacyImported:')) delete local[k];
+  const migrated = (x) => x && !x.deleted && x.updatedAt === 1;
+  const defaults = new Set(DEFAULT_CATEGORIES.map(([type, name]) => categoryId(type, name)));
+  for (const col of ['transactions', 'goals', 'recurring']) {
+    for (const x of Object.values(data[col])) if (migrated(x) && String(x.id).startsWith('m_')) remove(col, x.id);
   }
-
-  const goalByName = new Map();
-  for (const g of toArr(old.goals)) {
-    if (!g?.name) continue;
-    const id = 'm_' + (g.id || hash(g.name));
-    goalByName.set(g.name, id);
-    if (data.goals[id]) continue;
-    put('goals', {
-      id, name: g.name, icon: '🎯', target: Number(g.targetAmount) || 0,
-      initial: Number(g.currentAmount) || 0, deadline: g.date || '',
-      createdAt: Number(g.id) || Date.now(),
-    }, { silent: true, ts: 1 });
-    count++;
+  for (const b of Object.values(data.budgets)) if (migrated(b)) remove('budgets', b.id);
+  const used = new Set([...list('transactions'), ...list('recurring'), ...list('budgets')].map((x) => x.categoryId));
+  for (const c of Object.values(data.categories)) {
+    if (migrated(c) && !defaults.has(c.id) && !used.has(c.id)) remove('categories', c.id);
   }
-
-  for (const t of toArr(old.transactions)) {
-    if (!t || !t.amount || !t.id) continue;
-    if (deleted.has(t.id) || (t.firebaseId && deleted.has(t.firebaseId))) continue;
-    const id = 'm_' + String(t.id).replace(/[.#$/[\]]/g, '_');
-    if (data.transactions[id]) continue;
-    const amount = Math.abs(Number(t.amount));
-    const person = t.person === 'system' || !t.person ? COMMON : t.person;
-    const base = {
-      id, amount, person, note: t.description || '', date: (t.date || '').slice(0, 10) || today(),
-      createdAt: Date.parse(t.createdAt) || Number(String(t.id).slice(0, 13)) || Date.now(),
-    };
-    if (SYSTEM_GOAL_CATS.includes(t.category)) {
-      // Старые переводы в цели: учитываем только в балансе, сумма цели уже в goal.initial
-      put('transactions', { ...base, type: 'goal', goalId: null, amount: t.category === 'Перевод в цель' ? amount : -amount, legacy: true }, { silent: true, ts: 1 });
-    } else {
-      const type = t.type === 'income' ? 'income' : 'expense';
-      put('transactions', { ...base, type, categoryId: ensureCat(type, t.category) }, { silent: true, ts: 1 });
-    }
-    count++;
-  }
-
-  for (const b of toArr(old.budgets)) {
-    if (!b?.category || !(b.limit > 0)) continue;
-    const cid = ensureCat('expense', b.category);
-    const id = 'b_' + cid;
-    if (!data.budgets[id]) put('budgets', { id, categoryId: cid, limit: Number(b.limit) }, { silent: true, ts: 1 });
-  }
-
-  for (const r of toArr(old.recurring)) {
-    if (!r?.amount || !r.id) continue;
-    const id = 'm_' + r.id;
-    if (data.recurring[id]) continue;
-    const type = r.type === 'income' ? 'income' : 'expense';
-    const freq = ['weekly', 'yearly'].includes(r.frequency) ? r.frequency : 'monthly';
-    put('recurring', {
-      id, name: r.name || r.description || 'Платёж', type, amount: Number(r.amount),
-      categoryId: ensureCat(type, r.category), person: r.person || COMMON, note: r.description || '',
-      freq, day: Number(r.dayOfMonth) || 1, weekday: Number(r.dayOfWeek) || 1, month: Number(r.monthOfYear) || 0,
-      nextDate: r.nextDate || addDays(today(), 1), active: r.isActive !== false,
-    }, { silent: true, ts: 1 });
-  }
-
-  if (count) notify();
-  return count;
-}
-
-export function hasLegacyTemplates() {
-  const t = readOld('templates');
-  return Array.isArray(t) && t.some((x) => !DEMO_TEMPLATE_IDS.test(x.id));
+  delete local.migratedFromLegacy;
+  delete local.migrationShown;
 }
 
 // ---------- Экспорт / импорт ----------
@@ -416,14 +346,6 @@ export function importJSON(text) {
     markAllDirty();
     notify();
     return 'merged';
-  }
-  // Бэкап старой версии
-  if (parsed?.transactions || parsed?.goals) {
-    const n = importLegacy({
-      transactions: parsed.transactions, goals: parsed.goals, categories: parsed.categories,
-      budgets: parsed.budgets, recurring: parsed.recurringTransactions,
-    });
-    return `legacy:${n}`;
   }
   throw new Error('Неизвестный формат файла');
 }

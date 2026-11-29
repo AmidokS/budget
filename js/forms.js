@@ -3,14 +3,9 @@
 import * as store from './store.js';
 import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
-import { esc, money, today, addDays, parseAmount, getCurrency, monthGen, weekdayName, shortDate } from './utils.js';
+import { esc, money, today, addDays, parseAmount, currencySign, monthGen, weekdayName, shortDate } from './utils.js';
 
-const currencySymbol = () => {
-  try {
-    return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: getCurrency() })
-      .formatToParts(0).find((p) => p.type === 'currency')?.value || getCurrency();
-  } catch { return getCurrency(); }
-};
+const currencySymbol = currencySign;
 
 const EMOJIS = ['🛒', '🍽️', '☕', '🍔', '🚗', '⛽', '🚕', '🚌', '🏠', '💡', '💧', '📱', '🌐', '📺', '💊', '🏥', '🦷', '👕', '👟', '💄',
   '💇', '🎬', '🎮', '🎵', '📚', '🎓', '🏋️', '⚽', '✈️', '🏖️', '🎁', '🎉', '🐶', '🐱', '👶', '🧸', '🧹', '🛋️', '🔧', '🚿',

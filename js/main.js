@@ -79,15 +79,12 @@ function bindViewInputs(view) {
     people[Number(inp.dataset.personColor)].color = inp.value;
     store.setShared({ people });
   }));
-  view.querySelector('#currencySelect')?.addEventListener('change', (e) => {
-    store.setShared({ currency: e.target.value });
-  });
   view.querySelector('#importFile')?.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const res = store.importJSON(await file.text());
-      toast(res.startsWith('legacy') ? `Импортировано записей: ${res.split(':')[1]}` : 'Данные восстановлены', { type: 'success' });
+      store.importJSON(await file.text());
+      toast('Данные восстановлены', { type: 'success' });
     } catch (err) {
       toast('Не удалось прочитать файл: ' + err.message, { type: 'error' });
     }
@@ -173,6 +170,7 @@ registerActions({
   editRec: ({ id }) => forms.recurringSheet(store.get('recurring', id)),
 
   theme: ({ v }) => { store.setLocal('theme', v); applyTheme(); },
+  currency: ({ c }) => store.setShared({ currency: c }),
   palette: ({ i }) => { store.setLocal('palette', Number(i)); applyTheme(); },
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },
   copyFamily: async () => {
@@ -191,15 +189,6 @@ registerActions({
     if (ok) { sync.leaveFamily(); render(); }
   },
   exportJson: () => download(`budget-backup-${today()}.json`, store.exportJSON()),
-  exportCsv: () => {
-    const rows = [['Дата', 'Тип', 'Сумма', 'Категория', 'Кто', 'Комментарий']];
-    const typeName = { income: 'Доход', expense: 'Расход', goal: 'Копилка' };
-    for (const t of store.transactions()) {
-      rows.push([t.date, typeName[t.type], String(t.type === 'income' ? t.amount : -t.amount).replace('.', ','), store.categoryOf(t).name, store.personName(t.person), t.note || '']);
-    }
-    const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-    download(`budget-${today()}.csv`, csv, 'text/csv;charset=utf-8');
-  },
 });
 
 // ---------- Запуск ----------
@@ -227,10 +216,6 @@ handleJoinLink();
 
 const created = store.runRecurring();
 if (created) toast(`Добавлено регулярных операций: ${created}`, { type: 'success' });
-if (store.getLocal('migratedFromLegacy') && !store.getLocal('migrationShown')) {
-  store.setLocal('migrationShown', 1);
-  toast(`Данные из старой версии перенесены (${store.getLocal('migratedFromLegacy')} записей)`, { type: 'success', timeout: 6000 });
-}
 sync.start();
 
 // Проверять регулярные операции при возвращении в приложение (новый день)
