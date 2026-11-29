@@ -25,7 +25,7 @@ export function insights(person = store.me()) {
     const p = spent / allowance;
     if (p > 1) out.push({ tone: 'warn', icon: '🎈', text: `Карманные на ${monthTitle(mk).toLowerCase()} закончились: потрачено ${money(spent)} из ${money(allowance)}.`, sub: 'Личные траты сверх карманных' });
     else if (p > elapsed + 0.2 && day > 3) out.push({ tone: 'warn', icon: '🎈', text: `Карманные уходят быстро: потрачено ${Math.round(p * 100)}%, а прошло ${Math.round(elapsed * 100)}% месяца.`, sub: `Чтобы хватило, тратьте не больше ${money((allowance - spent) / Math.max(1, dim - day + 1), { compact: true })} в день` });
-    else if (day >= 20 && p < elapsed - 0.15) out.push({ tone: 'good', icon: '🎈', text: `Карманные под контролем: потрачено ${Math.round(p * 100)}%, а месяц почти прошёл. Молодец!`, sub: `Осталось ${money(allowance - spent)}` });
+    else if (day >= 20 && spent > 0 && p < elapsed - 0.15) out.push({ tone: 'good', icon: '🎈', text: `Карманные под контролем: потрачено ${Math.round(p * 100)}%, а месяц почти прошёл. Молодец!`, sub: `Осталось ${money(allowance - spent)}` });
   }
 
   // 2. Категории: этот месяц к тому же периоду прошлого
