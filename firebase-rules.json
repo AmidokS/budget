@@ -1,0 +1,20 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "families": {
+      "$familyId": {
+        ".read": "$familyId.length >= 12",
+        ".write": "$familyId.length >= 12",
+        "v2": {
+          "$collection": {
+            ".validate": "$collection.matches(/^(transactions|categories|goals|budgets|recurring|shared)$/)",
+            "$id": {
+              ".validate": "newData.hasChild('updatedAt') && newData.child('updatedAt').isNumber()"
+            }
+          }
+        }
+      }
+    }
+  }
+}

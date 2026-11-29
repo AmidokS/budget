@@ -1,62 +1,23 @@
 {
-  "name": "Наш Бюджет - Совместный контроль финансов",
-  "short_name": "Наш Бюджет",
-  "description": "Приложение для совместного ведения семейного бюджета с синхронизацией в реальном времени",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#1a1b2e",
-  "theme_color": "#6d28d9",
-  "orientation": "portrait-primary",
+  "name": "Наш бюджет",
+  "short_name": "Бюджет",
+  "description": "Совместный семейный бюджет с синхронизацией между телефонами",
+  "id": "./",
+  "start_url": "./#/home",
   "scope": "./",
-  "categories": ["finance", "productivity", "utilities"],
+  "display": "standalone",
+  "background_color": "#0f1020",
+  "theme_color": "#0f1020",
+  "orientation": "portrait",
+  "lang": "ru",
+  "categories": ["finance", "productivity"],
   "icons": [
-    {
-      "src": "icons/icon-72x72.svg",
-      "sizes": "72x72",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    },
-    {
-      "src": "icons/icon-96x96.svg",
-      "sizes": "96x96",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    },
-    {
-      "src": "icons/icon-128x128.svg",
-      "sizes": "128x128",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    },
-    {
-      "src": "icons/icon-144x144.svg",
-      "sizes": "144x144",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    },
-    {
-      "src": "icons/icon-152x152.svg",
-      "sizes": "152x152",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    },
-    {
-      "src": "icons/icon-192x192.svg",
-      "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    },
-    {
-      "src": "icons/icon-384x384.svg",
-      "sizes": "384x384",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    },
-    {
-      "src": "icons/icon-512x512.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "maskable any"
-    }
+    { "src": "icons/app.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Добавить операцию", "url": "./#/add", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -1,153 +1,48 @@
-const CACHE_NAME = 'nash-budget-v1.0.0';
-const STATIC_CACHE_URLS = [
-  '/',
-  '/index.html',
-  '/style.css',
-  '/gradient-settings.css',
-  '/app.js',
-  '/animations.js',
-  '/notifications.js',
-  '/touch-gestures.js',
-  '/gradient-settings.js',
-  '/manifest.json',
-  '/icons/icon-192x192.png',
-  '/icons/icon-512x512.png',
-  'https://cdn.jsdelivr.net/npm/chart.js'
+// Service worker: офлайн-работа приложения.
+// Файлы приложения — «сначала сеть, при ошибке кэш» (чтобы обновления приходили сразу),
+// библиотеки Firebase с CDN — «сначала кэш».
+
+const VERSION = 'v2.0.0';
+const CACHE = `budget-${VERSION}`;
+const APP_SHELL = [
+  './', './index.html', './manifest.json', './css/app.css',
+  './js/main.js', './js/store.js', './js/sync.js', './js/ui.js', './js/views.js', './js/forms.js', './js/charts.js', './js/utils.js',
+  './icons/app.svg', './icons/icon-192.png',
 ];
 
-// Установка Service Worker
 self.addEventListener('install', (event) => {
-  console.log('Service Worker: Установка');
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => {
-        console.log('Service Worker: Кеширование файлов');
-        return cache.addAll(STATIC_CACHE_URLS);
-      })
-      .then(() => {
-        return self.skipWaiting();
-      })
-  );
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
 
-// Активация Service Worker
 self.addEventListener('activate', (event) => {
-  console.log('Service Worker: Активация');
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
-            console.log('Service Worker: Удаление старого кеша');
-            return caches.delete(cache);
-          }
-        })
-      );
-    }).then(() => {
-      return self.clients.claim();
-    })
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
 });
 
-// Перехват сетевых запросов
 self.addEventListener('fetch', (event) => {
-  // Только для GET запросов
-  if (event.request.method !== 'GET') return;
-  
-  // Исключаем Firebase и внешние API
-  if (event.request.url.includes('firebase') || 
-      event.request.url.includes('firebaseapp.com') ||
-      event.request.url.includes('googleapis.com')) {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // Firebase SDK с gstatic — неизменяемые версии, кэшируем навсегда
+  if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+    event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+      return res;
+    })));
     return;
   }
 
+  if (url.origin !== self.location.origin) return; // база Firebase и прочее — напрямую
+
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
   event.respondWith(
-    caches.match(event.request)
-      .then((response) => {
-        // Возвращаем кешированную версию если есть
-        if (response) {
-          return response;
-        }
-
-        // Иначе загружаем из сети
-        return fetch(event.request)
-          .then((response) => {
-            // Проверяем валидность ответа
-            if (!response || response.status !== 200 || response.type !== 'basic') {
-              return response;
-            }
-
-            // Клонируем ответ
-            const responseToCache = response.clone();
-
-            caches.open(CACHE_NAME)
-              .then((cache) => {
-                cache.put(event.request, responseToCache);
-              });
-
-            return response;
-          })
-          .catch(() => {
-            // Если оффлайн и нет в кеше, показываем основную страницу
-            if (event.request.destination === 'document') {
-              return caches.match('/index.html');
-            }
-          });
-      })
+    Promise.race([fetch(req), timeout]).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+      return res;
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))),
   );
 });
-
-// Обработка сообщений от главного потока
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
-});
-
-// Синхронизация в фоне
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'budget-sync') {
-    console.log('Service Worker: Фоновая синхронизация');
-    event.waitUntil(
-      // Здесь будет логика синхронизации с Firebase
-      syncWithFirebase()
-    );
-  }
-});
-
-// Push уведомления (для будущих функций)
-self.addEventListener('push', (event) => {
-  if (event.data) {
-    const data = event.data.json();
-    const options = {
-      body: data.body,
-      icon: '/icons/icon-192x192.png',
-      badge: '/icons/icon-72x72.png',
-      vibrate: [200, 100, 200],
-      tag: 'budget-notification',
-      actions: [
-        {
-          action: 'view',
-          title: 'Открыть приложение',
-          icon: '/icons/icon-72x72.png'
-        }
-      ]
-    };
-
-    event.waitUntil(
-      self.registration.showNotification(data.title, options)
-    );
-  }
-});
-
-// Функция синхронизации (заглушка)
-async function syncWithFirebase() {
-  try {
-    // Логика синхронизации будет добавлена позже
-    console.log('Синхронизация с Firebase...');
-    return Promise.resolve();
-  } catch (error) {
-    console.error('Ошибка синхронизации:', error);
-    return Promise.reject(error);
-  }
-}
