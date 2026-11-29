@@ -40,21 +40,18 @@ export async function refreshWork() {
   try { await fetchPayout(code); } catch (e) { console.warn('Учёт работы:', e.message); }
 }
 
-/** Ожидаемая сумма по периоду: законченный — как есть, текущий — с прикидкой до конца.
- *  Точки досчитываем по дням периода, Жабки (во второй половине — за весь месяц) — по дням месяца. */
+/** Сумма по периоду ровно как в «Учёте работы» (без досчёта вперёд); если отмечено «пришло» — она. */
 export function periodExpected(p) {
   if (!p) return 0;
-  if (p.finished || p.received != null) return p.received ?? p.amount;
-  const now = parseDate(today());
-  const share = (fromIso, toIso) => {
-    const from = parseDate(fromIso), to = parseDate(toIso);
-    const total = Math.round((to - from) / 864e5) + 1;
-    const passed = Math.max(1, Math.min(total, Math.round((now - from) / 864e5) + 1));
-    return total / passed;
-  };
-  const points = (p.pointsMoney ?? p.amount) * share(p.from, p.to);
-  const machines = p.second ? (p.machinesMoney || 0) * share(p.from.slice(0, 8) + '01', p.to) : 0;
-  return Math.round(points + machines);
+  return p.received ?? p.amount;
+}
+
+/** Средняя выплата за законченные периоды того же вида (первая половина — только точки, вторая — с Жабками). */
+function averageOf(periods, second) {
+  const all = periods.filter((x) => x.finished);
+  const same = all.filter((x) => !!x.second === second);
+  const list = same.length ? same : all;
+  return list.length ? Math.round(list.reduce((s, x) => s + (x.received ?? x.amount), 0) / list.length) : null;
 }
 
 /** Сколько придёт в окно выплаты, начинающееся в fromIso: за последний период, закончившийся до этого окна. */
@@ -64,13 +61,14 @@ export function expectedForWindow(person, fromIso) {
   // Зарплата приходит примерно через 10–15 дней после конца периода: берём период, закончившийся не раньше чем за 17 дней до окна
   const p = d.periods.filter((x) => x.to < fromIso && (parseDate(fromIso) - parseDate(x.to)) / 864e5 <= 17)
     .sort((a, b) => b.to.localeCompare(a.to))[0];
-  if (p) return { amount: periodExpected(p), period: p, estimate: !p.finished };
+  if (p) {
+    if (p.finished) return { amount: periodExpected(p), period: p, estimate: false };
+    // Период ещё идёт: в прогноз — сумма на сейчас, но не меньше обычной выплаты такого вида
+    const avg = averageOf(d.periods, !!p.second);
+    return { amount: Math.max(p.amount, avg || 0), period: p, estimate: true };
+  }
   // Период ещё не начался — средняя по прошлым законченным периодам того же вида:
   // в окно 1–15 приходит вторая половина (с Жабками за месяц), в окно 16–конец — первая (только точки)
-  const wantSecond = Number(fromIso.slice(8)) <= 15;
-  const all = d.periods.filter((x) => x.finished);
-  const same = all.filter((x) => !!x.second === wantSecond);
-  const done = same.length ? same : all;
-  if (!done.length) return null;
-  return { amount: Math.round(done.reduce((s, x) => s + (x.received ?? x.amount), 0) / done.length), period: null, estimate: true };
+  const avg = averageOf(d.periods, Number(fromIso.slice(8)) <= 15);
+  return avg == null ? null : { amount: avg, period: null, estimate: true };
 }

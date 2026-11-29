@@ -356,3 +356,6 @@ a.item { color: inherit; text-decoration: none; }
 /* ---------- Прогноз ---------- */
 .line-chart { display: block; height: auto; overflow: visible; }
 .line-chart .axis { font-size: 10px; fill: var(--text2); }
+
+/* Выплаты из «Учёта работы» */
+.pay-block { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: 18px; background: var(--card-hi); }

@@ -5,7 +5,7 @@ import * as sync from './sync.js';
 import { ui, icon } from './ui.js';
 import { insights, topInsight } from './insights.js';
 import { savedReview } from './ai.js';
-import { workCode, workData, expectedForWindow, periodExpected } from './work.js';
+import { workCode, workData, expectedForWindow } from './work.js';
 import { forecastCard, wishesCard, subscriptionsCard, calendarView, yearView } from './views-more.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
@@ -409,11 +409,30 @@ function workCard() {
       <p class="small dim">Подключите свой код из «Учёта работы» — бюджет будет знать, сколько вам заплатят за период 1–15 и 16–конец месяца, и подставит это в прогноз и зарплату. Код остаётся только на этом телефоне.</p>
       <form id="workForm" class="row gap"><input class="input grow num" name="code" inputmode="numeric" autocomplete="off" placeholder="Ваш код" maxlength="16" required><button class="btn primary sm">Подключить</button></form>`);
   }
+  // Как в «Учёте работы»: выплата называется по датам, когда приходят деньги, ниже — за какую работу и из чего сумма
   const ps = (d?.periods || []).slice(0, 3);
-  const fmt = (iso) => `${Number(iso.slice(8))}.${iso.slice(5, 7)}`;
+  const mGen = (iso) => monthGen(Number(iso.slice(5, 7)) - 1);
+  const nextMonth = (iso) => { const [y, m] = iso.split('-').map(Number); return `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`; };
+  const lastDay = (iso) => { const [y, m] = iso.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+  const payTitle = (p) => p.second
+    ? `Выплата 1–15 ${mGen(nextMonth(p.from))}`
+    : `Выплата 16–${lastDay(p.from)} ${mGen(p.from)}`;
+  const workRange = (p) => `${Number(p.from.slice(8))}–${Number(p.to.slice(8))} ${mGen(p.from)}`;
+  const line = (label, value) => `<div class="row between small"><span class="muted">${label}</span><span class="num">${value}</span></div>`;
+  const block = (p) => {
+    const diff = p.received != null ? Math.round((p.received - p.amount) * 100) / 100 : null;
+    return `<div class="pay-block">
+      <div class="row between"><b>${payTitle(p)}</b>${p.finished ? '' : '<span class="tag">считается</span>'}</div>
+      <span class="small dim">за работу ${workRange(p)}</span>
+      ${line(`Точки · ${p.points}`, money(p.pointsMoney ?? p.amount))}
+      ${p.second ? line(`Жабки за весь ${monthTitle(p.from.slice(0, 7)).toLowerCase()} · ${p.machines}`, money(p.machinesMoney || 0)) : ''}
+      <div class="row between"><span>${p.finished ? 'Итого' : 'Итого на сейчас'}</span><b class="num pos">${money(p.amount)}</b></div>
+      ${p.received != null ? `<div class="row between small"><span class="muted">Пришло на счёт</span><span class="num">${money(p.received)}${diff ? ` · <span class="${diff < 0 ? 'neg' : 'pos'}">${diff < 0 ? 'не хватает' : 'больше на'} ${money(Math.abs(diff))}</span>` : ' ✓'}</span></div>` : ''}
+    </div>`;
+  };
   return card('💼 Учёт работы', `<span class="small dim">${when}</span>`, `
-    ${ps.map((p) => `<div class="row between small"><span>${fmt(p.from)}–${fmt(p.to)}${p.second ? ' <span class="dim">+ Жабки за месяц</span>' : ''}${p.finished ? '' : ' <span class="dim">(идёт)</span>'}</span>
-      <span><b class="num">${money(p.finished ? p.amount : periodExpected(p))}</b>${p.finished ? '' : ' <span class="dim">прогноз</span>'}${p.received != null ? ` · пришло ${money(p.received)}` : ''}</span></div>`).join('') || '<p class="small dim">Пока нет данных</p>'}
+    ${ps.map(block).join('') || '<p class="small dim">Пока нет данных</p>'}
+    <p class="small dim">Как в «Учёте работы»: за 1–15 число платят 16-го–конца месяца (только точки), за 16–конец — 1–15 следующего месяца (точки + Жабки за весь месяц).</p>
     <div class="row gap"><button class="btn ghost grow sm" data-action="workRefresh">Обновить</button><button class="btn danger sm" data-action="workDisconnect">Отключить</button></div>`);
 }
 
