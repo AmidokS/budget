@@ -423,7 +423,8 @@ export function transferSheet(tx = null, preset = {}) {
     body: `<form autocomplete="off" novalidate>
       ${amountField(tx ? inputValue(tx.amount) : preset.amount)}
       <div class="field"><div class="label">Откуда</div>${picks('from', walletOptions(canSend), from)}</div>
-      <div class="field"><div class="label">Куда</div>${picks('to', walletOptions(), to)}</div>
+      <div class="field"><div class="label">Куда</div>${picks('to', [...walletOptions(), ...(editing ? [] : store.shared().people.map((p) => ({ v: `pocket:${p.id}`, label: `🎈 Карманные · ${esc(p.name)}` })))], to)}</div>
+      <p class="hint" id="pocketHint" hidden>🎈 Карманные пополняются из общего котла — «Откуда» выставлено на котёл.</p>
       <div class="field"><div class="label">Кто переводит</div>${picks('person', peopleOptions(), tx?.person || meId)}</div>
       <div class="field"><div class="label">Дата</div>${datePicks(tx?.date || today())}</div>
       <label class="field"><span class="label">Комментарий</span><input class="input" name="note" maxlength="120" value="${esc(tx?.note || '')}"></label>
@@ -436,6 +437,15 @@ export function transferSheet(tx = null, preset = {}) {
       if (!editing) setTimeout(() => form.amount.focus(), 280);
       bindDate(form);
       form.addEventListener('change', (e) => {
+        if (e.target.name === 'to') {
+          const isPocket = e.target.value.startsWith('pocket:');
+          body.querySelector('#pocketHint').hidden = !isPocket;
+          if (isPocket) {
+            form.querySelectorAll('input[name=from]').forEach((r) => { r.checked = r.value === store.POT; });
+            const pid = e.target.value.slice(7);
+            form.querySelectorAll('input[name=person]').forEach((r) => { r.checked = r.value === pid; });
+          }
+        }
         if (e.target.name === 'from') {
           const w = store.get('wallets', e.target.value);
           if (w && w.owner !== 'common') form.querySelectorAll('input[name=person]').forEach((r) => { r.checked = r.value === w.owner; });
@@ -446,6 +456,17 @@ export function transferSheet(tx = null, preset = {}) {
         const value = readAmount(form.amount, tx?.amount);
         if (!(value > 0)) { form.amount.focus(); shake(form.amount.closest('.amount-field')); return; }
         const f = radioValue(form, 'from'), t = radioValue(form, 'to');
+        if (t?.startsWith('pocket:')) {
+          // перевод на карманные — всегда из общего котла на карту человека
+          const pid = t.slice(7);
+          store.put('transactions', {
+            type: 'transfer', pocket: true, amount: value, from: store.POT, to: store.defaultWallet(pid), person: pid,
+            date: form.date.value || today(), note: form.note.value.trim() || '🎈 На карманные', createdAt: Date.now(),
+          });
+          closeSheet(); celebrate();
+          toast(`${store.personName(pid)}: +${money(value)} на карманные`, { type: 'success' });
+          return;
+        }
         if (!f || !t || f === t) { toast('Выберите разные кошельки', { type: 'error' }); return; }
         store.put('transactions', {
           ...(tx || {}), type: 'transfer', amount: value, from: f, to: t, person: radioValue(form, 'person'),
