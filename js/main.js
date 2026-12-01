@@ -246,6 +246,7 @@ registerActions({
   potIn: () => forms.transferSheet(null, { to: store.POT }),
   transfer: () => forms.transferSheet(),
   newWallet: () => forms.walletSheet(),
+  walletOrder: () => forms.walletOrderSheet(),
   editWallet: ({ id }) => forms.walletSheet(store.get('wallets', id)),
   newLoan: () => forms.loanSheet(),
   editLoan: ({ id }) => forms.loanSheet(store.get('loans', id)),

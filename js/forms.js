@@ -483,6 +483,38 @@ export function transferSheet(tx = null, preset = {}) {
 
 // ---------- Кошелёк ----------
 
+/** Порядок кошельков: стрелками вверх/вниз, сохраняется для обоих. */
+export function walletOrderSheet() {
+  let ids = store.wallets().map((w) => w.id);
+  const row = (id, i) => {
+    const w = store.get('wallets', id);
+    return `<div class="order-row" data-id="${id}"><span class="em sm">${esc(w.icon)}</span><b class="grow">${esc(w.name)}</b>
+      <button type="button" class="icon-btn" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="Выше">↑</button>
+      <button type="button" class="icon-btn" data-mv="1" ${i === ids.length - 1 ? 'disabled' : ''} aria-label="Ниже">↓</button></div>`;
+  };
+  openSheet({
+    title: 'Порядок кошельков',
+    body: `<div class="order-list" id="orderList"></div>
+      <div class="form-actions"><button type="button" class="btn primary grow" id="orderSave">Готово</button></div>`,
+    onMount(body) {
+      const list = body.querySelector('#orderList');
+      const draw = () => { list.innerHTML = ids.map(row).join(''); };
+      draw();
+      list.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mv]'); if (!b) return;
+        const i = ids.indexOf(b.closest('.order-row').dataset.id), j = i + Number(b.dataset.mv);
+        if (j < 0 || j >= ids.length) return;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        haptic(); draw();
+      });
+      body.querySelector('#orderSave').addEventListener('click', () => {
+        ids.forEach((id, i) => { const w = store.get('wallets', id); if (w && w.order !== i) store.put('wallets', { ...w, order: i }); });
+        closeSheet(); toast('Порядок сохранён', { type: 'success' });
+      });
+    },
+  });
+}
+
 export function walletSheet(w = null) {
   let chosen = w?.icon || '💳';
   const isPot = w?.id === store.POT;

@@ -555,3 +555,9 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 
 /* Пополнение карманных */
 .pocket-info { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--card-hi); font-size: 14px; margin-top: 12px; }
+
+/* Порядок кошельков */
+.order-list { display: flex; flex-direction: column; gap: 8px; }
+.order-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 16px; background: var(--card-hi); }
+.order-row .icon-btn { width: 40px; height: 40px; font-size: 18px; font-weight: 700; }
+.order-row .icon-btn:disabled { opacity: .25; }

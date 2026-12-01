@@ -327,7 +327,7 @@ export function moneyView() {
         <span class="v num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance)}</span></button>`;
     }).join('') + '<p class="small dim" style="padding:2px 18px 12px">Нажмите на человека — откроется пополнение из общего котла и его лимит.</p>', { tight: true })}
     ${forecastCard()}
-    ${card('Кошельки', `<button class="link" data-action="newWallet">+ Добавить</button>`, ws.map((w) => `
+    ${card('Кошельки', `<span class="row gap"><button class="link" data-action="walletOrder">Порядок</button><button class="link" data-action="newWallet">+ Добавить</button></span>`, ws.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span>
         <span class="t"><b>${esc(w.name)}</b><small>${w.owner === 'common' ? 'общий' : esc(store.personName(w.owner))}${w.kind === 'restricted' ? ' · только покупки' : ''}</small></span>
         <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true })}
