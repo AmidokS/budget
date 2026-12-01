@@ -220,6 +220,7 @@ registerActions({
   newWish: () => wishSheet(),
   editWish: ({ id }) => wishSheet(store.get('wishes', id)),
   openRecap: ({ mk }) => openRecap(mk),
+  pocketTopup: ({ person }) => forms.pocketTopupSheet(person || store.me()),
   shopToggle: ({ id }) => shop.toggleItem(id),
   shopEdit: ({ id }) => shop.itemSheet(id),
   shopQuick: ({ name }) => { shop.addItems(name); },

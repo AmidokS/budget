@@ -552,3 +552,6 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .menu-grid { grid-template-columns: repeat(4, 1fr); }
 .menu-grid .menu-btn { font-size: 12px; padding: 14px 4px; }
 @media (min-width: 900px) { #view > .view > .shop-card { grid-column: auto; } }
+
+/* Пополнение карманных */
+.pocket-info { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--card-hi); font-size: 14px; margin-top: 12px; }

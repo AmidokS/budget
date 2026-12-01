@@ -198,6 +198,9 @@ export function shared() {
     // С какого месяца копится перенос карманных (остаток прошлых месяцев переходит дальше).
     // По умолчанию — с ноября 2026, когда появился перенос; запись в базу не нужна.
     pocketSince: s.pocketSince || '2026-11',
+    // С декабря 2026 карманные не начисляются сами: их пополняют переводом из котла,
+    // а сумма «карманные» стала лимитом трат в месяц. Остаток ноября переходит на баланс.
+    pocketTopupSince: s.pocketTopupSince || '2026-12',
   };
 }
 
@@ -301,7 +304,8 @@ export function potContributions(monthKey) {
   const res = Object.fromEntries(shared().people.map((p) => [p.id, 0]));
   for (const t of inMonth(list('transactions'), monthKey)) {
     if (t.type === 'transfer' && t.to === POT && t.from !== POT) res[t.person] = (res[t.person] || 0) + t.amount;
-    if (t.type === 'transfer' && t.from === POT && t.to !== POT) res[t.person] = (res[t.person] || 0) - t.amount;
+    // пополнение карманных из котла — это не возврат взноса, а общие деньги на карманные
+    if (t.type === 'transfer' && t.from === POT && t.to !== POT && !t.pocket) res[t.person] = (res[t.person] || 0) - t.amount;
     if (t.type === 'expense' && scopeOf(t) === 'shared' && walletOf(t) !== POT && t.person && t.person !== COMMON) {
       res[t.person] = (res[t.person] || 0) + t.amount;
     }
@@ -318,8 +322,8 @@ export const pocketSpent = (person, mk) => inMonth(list('transactions'), mk)
   .filter((t) => t.person === person && ((t.type === 'expense' && scopeOf(t) === 'personal') || (t.type === 'goal' && t.wishId)))
   .reduce((s, t) => s + t.amount, 0);
 
-/** Перенос карманных: сумма (карманные − потрачено) за все месяцы с pocketSince до mk (не включая). Может быть минусом. */
-export function pocketCarry(person, mk) {
+/** Старый способ (до pocketTopupSince): каждый месяц начислялось pocket[person], остаток переходил дальше. */
+function legacyCarry(person, mk) {
   const { pocket, pocketSince } = shared();
   if (!pocketSince || pocketSince >= mk) return 0;
   let carry = 0;
@@ -329,8 +333,46 @@ export function pocketCarry(person, mk) {
   return Math.round(carry * 100) / 100;
 }
 
-/** Сколько карманных доступно в месяце: сумма на месяц + перенос с прошлых. */
-export const pocketAvailable = (person, mk) => (shared().pocket[person] || 0) + pocketCarry(person, mk);
+/** Перевод из котла на карманные человека. */
+export const isPocketTopup = (t) => t.type === 'transfer' && !!t.pocket;
+
+/** Сколько пополнили карманные человека за месяц. */
+export const pocketTopups = (person, mk) => inMonth(list('transactions'), mk)
+  .filter((t) => isPocketTopup(t) && t.person === person).reduce((s, t) => s + t.amount, 0);
+
+/** Лимит трат из карманных в месяц (0 — без лимита). */
+export const pocketLimit = (person) => shared().pocket[person] || 0;
+
+/** Сколько было на карманных к началу месяца mk (перенос). */
+export function pocketCarry(person, mk) {
+  const since = shared().pocketTopupSince;
+  if (mk <= since) return legacyCarry(person, mk);
+  let bal = legacyCarry(person, since);
+  for (let k = since, guard = 0; k < mk && guard < 120; k = shiftMonth(k, 1), guard++) {
+    bal += pocketTopups(person, k) - pocketSpent(person, k);
+  }
+  return Math.round(bal * 100) / 100;
+}
+
+/** Деньги на карманных сейчас (к концу месяца mk). */
+export function pocketBalance(person, mk) {
+  if (mk < shared().pocketTopupSince) return (shared().pocket[person] || 0) + legacyCarry(person, mk) - pocketSpent(person, mk);
+  return Math.round((pocketCarry(person, mk) + pocketTopups(person, mk) - pocketSpent(person, mk)) * 100) / 100;
+}
+
+/** Всё о карманных за месяц: баланс, лимит, потрачено и сколько ещё можно потратить. */
+export function pocketState(person, mk) {
+  const spent = pocketSpent(person, mk);
+  const balance = pocketBalance(person, mk);
+  const old = mk < shared().pocketTopupSince;
+  const limit = old ? 0 : pocketLimit(person);
+  const limitLeft = limit > 0 ? limit - spent : Infinity;
+  const canSpend = Math.round(Math.min(balance, limitLeft) * 100) / 100;
+  return { spent, balance, limit, limitLeft, canSpend, topups: old ? 0 : pocketTopups(person, mk), carry: pocketCarry(person, mk), blockedBy: limitLeft < balance ? 'limit' : 'balance' };
+}
+
+/** Для совместимости: «доступно в месяце» = потрачено + сколько ещё можно (тогда «осталось» = доступно − потрачено). */
+export const pocketAvailable = (person, mk) => { const s = pocketState(person, mk); return s.spent + s.canSpend; };
 
 export const personIncome = (person, monthKey) => inMonth(list('transactions'), monthKey)
   .filter((t) => t.type === 'income' && t.person === person).reduce((s, t) => s + t.amount, 0);

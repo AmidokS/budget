@@ -130,7 +130,7 @@ function notesIndex(type) {
 }
 
 export function transactionSheet(tx = null, preset = {}) {
-  if (tx?.type === 'transfer') return transferSheet(tx);
+  if (tx?.type === 'transfer') return tx.pocket ? pocketTopupSheet(tx.person, tx) : transferSheet(tx);
   if (tx?.type === 'goal') return goalTransferSheet(store.get('goals', tx.goalId), tx);
   const editing = !!tx;
   let type = tx?.type || preset.type || store.getLocal('lastType') || 'expense';
@@ -318,6 +318,76 @@ export function transactionSheet(tx = null, preset = {}) {
   });
 }
 
+// ---------- Карманные: пополнение из котла и лимит ----------
+
+export function pocketTopupSheet(person = store.me(), tx = null) {
+  const mk = today().slice(0, 7);
+  const editing = !!tx;
+  person = tx?.person || person;
+  const potBal = store.walletBalance(store.POT) + (tx ? tx.amount : 0);
+  const info = (p) => {
+    const ps = store.pocketState(p, mk);
+    const needToLimit = ps.limit ? Math.max(0, Math.round((ps.limit - ps.spent - ps.balance) * 100) / 100) : 0;
+    return { ps, needToLimit };
+  };
+  const steps = quickSteps();
+  openSheet({
+    title: editing ? '🎈 Пополнение карманных' : '🎈 На карманные',
+    body: `<form autocomplete="off" novalidate>
+      <div class="field"><div class="label">Кому</div>${picks('person', peopleOptions(), person)}</div>
+      <div class="pocket-info" id="pocketInfo"></div>
+      ${amountField(tx ? inputValue(tx.amount) : '')}
+      <div class="chips" style="justify-content:center" id="quick"></div>
+      <p class="hint center" id="potHint">Из общего котла: там сейчас ${money(potBal)}</p>
+      <label class="field"><span class="label">Лимит трат в месяц, ${esc(currencySign())}</span>
+        <input class="input num" name="limit" inputmode="decimal" placeholder="без лимита"></label>
+      <p class="hint">Больше лимита за месяц из карманных не потратить — приложение предупредит. Пусто или 0 — без лимита.</p>
+      ${actions(editing, editing ? 'Сохранить' : 'Пополнить', 'ptDelete')}
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      autosize(form.amount);
+      const fill = () => {
+        const p = radioValue(form, 'person');
+        const { ps, needToLimit } = info(p);
+        body.querySelector('#pocketInfo').innerHTML = `
+          <div class="row between"><span class="muted">На карманных сейчас</span><b class="num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance)}</b></div>
+          <div class="row between"><span class="muted">Потрачено в этом месяце</span><b class="num">${money(ps.spent)}${ps.limit ? ` <span class="dim">из ${money(ps.limit, { compact: true })}</span>` : ''}</b></div>`;
+        form.limit.value = ps.limit ? inputValue(ps.limit) : '';
+        body.querySelector('#quick').innerHTML = (needToLimit > 0 ? `<button type="button" class="chip" data-v="${inputValue(needToLimit)}">До лимита · ${money(needToLimit, { compact: true })}</button>` : '')
+          + steps.map((v) => `<button type="button" class="chip" data-v="${v}">${v} ${esc(currencySign())}</button>`).join('');
+      };
+      fill();
+      if (!editing) setTimeout(() => form.amount.focus(), 280);
+      form.addEventListener('change', (e) => { if (e.target.name === 'person') fill(); });
+      body.querySelector('#quick').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-v]'); if (!b) return;
+        form.amount.value = String(b.dataset.v); form.amount.dispatchEvent(new Event('input'));
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const p = radioValue(form, 'person');
+        // лимит сохраняем всегда (даже если сумму не вводили — можно просто поменять лимит)
+        const lim = form.limit.value.trim() ? readAmount(form.limit) : 0;
+        const s = store.shared();
+        if (Number.isFinite(lim) && lim >= 0 && Math.round(lim * 100) !== Math.round((s.pocket[p] || 0) * 100)) store.setShared({ pocket: { ...s.pocket, [p]: lim } });
+        const v = form.amount.value.trim() ? readAmount(form.amount, tx?.amount) : 0;
+        if (!(v > 0)) {
+          if (editing) { shake(form.amount.closest('.amount-field')); return; }
+          closeSheet(); toast('Лимит сохранён', { type: 'success' }); return;
+        }
+        store.put('transactions', {
+          ...(tx || {}), type: 'transfer', pocket: true, amount: v, from: store.POT, to: store.defaultWallet(p), person: p,
+          date: tx?.date || today(), note: '🎈 На карманные', createdAt: tx?.createdAt || Date.now(),
+        });
+        closeSheet(); celebrate();
+        toast(`${store.personName(p)}: +${money(v)} на карманные`, { type: 'success' });
+      });
+      body.querySelector('#ptDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
+    },
+  });
+}
+
 export function deleteTransaction(tx) {
   store.remove('transactions', tx.id);
   toast('Операция удалена', { action: 'Вернуть', onAction: () => store.put('transactions', { ...tx }), timeout: 5000 });
@@ -327,10 +397,10 @@ function checkBudget(tx) {
   if (tx.type !== 'expense') return;
   const month = tx.date.slice(0, 7);
   if (store.scopeOf(tx) === 'personal' && month === today().slice(0, 7)) {
-    const allowance = store.pocketAvailable(tx.person, month);
-    const spent = store.pocketSpent(tx.person, month);
-    if (allowance && spent > allowance) setTimeout(() => toast(`Карманные закончились: перерасход ${money(spent - allowance)}`, { type: 'error', timeout: 5000 }), 900);
-    else if (allowance && spent >= allowance * 0.85) setTimeout(() => toast(`Карманных осталось ${money(allowance - spent)}`, { type: 'warn', timeout: 4500 }), 900);
+    const ps = store.pocketState(tx.person, month);
+    if (ps.limit && ps.spent > ps.limit) setTimeout(() => toast(`Лимит карманных превышен на ${money(ps.spent - ps.limit)}`, { type: 'error', timeout: 5000 }), 900);
+    else if (ps.balance < 0) setTimeout(() => toast(`На карманных минус ${money(-ps.balance)} — пополните из котла`, { type: 'error', timeout: 5000, action: 'Пополнить', onAction: () => pocketTopupSheet(tx.person) }), 900);
+    else if (ps.limit && ps.spent >= ps.limit * 0.85) setTimeout(() => toast(`До лимита карманных ${money(ps.limit - ps.spent)}`, { type: 'warn', timeout: 4500 }), 900);
   }
   const b = store.budgets().find((x) => x.categoryId === tx.categoryId);
   if (!b) return;

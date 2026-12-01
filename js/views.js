@@ -69,6 +69,11 @@ export function txRow(t) {
   const meId = store.me();
   if (t.type === 'transfer') {
     const toPot = t.to === store.POT;
+    if (t.pocket) return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
+      <span class="em">🎈</span>
+      <span class="t"><b>На карманные · ${esc(store.personName(t.person))}</b><small>из общего котла → ${esc(walletName(t.to))}</small></span>
+      <span class="v num">${money(t.amount)}</span>
+    </button>`;
     return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
       <span class="em">${toPot ? '🫙' : '↔️'}</span>
       <span class="t"><b>${toPot ? 'В общий котёл' : 'Перевод'}</b><small>${esc(walletName(t.from))} → ${esc(walletName(t.to))}${t.person !== meId ? ` · ${esc(store.personName(t.person))}` : ''}</small></span>
@@ -126,11 +131,7 @@ export function homeView() {
 
 function homeMe(meId) {
   const mk = monthKey();
-  const { pocket } = store.shared();
-  const allowance = store.pocketAvailable(meId, mk);
-  const carry = store.pocketCarry(meId, mk);
-  const spent = store.pocketSpent(meId, mk);
-  const left = allowance - spent;
+  const ps = store.pocketState(meId, mk);
   const d = new Date();
   const daysLeft = daysInMonth(mk) - d.getDate() + 1;
   const pd = store.payday(meId);
@@ -143,13 +144,18 @@ function homeMe(meId) {
 
   return `
     <div class="hero">
-      <div class="hero-lbl">Мои карманные на ${monthTitle(mk).toLowerCase()}</div>
-      ${heroNum(left, left < 0 ? 'neg' : '')}
-      <div class="hero-sub">${left >= 0 ? `осталось из ${money(allowance, { compact: true })} · ≈ ${money(left / daysLeft, { compact: true })} в день` : `перерасход — потрачено ${money(spent, { compact: true })} из ${money(allowance, { compact: true })}`}</div>
-      ${carry ? `<div class="small ${carry > 0 ? 'pos' : 'neg'}" style="margin-top:4px">${carry > 0 ? `+${money(carry, { compact: true })} перенесено с прошлых месяцев` : `−${money(-carry, { compact: true })} перерасход прошлых месяцев`}</div>` : ''}
-      ${bar(spent, allowance)}
+      <div class="hero-lbl">Мои карманные</div>
+      ${heroNum(ps.balance, ps.balance < 0 ? 'neg' : '')}
+      <div class="hero-sub">${ps.limit
+        ? `потрачено ${money(ps.spent, { compact: true })} из лимита ${money(ps.limit, { compact: true })}${ps.canSpend > 0 ? ` · можно ещё ${money(ps.canSpend, { compact: true })} (≈ ${money(ps.canSpend / daysLeft, { compact: true })} в день)` : ''}`
+        : `потрачено за месяц ${money(ps.spent, { compact: true })} · лимит не задан`}</div>
+      ${ps.limit && ps.spent > ps.limit ? `<div class="small neg" style="margin-top:4px">лимит превышен на ${money(ps.spent - ps.limit, { compact: true })}</div>`
+        : ps.balance <= 0 ? `<div class="small warn-t" style="margin-top:4px">${ps.balance < 0 ? `на карманных минус ${money(-ps.balance, { compact: true })} — ` : 'карманные пустые — '}пополните из котла</div>`
+        : ps.limit && ps.blockedBy === 'balance' && ps.limitLeft > ps.balance ? `<div class="small dim" style="margin-top:4px">до лимита не хватает ${money(ps.limitLeft - ps.balance, { compact: true })} на карманных</div>` : ''}
+      ${ps.limit ? bar(ps.spent, ps.limit) : ''}
     </div>
     <div class="chips scroll">
+      <button class="chip ${ps.balance <= 0 ? 'warn' : ''}" data-action="pocketTopup"><span class="dot"></span>🎈 Пополнить из котла</button>
       ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
       ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : ''}
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
@@ -224,6 +230,7 @@ function homeCommon() {
     </div>
     <div class="chips">
       <button class="chip ${potBal < 0 ? 'warn' : ''}" data-action="potIn"><span class="dot"></span>Внести в котёл</button>
+      <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
       ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
     </div>
@@ -435,9 +442,9 @@ export function settingsView(sub, syncState) {
       <p class="small dim">От этого зависит, чьи карманные показываются на главной и чьи траты добавляются по умолчанию.</p>`)}
     ${card('', '', navRow('settings/family', '🔗', 'Семья и синхронизация', esc(st.text)), { tight: true })}
     ${card(`Деньги на месяц, ${currencySign()}`, '', `
-      <div class="set-row"><span></span><div class="row gap small muted"><span style="width:110px;text-align:right">карманные</span><span style="width:110px;text-align:right">в котёл</span></div></div>
+      <div class="set-row"><span></span><div class="row gap small muted"><span style="width:110px;text-align:right">лимит карманных</span><span style="width:110px;text-align:right">в котёл</span></div></div>
       ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span><div class="row gap">${numIn('pocket', p.id, s.pocket[p.id] || 0)}${numIn('potTarget', p.id, s.potTarget[p.id] || 0)}</div></div>`).join('')}
-      <p class="small dim">Карманные — личные траты каждого (бывшие деньги на сигареты). Что не потратили — переходит на следующий месяц, перерасход тоже. «В котёл» — сколько каждый вносит на общее: квартира, продукты.</p>`)}
+      <p class="small dim">Карманные пополняются переводом из общего котла (кнопка «🎈 Пополнить из котла» на главной). Лимит — сколько максимум можно потратить из карманных за месяц; 0 — без лимита. Что не потратили — остаётся на карманных. «В котёл» — сколько каждый вносит на общее: квартира, продукты.</p>`)}
     ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
       ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:34px;height:34px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
       <p class="small dim">Числа месяца, когда обычно приходит зарплата. Приложение покажет, сколько дней до неё, и напомнит внести.</p>`)}

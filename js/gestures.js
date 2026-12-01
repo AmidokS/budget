@@ -67,6 +67,7 @@ function quickMenu() {
       ${menuBtn('income', '<span>➕</span>Доход')}
       ${menuBtn('transfer', '<span>↔️</span>Перевод')}
       ${menuBtn('pot', '<span>🫙</span>В котёл')}
+      ${menuBtn('pocket', '<span>🎈</span>На карманные')}
       ${menuBtn('wish', '<span>🎁</span>Желание')}
       ${menuBtn('fixed', '<span>📌</span>Обязательная')}
       ${menuBtn('shop', '<span>🛒</span>В покупки')}
@@ -80,6 +81,7 @@ function quickMenu() {
         if (m === 'expense' || m === 'income') forms.transactionSheet(null, { type: m });
         if (m === 'fixed') forms.transactionSheet(null, { type: 'expense', scope: 'fixed' });
         if (m === 'transfer') forms.transferSheet();
+        if (m === 'pocket') forms.pocketTopupSheet();
         if (m === 'pot') forms.transferSheet(null, { to: store.POT });
         if (m === 'shop') import('./shop.js').then((s) => s.quickAddSheet());
         if (m === 'shoplist') location.hash = '#/shop';
