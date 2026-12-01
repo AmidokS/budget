@@ -81,7 +81,7 @@ export function shopView() {
       ? card(`Купить · ${todo.length}`, '', todo.map(row).join(''), { tight: true })
       : `<div class="empty"><span class="em">🛒</span><b>Список пуст</b><p>Добавьте, что нужно купить — ${esc(store.personName(store.partner()))} увидит это у себя в приложении.</p></div>`}
     ${done.length ? card(`Куплено · ${done.length}`, `<button class="link" data-action="shopClear">Очистить</button>`, done.slice(0, 30).map(row).join('')
-      + `<div style="padding:6px 18px 14px"><button class="btn ghost full sm" data-action="shopToExpense">🧾 Записать покупку из котла</button></div>`, { tight: true }) : ''}
+      + `<div style="padding:6px 18px 14px"><button class="btn ghost full sm" data-action="shopToExpense">🧾 Записать покупку</button></div>`, { tight: true }) : ''}
   </div>`;
 }
 
@@ -117,7 +117,7 @@ export function doneToExpense() {
   const done = shopDone().filter((x) => (x.doneAt || 0) > Date.now() - 3 * 864e5);
   const names = (done.length ? done : shopDone()).map((x) => x.name);
   const note = names.length > 4 ? `${names.slice(0, 3).join(', ')} и ещё ${names.length - 3}` : names.join(', ');
-  transactionSheet(null, { type: 'expense', scope: 'shared', wallet: store.POT, note, date: today(), categoryId: store.categoryId('expense', 'Продукты') });
+  transactionSheet(null, { type: 'expense', scope: 'shared', wallet: store.defaultWallet(store.me()), note, date: today(), categoryId: store.categoryId('expense', 'Продукты') });
 }
 
 export function itemSheet(id) {

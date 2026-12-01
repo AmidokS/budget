@@ -33,7 +33,7 @@ export function buildSummary(mk = monthKey()) {
     months,
     pocket: Object.fromEntries(people.map((p) => [name(p.id), { allowance: round(pocket[p.id] || 0), carriedOver: round(store.pocketCarry(p.id, mk)), spent: round(store.pocketSpent(p.id, mk)) }])),
     pot: {
-      balance: round(store.walletBalance(store.POT)),
+      balance: round(store.potBalance()), // сумма всех кошельков
       contributions: Object.fromEntries(people.map((p) => [name(p.id), { paid: round(contrib[p.id] || 0), target: round(potTarget[p.id] || 0) }])),
     },
     loans: store.loans().map((l) => { const st = store.loanState(l); return { name: l.name, left: round(st.left), monthly: round(l.monthly), paymentsLeft: st.payments }; }),

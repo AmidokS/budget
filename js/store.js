@@ -280,8 +280,20 @@ export const recurring = () => list('recurring').sort((a, b) => (a.nextDate || '
 
 // ---------- Кошельки, котёл, карманные ----------
 
-export const wallets = () => list('wallets').sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 export const POT = 'w_pot';
+/** Старый отдельный кошелёк «Общий котёл»: показываем, только пока на нём что-то осталось. */
+function legacyPotLeft() {
+  let b = 0;
+  for (const t of list('transactions')) {
+    if (t.pocket) continue;
+    if ((t.type === 'income' || t.type === 'adjust') && t.wallet === POT) b += t.amount;
+    else if ((t.type === 'expense' || t.type === 'goal') && t.wallet === POT) b -= t.amount;
+    else if (t.type === 'transfer') { if (t.to === POT) b += t.amount; if (t.from === POT) b -= t.amount; }
+  }
+  return Math.round(b * 100) / 100;
+}
+export const wallets = () => list('wallets').filter((w) => w.id !== POT || Math.abs(legacyPotLeft()) >= 0.01)
+  .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 /** Кошелёк по умолчанию для человека: его карта, иначе наличные. */
 export const defaultWallet = (person) => wallets().find((w) => w.owner === person && w.kind === 'card')?.id || 'w_cash';
 /** Общая трата или личная. Без отметки — по категории, иначе личная. */
@@ -296,10 +308,14 @@ export function walletBalance(id) {
     else if (t.type === 'goal' && walletOf(t) === id) b -= t.amount;
     // корректировка баланса: не доход и не расход, просто сверка с реальной картой
     else if (t.type === 'adjust' && t.wallet === id) b += t.amount;
-    else if (t.type === 'transfer') { if (t.to === id) b += t.amount; if (t.from === id) b -= t.amount; }
+    // пополнение карманных — только отметка «сколько можно тратить», деньги никуда не двигаются
+    else if (t.type === 'transfer' && !t.pocket) { if (t.to === id) b += t.amount; if (t.from === id) b -= t.amount; }
   }
   return Math.round(b * 100) / 100;
 }
+
+/** Общий котёл = сумма всех наших кошельков. */
+export const potBalance = () => Math.round(wallets().reduce((s, w) => s + walletBalance(w.id), 0) * 100) / 100;
 
 /** Вклад каждого в общий котёл за месяц: переводы в котёл + общие траты, оплаченные из своих денег. */
 export function potContributions(monthKey) {

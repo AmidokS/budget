@@ -202,7 +202,7 @@ export function transactionSheet(tx = null, preset = {}) {
       const scopeHint = () => {
         const who = store.personName(radioValue(form, 'person'));
         body.querySelector('#scopeHint').textContent = scope === 'shared'
-          ? (radioValue(form, 'wallet') === store.POT ? 'Из общего котла' : `Оплачено своими — засчитается как взнос в котёл (${who})`)
+          ? `Общая трата — из общего котла (платит ${who})`
           : scope === 'fixed' ? `Обязательная трата: ${who} платит из своих денег, карманные не трогаются`
           : `Из карманных: ${who}`;
       };
@@ -325,7 +325,7 @@ export function pocketTopupSheet(person = store.me(), tx = null) {
   const mk = today().slice(0, 7);
   const editing = !!tx;
   person = tx?.person || person;
-  const potBal = store.walletBalance(store.POT) + (tx ? tx.amount : 0);
+  const potBal = store.potBalance();
   const info = (p) => {
     const ps = store.pocketState(p, mk);
     const needToLimit = ps.limit ? Math.max(0, Math.round((ps.limit - ps.spent - ps.balance) * 100) / 100) : 0;
@@ -339,7 +339,7 @@ export function pocketTopupSheet(person = store.me(), tx = null) {
       <div class="pocket-info" id="pocketInfo"></div>
       ${amountField(tx ? inputValue(tx.amount) : '')}
       <div class="chips" style="justify-content:center" id="quick"></div>
-      <p class="hint center" id="potHint">Из общего котла: там сейчас ${money(potBal)}</p>
+      <p class="hint center" id="potHint">В общем котле (все кошельки): ${money(potBal)}. Деньги остаются на картах — это сколько можно потратить на себя.</p>
       <label class="field"><span class="label">Лимит трат в месяц, ${esc(currencySign())}</span>
         <input class="input num" name="limit" inputmode="decimal" placeholder="без лимита"></label>
       <p class="hint">Больше лимита за месяц из карманных не потратить — приложение предупредит. Пусто или 0 — без лимита.</p>
@@ -417,15 +417,15 @@ export function transferSheet(tx = null, preset = {}) {
   const editing = !!tx;
   const meId = store.me();
   const from = tx?.from || preset.from || store.defaultWallet(meId);
-  const to = tx?.to || preset.to || store.POT;
+  const to = tx?.to || preset.to || store.wallets().find((w) => w.id !== from && w.id !== store.POT)?.id;
   const canSend = (w) => w.kind !== 'restricted';
   openSheet({
-    title: !editing && to === store.POT ? 'Внести в общий котёл' : 'Перевод',
+    title: 'Перевод',
     body: `<form autocomplete="off" novalidate>
       ${amountField(tx ? inputValue(tx.amount) : preset.amount)}
       <div class="field"><div class="label">Откуда</div>${picks('from', walletOptions(canSend), from)}</div>
       <div class="field"><div class="label">Куда</div>${picks('to', [...walletOptions(), ...(editing ? [] : store.shared().people.map((p) => ({ v: `pocket:${p.id}`, label: `🎈 Карманные · ${esc(p.name)}` })))], to)}</div>
-      <p class="hint" id="pocketHint" hidden>🎈 Карманные пополняются из общего котла — «Откуда» выставлено на котёл.</p>
+      <p class="hint" id="pocketHint" hidden>🎈 Карманные пополняются из общего котла — деньги остаются на картах.</p>
       <div class="field"><div class="label">Кто переводит</div>${picks('person', peopleOptions(), tx?.person || meId)}</div>
       <div class="field"><div class="label">Дата</div>${datePicks(tx?.date || today())}</div>
       <label class="field"><span class="label">Комментарий</span><input class="input" name="note" maxlength="120" value="${esc(tx?.note || '')}"></label>
@@ -442,7 +442,6 @@ export function transferSheet(tx = null, preset = {}) {
           const isPocket = e.target.value.startsWith('pocket:');
           body.querySelector('#pocketHint').hidden = !isPocket;
           if (isPocket) {
-            form.querySelectorAll('input[name=from]').forEach((r) => { r.checked = r.value === store.POT; });
             const pid = e.target.value.slice(7);
             form.querySelectorAll('input[name=person]').forEach((r) => { r.checked = r.value === pid; });
           }
@@ -593,7 +592,7 @@ export function loanSheet(loan = null) {
       ${loan && !st.done ? payoffTable(loan) : ''}
       <div class="field"><div class="label">Чей кредит</div>${seg('scope', [{ v: 'shared', label: '🫙 Общий' }, { v: 'personal', label: '🎈 Личный' }], loan?.scope || 'shared')}</div>
       <div class="field"><div class="label">Кто платит</div>${picks('person', peopleOptions(), loan?.person || store.me())}</div>
-      <div class="field"><div class="label">С какого кошелька</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), loan?.wallet || store.POT)}</div>
+      <div class="field"><div class="label">С какого кошелька</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), loan?.wallet || store.defaultWallet(store.me()))}</div>
       <div class="field"><div class="set-row"><span>Добавлять платёж автоматически</span><label class="switch"><input type="checkbox" name="auto" ${!loan || rec?.active ? 'checked' : ''}><span></span></label></div></div>
       ${st ? `<p class="hint">Осталось ${st.payments} платежей · последний примерно: ${monthTitle(st.endMonth).toLowerCase().replace(/ \d{4}$/, '')} ${st.endMonth.slice(0, 4)}</p>` : ''}
       ${actions(!!loan, 'Сохранить', 'lDelete')}
@@ -645,7 +644,7 @@ export function categorySheet(cat = null, type = 'expense', after) {
     onMount(body) {
       const form = body.querySelector('form');
       if (!cat) setTimeout(() => form.name.focus(), 280);
-      const scopeHelp = { shared: 'Платим из общего котла (квартира, продукты)', personal: 'Тратится из карманных того, кто платит', fixed: 'Своя обязательная трата (аренда авто, телефон) — из своих денег, не из карманных' };
+      const scopeHelp = { shared: 'Общая трата (квартира, продукты) — из общего котла, то есть из наших кошельков', personal: 'Тратится из карманных того, кто платит', fixed: 'Своя обязательная трата (аренда авто, телефон) — из своих денег, не из карманных' };
       const setHelp = (v) => { const h = body.querySelector('#catScopeHint'); if (h) h.textContent = scopeHelp[v] || ''; };
       setHelp(segValue(body, 'scope'));
       bindSeg(body, 'scope', setHelp);
@@ -830,7 +829,7 @@ export function recurringSheet(r = null) {
       </div>
       <div class="field" id="recScope" ${type === 'expense' ? '' : 'hidden'}><div class="label">Чья трата</div>${seg('scope', SCOPES, r?.scope || 'shared')}</div>
       <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), r?.person && r.person !== store.COMMON ? r.person : store.me())}</div>
-      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), r?.wallet || store.POT)}</div>
+      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), r?.wallet || store.defaultWallet(store.me()))}</div>
       <p class="hint" id="recNext"></p>
       ${actions(!!r, 'Сохранить', 'rDelete')}
     </form>`,

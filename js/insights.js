@@ -81,14 +81,8 @@ export function insights(person = store.me()) {
   }
 
   // 4. Общий котёл: взносы
-  const contrib = store.potContributions(mk);
-  const mine = contrib[person] || 0, target = potTarget[person] || 0;
-  if (target > 0 && day >= 16 && mine < target * 0.5) out.push({ tone: 'warn', icon: '🫙', text: `${name}, в котёл внесено ${money(mine, { compact: true })} из ${money(target, { compact: true })}.`, sub: 'Не забудьте перевести свою часть' });
-  const potBal = store.walletBalance(store.POT);
-  if (potBal < 0) out.push({ tone: 'warn', icon: '🫙', text: `В общем котле минус ${money(-potBal, { compact: true })}.`, sub: 'Общие траты больше, чем вы туда внесли' });
-  if (people.every((p) => (contrib[p.id] || 0) >= (potTarget[p.id] || 0)) && people.some((p) => potTarget[p.id] > 0)) {
-    out.push({ tone: 'good', icon: '🫙', text: 'Оба внесли свою часть в общий котёл. Красота!', sub: monthTitle(mk) });
-  }
+  const potBal = store.potBalance();
+  if (potBal < 0) out.push({ tone: 'warn', icon: '🫙', text: `В общем котле минус ${money(-potBal, { compact: true })}.`, sub: 'На всех кошельках вместе меньше нуля' });
 
   // 5. Зарплата
   const pd = store.payday(person);

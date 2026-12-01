@@ -113,7 +113,7 @@ function slides(r) {
     const total = potList.reduce((s, p) => s + r.pot[p.id], 0);
     out.push({ bg: 'g5', html: `
       <div class="st-emoji">🫙</div>
-      <div class="st-kicker">в общий котёл</div>
+      <div class="st-kicker">потрачено на общее</div>
       ${big(m(total))}
       ${potList.map((p) => `<div class="st-row"><span>${esc(p.name)}</span><b>${m(r.pot[p.id])} · ${Math.round((r.pot[p.id] / total) * 100)}%</b></div>`).join('')}
       <p class="st-dim">квартира, продукты и всё общее</p>` });
