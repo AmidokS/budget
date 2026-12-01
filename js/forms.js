@@ -131,6 +131,7 @@ function notesIndex(type) {
 
 export function transactionSheet(tx = null, preset = {}) {
   if (tx?.type === 'transfer') return tx.pocket ? pocketTopupSheet(tx.person, tx) : transferSheet(tx);
+  if (tx?.type === 'adjust') return walletSheet(store.get('wallets', tx.wallet));
   if (tx?.type === 'goal') return goalTransferSheet(store.get('goals', tx.goalId), tx);
   const editing = !!tx;
   let type = tx?.type || preset.type || store.getLocal('lastType') || 'expense';
@@ -488,7 +489,9 @@ export function walletSheet(w = null) {
   openSheet({
     title: w ? 'Кошелёк' : 'Новый кошелёк',
     body: `<form autocomplete="off">
-      ${w ? `<p class="lead">Баланс: <b class="num">${money(store.walletBalance(w.id))}</b></p>` : ''}
+      <label class="field"><span class="label">${w ? 'Сколько на самом деле' : 'Сколько сейчас'}, ${esc(currencySign())}</span>
+        <input class="input num" name="balance" inputmode="decimal" value="${w ? inputValue(store.walletBalance(w.id)) || '0' : ''}" placeholder="0"></label>
+      <p class="hint">${w ? 'Поменяйте, если в приложении не та сумма, что на карте. Разница запишется как «⚖️ Корректировка» — это не доход и не расход.' : 'Текущий остаток — с него начнётся учёт.'}</p>
       <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(w?.name || '')}" placeholder="Карта, наличные…"></label>
       ${isPot ? '' : `<div class="field"><div class="label">Чей</div>${picks('owner', [...peopleOptions(), { v: 'common', label: 'Общий' }], w?.owner || store.me())}</div>
       <div class="field"><div class="label">Тип</div>${picks('kind', [{ v: 'card', label: 'Карта' }, { v: 'cash', label: 'Наличные' }, { v: 'restricted', label: 'Только покупки' }], w?.kind || 'card')}</div>`}
@@ -505,8 +508,18 @@ export function walletSheet(w = null) {
         e.preventDefault();
         const name = form.name.value.trim();
         if (!name) return;
-        store.put('wallets', { ...(w || {}), name, icon: chosen, owner: isPot ? 'common' : radioValue(form, 'owner'), kind: isPot ? 'pot' : radioValue(form, 'kind'), order: w?.order ?? 50 });
-        closeSheet(); toast('Кошелёк сохранён', { type: 'success' });
+        const rec = store.put('wallets', { ...(w || {}), name, icon: chosen, owner: isPot ? 'common' : radioValue(form, 'owner'), kind: isPot ? 'pot' : radioValue(form, 'kind'), order: w?.order ?? 50 });
+        // новая сумма баланса → корректировка на разницу
+        const raw = form.balance.value.trim().replace(/^−/, '-');
+        const neg = raw.startsWith('-');
+        const target = raw ? (neg ? -1 : 1) * Math.abs(readAmount({ value: raw.replace(/^-/, ''), defaultValue: '' })) : null;
+        const cur = w ? store.walletBalance(w.id) : 0;
+        const untouched = w && form.balance.value === form.balance.defaultValue;
+        const diff = !untouched && target != null && Number.isFinite(target) ? Math.round((target - cur) * 100) / 100 : 0;
+        if (Math.abs(diff) >= 0.01) {
+          store.put('transactions', { type: 'adjust', wallet: rec.id, amount: diff, person: rec.owner === 'common' ? store.me() : rec.owner, date: today(), note: w ? 'Корректировка баланса' : 'Начальный остаток', createdAt: Date.now() });
+        }
+        closeSheet(); toast(Math.abs(diff) >= 0.01 ? `Баланс: ${money(target)}` : 'Кошелёк сохранён', { type: 'success' });
       });
       body.querySelector('#wDelete')?.addEventListener('click', async () => {
         const used = store.list('transactions').some((t) => t.wallet === w.id || t.from === w.id || t.to === w.id);

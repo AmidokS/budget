@@ -294,6 +294,8 @@ export function walletBalance(id) {
     if (t.type === 'income' && walletOf(t) === id) b += t.amount;
     else if (t.type === 'expense' && walletOf(t) === id) b -= t.amount;
     else if (t.type === 'goal' && walletOf(t) === id) b -= t.amount;
+    // корректировка баланса: не доход и не расход, просто сверка с реальной картой
+    else if (t.type === 'adjust' && t.wallet === id) b += t.amount;
     else if (t.type === 'transfer') { if (t.to === id) b += t.amount; if (t.from === id) b -= t.amount; }
   }
   return Math.round(b * 100) / 100;

@@ -80,6 +80,11 @@ export function txRow(t) {
       <span class="v num">${money(t.amount)}</span>
     </button>`;
   }
+  if (t.type === 'adjust') return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
+      <span class="em">⚖️</span>
+      <span class="t"><b>${esc(t.note || 'Корректировка баланса')}</b><small>${esc(walletName(t.wallet))} · не доход и не расход</small></span>
+      <span class="v num dim">${money(t.amount, { sign: true })}</span>
+    </button>`;
   const cat = store.categoryOf(t);
   const shared = t.type === 'expense' && store.scopeOf(t) === 'shared';
   const sign = t.type === 'income' ? 1 : -1;
