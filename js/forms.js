@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
 import { payoffOptions, payoffAdvice } from './extras.js';
-import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, monthGen, monthTitle, weekdayName, shortDate } from './utils.js';
+import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, monthGen, monthTitle, weekdayName, shortDate, plural } from './utils.js';
 
 const EMOJIS = ['🛒', '🍽️', '☕', '🍔', '🚗', '⛽', '🚕', '🚌', '🏠', '💡', '💧', '📱', '🌐', '📺', '💊', '🏥', '🦷', '👕', '👟', '💄',
   '💇', '🎬', '🎮', '🎵', '📚', '🎓', '🏋️', '⚽', '✈️', '🏖️', '🎁', '🎉', '🐶', '🐱', '👶', '🧸', '🧹', '🛋️', '🔧', '🚿',
@@ -245,8 +245,9 @@ export function transactionSheet(tx = null, preset = {}) {
       const catGrid = body.querySelector('#catGrid');
       catGrid.addEventListener('change', (e) => {
         catTouched = true;
+        // выбрали категорию сами — её «Обычно это» главнее (Личная → из карманных); поменять можно переключателем ниже
         const c = store.get('categories', e.target.value);
-        if (c && type === 'expense' && !scopeTouched && c.scope) setScope(c.scope);
+        if (c && type === 'expense' && c.scope) { setScope(c.scope); scopeTouched = false; }
       });
       catGrid.addEventListener('click', (e) => {
         if (e.target.closest('[data-more-cats]')) {
@@ -652,11 +653,20 @@ export function categorySheet(cat = null, type = 'expense', after) {
         const b = e.target.closest('.emoji'); if (!b) return;
         chosen = b.dataset.e; body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
       });
-      form.addEventListener('submit', (e) => {
+      form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = form.name.value.trim();
         if (!name) return;
         if (store.categories(type).some((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== cat?.id)) { toast('Такая категория уже есть', { type: 'error' }); return; }
+        // поменяли «Обычно это» — предложим переписать уже внесённые траты этой категории
+        const newScope = type === 'expense' ? segValue(body, 'scope') : null;
+        if (cat && newScope && newScope !== (cat.scope || 'personal')) {
+          const old = store.list('transactions').filter((t) => t.type === 'expense' && t.categoryId === cat.id && store.scopeOf(t) !== newScope);
+          const label = { shared: 'общими', personal: 'личными (из карманных)', fixed: 'обязательными' }[newScope];
+          if (old.length && await confirmDialog(`Сделать ${label} и ${old.length} уже внесённых ${plural(old.length, 'трату', 'траты', 'трат')} в «${cat.name}»?`)) {
+            old.forEach((t) => store.put('transactions', { ...t, scope: newScope }));
+          }
+        }
         const rec = store.put('categories', {
           ...(cat || {}), id: cat?.id || store.categoryId(type, name), type, name, icon: chosen,
           color: cat?.color || store.colorFor(name), order: cat?.order ?? 500, ...(type === 'expense' ? { scope: segValue(body, 'scope') } : {}),
