@@ -140,7 +140,6 @@ function homeMe(meId) {
   // повод уже виден в ленте «Ближайшее» — подсказку о нём здесь не повторяем
   const ins = insights(meId).find((x) => !['🫙', '🏦', '🎁'].includes(x.icon)) || null;
   const myWallets = store.wallets().filter((w) => w.owner === meId);
-  const recent = store.transactions().filter((t) => t.person === meId).slice(0, 4);
 
   return `
     <div class="hero">
@@ -165,9 +164,7 @@ function homeMe(meId) {
     ${upcomingCard(meId)}
     ${insightCard(ins)}
     ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
-      <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span><span class="t"><b>${esc(w.name)}</b>${w.kind === 'restricted' ? '<small>только покупки</small>' : ''}</span><span class="v num">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true }) : ''}
-    ${card('Последние', `<button class="link" data-action="tab" data-tab="ops">Все</button>`,
-      recent.length ? recent.map(txRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Пока пусто. Нажмите «+», чтобы добавить первую трату.</p>`, { tight: true })}`;
+      <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span><span class="t"><b>${esc(w.name)}</b>${w.kind === 'restricted' ? '<small>только покупки</small>' : ''}</span><span class="v num">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true }) : ''}`;
 }
 
 /** Лента «Ближайшее»: зарплаты, регулярные платежи, кредиты и поводы второго человека на 3 недели вперёд. */
