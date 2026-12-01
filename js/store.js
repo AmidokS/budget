@@ -199,7 +199,7 @@ export function shared() {
     // По умолчанию — с ноября 2026, когда появился перенос; запись в базу не нужна.
     pocketSince: s.pocketSince || '2026-11',
     // С декабря 2026 карманные не начисляются сами: их пополняют переводом из котла,
-    // а сумма «карманные» стала лимитом трат в месяц. Остаток ноября переходит на баланс.
+    // а сумма «карманные» стала лимитом трат в месяц. Баланс с этого месяца начинается с нуля.
     pocketTopupSince: s.pocketTopupSince || '2026-12',
   };
 }
@@ -346,8 +346,10 @@ export const pocketLimit = (person) => shared().pocket[person] || 0;
 /** Сколько было на карманных к началу месяца mk (перенос). */
 export function pocketCarry(person, mk) {
   const since = shared().pocketTopupSince;
-  if (mk <= since) return legacyCarry(person, mk);
-  let bal = legacyCarry(person, since);
+  if (mk < since) return legacyCarry(person, mk);
+  // С перехода на пополнения баланс начинается с нуля: на карманных только то, что перевели из котла.
+  // (Старый перенос не берём — он считался от суммы в настройках, а она теперь означает лимит.)
+  let bal = 0;
   for (let k = since, guard = 0; k < mk && guard < 120; k = shiftMonth(k, 1), guard++) {
     bal += pocketTopups(person, k) - pocketSpent(person, k);
   }
