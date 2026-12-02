@@ -170,7 +170,11 @@ export function budgetView() {
       <div class="small" style="margin-top:6px">${paydayVerdict(u)}</div>
       <div class="bud-calc small dim">${short(u.cash)} на счетах − ${short(u.bills)} платежи до зарплаты − ${short(u.pockets)} карманные = <b>${short(u.free)}</b></div>
     </div>` : `<div class="pay-block"><b>Когда зарплата?</b><span class="small dim">Укажите дни зарплат в настройках — и бюджет покажет, хватит ли денег до неё.</span><button class="btn ghost sm" data-action="go" data-to="settings/money">Настроить</button></div>`}
-    ${card('Доход месяца', '', `<div class="row between"><span class="small muted">пришло ${short(b.income.fact)}${b.income.ahead ? ` · ещё ожидается ≈ ${short(b.income.ahead)}` : ''}</span><b class="mid-num">${short(b.income.plan)}</b></div>`)}
+    ${card('Доход месяца', '', `<div class="row between"><span class="small muted">пришло ${short(b.income.fact)}${b.income.ahead ? ` · ещё ожидается ≈ ${short(b.income.ahead)}` : ''}</span><b class="mid-num">${short(b.income.plan)}</b></div>
+      ${b.income.salaries.map((e) => `<div class="row between small bud-inc"><span class="muted">${esc(e.label.replace(/^Зарплата · /, ''))}, ${shortDate(e.date)}</span>${e.unknown
+        ? '<button class="link small" data-action="go" data-to="settings/money">сумма? указать</button>'
+        : `<span>${e.estimate ? '≈ ' : ''}${short(e.amount)}</span>`}</div>`).join('')}
+      ${b.income.unknown.length ? `<p class="small warn-text">${[...new Set(b.income.unknown.map((e) => store.personName(e.person)))].map(esc).join(', ')}: сумма зарплаты неизвестна, поэтому в доход она не попала. Укажите в настройках, сколько обычно приходит, — и бюджет посчитается честно.</p>` : ''}`)}
     ${card('Куда должен уйти', '', b.lines.map((l) => `
       <button class="item bud-line" ${actionAttrs(l)}>
         <span class="em sm">${l.icon}</span>

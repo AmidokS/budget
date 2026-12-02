@@ -11,6 +11,7 @@ import { hourlyRate, categoryKind } from './plan.js';
 import { rate, ratesInfo } from './rates.js';
 import { esc, money, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shortDate, plural, monthGen, weekdayName } from './utils.js';
 import { workCode, workData } from './work.js';
+import { avgSalary } from './extras.js';
 
 // ---------- Настройки ----------
 
@@ -82,8 +83,12 @@ function moneySettingsView() {
       ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span>${numIn('pocket', p.id, s.pocket[p.id] || 0)}</div>`).join('')}
       <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. Карманные пополняются из котла (🎈 на главной), остаток переходит на следующий месяц.</p>`)}
     ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
-      ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
-      <p class="small dim">Числа месяца, когда обычно приходит зарплата: для прогноза и напоминаний.</p>`)}
+      ${s.paydays.map((w, i) => {
+        const avg = avgSalary(w.person);
+        return `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>
+        <div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${w.amount ? Math.round(toDisplay(w.amount) * 100) / 100 : ''}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>`;
+      }).join('')}
+      <p class="small dim">Числа месяца, когда обычно приходит зарплата, и примерная сумма — для бюджета месяца, прогноза и напоминаний. Без суммы берётся среднее по внесённым зарплатам${s.paydays.some((w) => !w.amount && !avgSalary(w.person)) ? ' — а их пока нет, поэтому такая зарплата в бюджете не учитывается' : ''}.</p>`)}
     ${planCard(s)}
     ${workCard()}
   </div>`;

@@ -141,6 +141,15 @@ function bindViewInputs(view) {
     scheduleReminders();
   }));
   view.querySelectorAll('[data-payday]').forEach((inp) => inp.addEventListener('change', () => {
+    if (inp.dataset.k === 'amount') {
+      const a = inp.value.trim() ? parseAmount(inp.value) : 0;
+      if (!(a >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
+      const paydays = store.shared().paydays.map((w) => ({ ...w }));
+      paydays[Number(inp.dataset.payday)].amount = toBase(a);
+      store.setShared({ paydays });
+      toast('Сохранено', { type: 'success' });
+      return;
+    }
     const v = Math.round(Number(inp.value));
     if (!(v >= 1 && v <= 31)) { toast('Число от 1 до 31', { type: 'error' }); return; }
     const paydays = store.shared().paydays.map((w) => ({ ...w }));

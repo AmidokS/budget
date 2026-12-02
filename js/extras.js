@@ -25,7 +25,7 @@ function upcomingRaw(days) {
   const { people, paydays } = store.shared();
   // Зарплаты: середина каждого окна, если в этом окне зарплата ещё не внесена
   for (const p of people) {
-    const amount = avgSalary(p.id) || 0;
+    const avg = avgSalary(p.id) || 0;
     const wins = paydays.filter((w) => w.person === p.id);
     for (let m = 0; m <= Math.ceil(days / 28) + 1; m++) {
       for (const w of wins) {
@@ -38,7 +38,9 @@ function upcomingRaw(days) {
         if (store.windowReceived(p.id, from, to)) continue;
         const mid = toISODate(new Date(y, mo, Math.min(Math.round((w.from + w.to) / 2), dim)));
         const fromWork = expectedForWindow(p.id, from);
-        events.push({ date: mid < t ? t : mid, amount: fromWork ? fromWork.amount : amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}${fromWork ? ' (Учёт работы)' : ''}`, estimate: !fromWork || fromWork.estimate });
+        // своя сумма окна (настройки) важнее среднего: зарплату могли ещё ни разу не вносить
+        const amount = fromWork ? fromWork.amount : w.amount > 0 ? w.amount : avg;
+        events.push({ date: mid < t ? t : mid, amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}${fromWork ? ' (Учёт работы)' : ''}`, estimate: !fromWork || fromWork.estimate, unknown: !(amount > 0) });
       }
     }
   }

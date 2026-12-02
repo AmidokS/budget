@@ -33,14 +33,20 @@ export const incomePerMonth = () => store.cached('incomePM:' + today(), () => {
 /** Общая «гибкая» трата: из котла, не регулярная и не по долгу (продукты, дом, кафе вместе…). */
 const sharedFlex = (t) => t.type === 'expense' && !t.recurringId && !t.loanId && store.scopeOf(t) === 'shared';
 
-/** Обычные общие траты в месяц — среднее за последние 3 месяца, где они были. */
+/** С какого дня ведётся учёт (первая операция). */
+export const trackedSince = () => store.cached('trackedSince', () => store.list('transactions').reduce((m, t) => (t.date && t.date < m ? t.date : m), today()));
+
+/** Обычные общие траты в месяц — среднее за последние 3 полных месяца учёта.
+ *  Месяц, в котором учёт только начался, неполный — по нему выйдет слишком мало; пока полных нет — темп в день × дни месяца. */
 export const sharedPerMonth = () => store.cached('sharedPM:' + today(), () => {
-  const cur = monthKey(), vals = [];
+  const cur = monthKey(), since = trackedSince(), vals = [];
   for (let i = 1; i <= 6 && vals.length < 3; i++) {
-    const v = sum(store.txInMonth(shiftMonth(cur, -i)).filter(sharedFlex), (t) => t.amount);
+    const mk = shiftMonth(cur, -i);
+    if (`${mk}-01` < since) break;
+    const v = sum(store.txInMonth(mk).filter(sharedFlex), (t) => t.amount);
     if (v > 0) vals.push(v);
   }
-  return vals.length ? round(sum(vals) / vals.length) : 0;
+  return vals.length ? round(sum(vals) / vals.length) : round(sharedPerDay() * daysInMonth(cur));
 });
 
 /** Обычные общие траты в день — за последние 60 дней (не меньше 14 дней истории). */
@@ -245,7 +251,8 @@ export function monthBudget() {
       else fact.shared += x.amount;
     }
     for (const k of Object.keys(fact)) fact[k] = round(fact[k]);
-    const incomeAhead = round(sum(ev.filter((e) => e.kind === 'salary'), (e) => e.amount));
+    const salaries = ev.filter((e) => e.kind === 'salary');
+    const incomeAhead = round(sum(salaries, (e) => e.amount));
     const fixedAhead = round(-sum(ev.filter((e) => e.kind !== 'salary' && e.amount < 0 && evScope(e) !== 'personal'), (e) => e.amount));
     const debtsLeft = st.debts.open ? sum(debtDue(st), (x) => x.amount) : 0;
 
@@ -263,7 +270,7 @@ export function monthBudget() {
       { key: 'pocket', icon: '🎈', label: 'Карманные', hint: 'лимиты обоих', plan: round(sum(s.people, (p) => store.pocketLimit(p.id))), fact: fact.pocket, action: 'go', to: 'settings/money' },
       { key: 'save', icon: '🛟', label: 'Запас и цели', hint: 'подушка, конверты, цели', plan: round(cushionPlan + goalsPlan), fact: fact.save, action: 'go', to: 'money/path' },
     ].map((l) => ({ ...l, left: round(l.plan - l.fact) }));
-    const income = { fact: fact.income, ahead: incomeAhead, plan: round(fact.income + incomeAhead) };
+    const income = { fact: fact.income, ahead: incomeAhead, plan: round(fact.income + incomeAhead), salaries, unknown: salaries.filter((e) => e.unknown) };
     const planned = round(sum(lines, (l) => Math.max(l.plan, l.fact)));
     return { mk, income, lines, planned, unassigned: round(income.plan - planned), noRecurring: !store.recurring().some((r) => r.active && r.type === 'expense' && !r.loanId) };
   });

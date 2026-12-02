@@ -179,3 +179,27 @@ test('до зарплаты: деньги минус платежи до неё 
   assert.equal(u.free, Math.round((u.cash - u.bills - u.pockets) * 100) / 100);
   assert.ok(u.days >= 1);
 });
+
+test('зарплата, которую ещё не вносили: без суммы не учитывается, со своей суммой окна — учитывается', async () => {
+  const { upcomingEvents } = await import('../js/extras.js');
+  store.setShared({ paydays: [{ person: 'lera', from: 1, to: 31 }] });
+  const lera = () => upcomingEvents(40).find((e) => e.kind === 'salary' && e.person === 'lera');
+  assert.equal(lera().amount, 0);
+  assert.ok(lera().unknown, 'сумма неизвестна');
+  store.setShared({ paydays: [{ person: 'lera', from: 1, to: 31, amount: 5500 }] });
+  assert.equal(lera().amount, 5500);
+  assert.ok(!lera().unknown);
+  // своя сумма важнее среднего по записям
+  store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 3000, person: 'lera', date: `${shiftMonth(mk, -2)}-10`, createdAt: Date.now() });
+  assert.equal(lera().amount, 5500);
+});
+
+test('«общие траты как обычно»: месяц, в котором учёт только начался, не считается — берётся темп в день', () => {
+  const day = (m, d) => `${shiftMonth(mk, m)}-${String(d).padStart(2, '0')}`;
+  const put = (date, amount) => store.put('transactions', { type: 'expense', scope: 'shared', categoryId: store.categoryId('expense', 'Продукты'), person: 'arthur', amount, date, createdAt: Date.now() });
+  put(day(-1, 25), 300);
+  assert.equal(path.sharedPerMonth(), Math.round(path.sharedPerDay() * new Date(+mk.slice(0, 4), +mk.slice(5), 0).getDate() * 100) / 100, 'прошлый месяц неполный — по темпу в день');
+  assert.ok(path.sharedPerMonth() > 300, 'не 300 за неделю учёта');
+  put(day(-2, 1), 100);
+  assert.equal(path.sharedPerMonth(), 200, 'с начала позапрошлого месяца оба месяца полные: (300 + 100) / 2');
+});
