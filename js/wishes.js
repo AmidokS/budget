@@ -7,7 +7,8 @@ import { ui, openSheet, closeSheet, toast, haptic, confirmDialog } from './ui.js
 import { celebrate } from './fx.js';
 import { card, bar } from './views.js';
 import { transactionSheet, formKit } from './forms.js';
-import { esc, money, inputValue, currencySign, today, addDays, parseDate, shortDate, monthKey, plural } from './utils.js';
+import { esc, money, inputValue, currencySign, today, parseDate, shortDate, monthKey, plural, toISODate } from './utils.js';
+import { workTime } from './plan.js';
 
 const { seg, bindSeg, picks, radioValue, amountField, autosize, readAmount, actions, shake, walletOptions } = formKit;
 
@@ -43,6 +44,15 @@ export function daysToOccasion(w) {
   }
   return Math.round((d - now) / 864e5);
 }
+/** Таймер «подумать»: сколько осталось (или что время вышло). */
+export function coolState(w) {
+  if (!w?.coolUntil || w.done) return null;
+  const left = w.coolUntil - Date.now();
+  if (left <= 0) return { over: true, text: '💭 Всё ещё хочется?' };
+  const h = Math.ceil(left / 3600e3);
+  return { over: false, hours: h, text: h >= 48 ? `⏳ ${Math.round(h / 24)} ${plural(Math.round(h / 24), 'день', 'дня', 'дней')}` : `⏳ ещё ${h} ч` };
+}
+
 const occasionText = (w) => {
   const n = daysToOccasion(w);
   if (n == null) return w.occasion ? OCCASIONS.find((o) => o.v === w.occasion)?.label || '' : '';
@@ -133,12 +143,14 @@ export function wishesView() {
     const reserved = tab === 'partner' && w.reservedBy === meId;
     const occ = occasionText(w);
     const soon = daysToOccasion(w);
+    const cool = tab !== 'partner' ? coolState(w) : null;
+    const wt = tab === 'mine' && w.price ? workTime(w.price, meId) : null;
     return `<button class="wish-card" data-action="editWish" data-id="${w.id}">
       ${photoTag(w)}
-      ${reserved ? '<span class="wish-badge">🤫 дарю я</span>' : w.priority === 0 ? '<span class="wish-badge">🔥</span>' : ''}
+      ${cool ? `<span class="wish-badge ${cool.over ? 'ask' : ''}">${cool.text}</span>` : reserved ? '<span class="wish-badge">🤫 дарю я</span>' : w.priority === 0 ? '<span class="wish-badge">🔥</span>' : ''}
       <span class="wish-body">
         <b>${esc(w.name)}</b>
-        <span class="num">${w.price ? money(w.price, { compact: true }) : '<span class="dim">цена ?</span>'}</span>
+        <span class="num">${w.price ? money(w.price, { compact: true }) : '<span class="dim">цена ?</span>'}${wt ? ` <small class="dim">· ${esc(wt.text)} работы</small>` : ''}</span>
         ${tab !== 'partner' && w.price ? `${bar(s, w.price, { thin: true, warnAt: 2 })}<small class="dim">${s >= w.price ? '✅ накоплено' : s > 0 ? `отложено ${money(s, { compact: true })}` : tab === 'mine' && left >= w.price ? '✅ хватает карманных' : 'ещё не копили'}</small>` : ''}
         ${occ ? `<small class="${soon != null && soon >= 0 && soon <= 14 ? 'warn-t' : 'dim'}">${occ}</small>` : ''}
       </span></button>`;
@@ -185,6 +197,7 @@ export function wishSheet(w = null, { common = false } = {}) {
         <input type="file" name="photo" accept="image/*" class="vh" tabindex="-1">
         <input type="file" name="photoCam" accept="image/*" capture="environment" class="vh" tabindex="-1">
       </div>
+      ${w && coolState(w) ? coolBlock(w) : ''}
       <label class="field"><span class="label">Что хочется</span><input class="input" name="name" required maxlength="60" value="${esc(w?.name || '')}" placeholder="${isCommon ? 'Отпуск, кофемашина…' : 'Кроссовки, наушники…'}"></label>
       <div class="row gap">
         <label class="field grow"><span class="label">Цена, ${esc(currencySign())}</span><input class="input num" name="price" inputmode="decimal" value="${w?.price ? inputValue(w.price) : ''}" placeholder="0"></label>
@@ -206,7 +219,8 @@ export function wishSheet(w = null, { common = false } = {}) {
         <div class="row gap"><button type="button" class="btn ghost grow sm" id="wSave">🐷 Отложить</button>${saved.total > 0 ? '<button type="button" class="btn ghost sm" id="wTake">Снять</button>' : ''}</div>
         <small class="dim">Откладывается из ваших карманных и копится до покупки.</small>
       </div>
-      <button type="button" class="btn ghost full" id="wBought">🛍️ ${isCommon ? 'Купили' : 'Купил(а)'} — записать трату</button>` : ''}
+      ${w.price ? '<button type="button" class="btn ghost full mt-s" id="wCanBuy">🤔 Можно ли купить сейчас?</button>' : ''}
+      <button type="button" class="btn ghost full mt-s" id="wBought">🛍️ ${isCommon ? 'Купили' : 'Купил(а)'} — записать трату</button>` : ''}
       ${!isCommon && !w ? `<p class="hint">${esc(store.personName(store.partner()))} увидит ваш список — пусть будет подсказкой для подарков.</p>` : ''}
       ${actions(!!w, w ? 'Сохранить' : 'Добавить', 'wDel')}
     </form>`,
@@ -276,7 +290,21 @@ export function wishSheet(w = null, { common = false } = {}) {
       });
       body.querySelector('#wSave')?.addEventListener('click', () => { const rec = persist(); if (rec) { closeSheet(true); piggySheet(rec, 'in'); } });
       body.querySelector('#wTake')?.addEventListener('click', () => { const rec = persist(); if (rec) { closeSheet(true); piggySheet(rec, 'out'); } });
-      body.querySelector('#wBought')?.addEventListener('click', () => { const rec = persist(); if (rec) { closeSheet(true); markBought(rec); } });
+      body.querySelector('#wBought')?.addEventListener('click', () => { const rec = persist(); if (rec) { closeSheet(true); markBought({ ...rec, coolUntil: null }); } });
+      body.querySelector('#wCanBuy')?.addEventListener('click', () => {
+        const rec = persist(); if (!rec) return;
+        closeSheet(true);
+        import('./plan-views.js').then((p) => p.canBuySheet({ amount: inputValue(rec.price), name: rec.name, scope: isCommon ? 'shared' : 'personal' }));
+      });
+      // таймер «подумать»
+      body.querySelector('#coolBuy')?.addEventListener('click', () => { const rec = persist(); if (rec) { closeSheet(true); markBought({ ...rec, coolUntil: null }); } });
+      body.querySelector('#coolKeep')?.addEventListener('click', () => { const rec = persist(); if (rec) { store.put('wishes', { ...rec, coolUntil: null }); closeSheet(); toast('Таймер снят — желание осталось в списке', { type: 'success' }); } });
+      body.querySelector('#coolDrop')?.addEventListener('click', () => {
+        if (wishSaved(w).total > 0) { body.querySelector('#wDel')?.click(); return; }
+        if (w.photoAt) sync.savePhoto(w.id, 0, null);
+        store.remove('wishes', w.id); closeSheet();
+        toast('Сэкономили ' + (w.price ? money(w.price) : 'деньги') + ' 👏', { type: 'success' });
+      });
       body.querySelector('#wDel')?.addEventListener('click', async () => {
         const s = wishSaved(w).total;
         if (s > 0 && !(await confirmDialog(`В копилке ${money(s)} — они вернутся в карманные. Удалить «${w.name}»?`))) return;
@@ -286,6 +314,21 @@ export function wishSheet(w = null, { common = false } = {}) {
       });
     },
   });
+}
+
+function coolBlock(w) {
+  const c = coolState(w);
+  const until = new Date(w.coolUntil);
+  const when = `${shortDate(toISODate(until))} в ${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}`;
+  if (!c.over) {
+    return `<div class="pay-block cool-block"><b>⏳ Подумать до ${when}</b>
+      <span class="small muted">Правило 48 часов: крупную покупку откладываем на пару дней. Если желание не пройдёт — покупаем без сожалений.</span>
+      <div class="row gap"><button type="button" class="btn ghost sm grow" id="coolKeep">Снять таймер</button><button type="button" class="btn ghost sm grow" id="coolDrop">Передумал(а)</button></div></div>`;
+  }
+  return `<div class="pay-block cool-block over"><b>💭 Время подумать вышло. Всё ещё хочется?</b>
+    <span class="small muted">${w.price ? `${money(w.price)}${workTime(w.price, store.me()) ? ` — это ≈ ${esc(workTime(w.price, store.me()).text)} работы` : ''}. ` : ''}Если да — покупайте спокойно.</span>
+    <div class="row gap"><button type="button" class="btn primary sm grow" id="coolBuy">Да, покупаю</button><button type="button" class="btn ghost sm grow" id="coolDrop">Уже нет</button></div>
+    <button type="button" class="link small" id="coolKeep" style="align-self:flex-start">Оставить в желаниях</button></div>`;
 }
 
 /** Отложить в копилку желания / снять обратно в карманные. */

@@ -8,6 +8,7 @@ import * as store from './store.js';
 import { openSheet, closeSheet, haptic, toast } from './ui.js';
 import * as forms from './forms.js';
 import { inputValue, money } from './utils.js';
+import { voiceAvailable } from './voice.js';
 
 const TABS = ['home', 'money', 'ops', 'analytics', 'wishes'];
 const LONG = 480;          // мс до долгого нажатия
@@ -81,6 +82,8 @@ function quickMenu() {
       ${menuBtn('fixed', '<span>📌</span>Обязательная')}
       ${menuBtn('shop', '<span>🛒</span>В покупки')}
       ${menuBtn('shoplist', '<span>📝</span>Список покупок')}
+      ${voiceAvailable() ? menuBtn('voice', '<span>🎙️</span>Голосом') : ''}
+      ${menuBtn('canbuy', '<span>🤔</span>Можно ли купить?')}
     </div>`,
     onMount(body) {
       body.addEventListener('click', (e) => {
@@ -94,6 +97,8 @@ function quickMenu() {
         if (m === 'shop') import('./shop.js').then((s) => s.quickAddSheet());
         if (m === 'shoplist') location.hash = '#/shop';
         if (m === 'wish') import('./wishes.js').then((w) => w.wishSheet());
+        if (m === 'voice') forms.transactionSheet(null, { type: 'expense', voice: true });
+        if (m === 'canbuy') import('./plan-views.js').then((p) => p.canBuySheet());
       });
     },
   });

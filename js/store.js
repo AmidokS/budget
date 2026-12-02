@@ -130,9 +130,35 @@ export function setClockOffset(ms) {
 // Кэш живых записей по коллекциям: расчёты вызывают list() десятки раз за одну перерисовку,
 // а удалённые записи («надгробия») копятся — не будем каждый раз фильтровать всё заново.
 let listCache = {};
-const touch = (col) => { if (col) delete listCache[col]; else listCache = {}; };
-export const list = (col) => (listCache[col] ||= Object.values(data[col]).filter((x) => x && !x.deleted)).slice();
+// Запомненные результаты расчётов (балансы, карманные по месяцам…). Любое изменение данных их сбрасывает,
+// поэтому сюда кладём только то, что зависит от данных, но не от сегодняшней даты и не от настроек телефона.
+let memo = new Map();
+const touch = (col) => { if (col) delete listCache[col]; else listCache = {}; memo.clear(); };
+const live = (col) => (listCache[col] ||= Object.values(data[col]).filter((x) => x && !x.deleted));
+export const list = (col) => live(col).slice();
 export const get = (col, id) => { const x = data[col][id]; return x && !x.deleted ? x : null; };
+/** Посчитать один раз до следующего изменения данных. */
+export function cached(key, fn) {
+  if (memo.has(key)) return memo.get(key);
+  const v = fn();
+  memo.set(key, v);
+  return v;
+}
+
+/** Операции по месяцам («2026-12» → [...]) — чтобы не перебирать всю историю ради одного месяца. */
+const monthIndex = () => cached('monthIndex', () => {
+  const m = new Map();
+  for (const t of live('transactions')) {
+    const k = t.date?.slice(0, 7);
+    if (!k) continue;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(t);
+  }
+  return m;
+});
+const monthTx = (mk) => monthIndex().get(mk) || [];
+/** Операции месяца (копия — можно сортировать). */
+export const txInMonth = (mk) => monthTx(mk).slice();
 
 export function put(col, item, { silent = false, ts } = {}) {
   const rec = { ...item, id: item.id || uid(), updatedAt: ts ?? now(), by: local.deviceId };
@@ -142,6 +168,21 @@ export function put(col, item, { silent = false, ts } = {}) {
   persist();
   if (!silent) notify();
   return rec;
+}
+
+/** Много записей разом (импорт выписки): одно сохранение на телефоне и одна перерисовка. */
+export function putMany(col, items) {
+  const ts = now();
+  const out = items.map((item) => {
+    const rec = { ...item, id: item.id || uid(), updatedAt: ts, by: local.deviceId };
+    data[col][rec.id] = rec;
+    dirty.add(`${col}/${rec.id}`);
+    return rec;
+  });
+  touch(col);
+  persist();
+  notify();
+  return out;
 }
 
 export function remove(col, id) {
@@ -224,6 +265,14 @@ export function shared() {
     // С декабря 2026 карманные не начисляются сами: их пополняют переводом из котла,
     // а сумма «карманные» стала лимитом трат в месяц. Баланс с этого месяца начинается с нуля.
     pocketTopupSince: s.pocketTopupSince || '2026-12',
+    // Как делить общие траты: поровну или пропорционально доходу
+    potMode: s.potMode === 'income' ? 'income' : 'equal',
+    // Правило 48 часов: личную покупку от этой суммы предлагаем сначала «отложить подумать» (0 — выключено)
+    coolOff: s.coolOff ?? 300,
+    // Сколько человек зарабатывает за час (0 — посчитать по доходам)
+    hourly: { ...(s.hourly || {}) },
+    // Сколько процентов зарплаты по умолчанию откладывать в подушку
+    cushionPct: s.cushionPct ?? 10,
   };
 }
 
@@ -291,10 +340,14 @@ export function byCategory(txs, type = 'expense') {
   return [...m.values()].sort((a, b) => b.total - a.total);
 }
 
+/** Сколько отложено по каждой цели (без «уже было отложено» при создании). */
+const goalSums = () => cached('goalSums', () => {
+  const m = new Map();
+  for (const t of live('transactions')) if (t.type === 'goal' && t.goalId) m.set(t.goalId, (m.get(t.goalId) || 0) + t.amount);
+  return m;
+});
 export function goalSaved(goal) {
-  let s = goal.initial || 0;
-  for (const t of list('transactions')) if (t.type === 'goal' && t.goalId === goal.id) s += t.amount;
-  return Math.round(s * 100) / 100;
+  return Math.round(((goal.initial || 0) + (goalSums().get(goal.id) || 0)) * 100) / 100;
 }
 
 export const goals = () => list('goals').sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
@@ -305,37 +358,40 @@ export const recurring = () => list('recurring').sort((a, b) => (a.nextDate || '
 
 export const POT = 'w_pot';
 /** Старый отдельный кошелёк «Общий котёл»: показываем, только пока на нём что-то осталось. */
-function legacyPotLeft() {
+const legacyPotLeft = () => cached('legacyPotLeft', () => {
   let b = 0;
-  for (const t of list('transactions')) {
+  for (const t of live('transactions')) {
     if (t.pocket) continue;
     if ((t.type === 'income' || t.type === 'adjust') && t.wallet === POT) b += t.amount;
     else if ((t.type === 'expense' || t.type === 'goal') && t.wallet === POT) b -= t.amount;
     else if (t.type === 'transfer') { if (t.to === POT) b += t.amount; if (t.from === POT) b -= t.amount; }
   }
   return Math.round(b * 100) / 100;
-}
-export const wallets = () => list('wallets').filter((w) => w.id !== POT || Math.abs(legacyPotLeft()) >= 0.01)
-  .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+});
+const walletList = () => cached('wallets', () => live('wallets').filter((w) => w.id !== POT || Math.abs(legacyPotLeft()) >= 0.01)
+  .sort((a, b) => (a.order ?? 99) - (b.order ?? 99)));
+export const wallets = () => walletList().slice();
 /** Кошелёк по умолчанию для человека: его карта, иначе наличные. */
-export const defaultWallet = (person) => wallets().find((w) => w.owner === person && w.kind === 'card')?.id || 'w_cash';
+export const defaultWallet = (person) => cached('defWallet:' + person, () => walletList().find((w) => w.owner === person && w.kind === 'card')?.id || 'w_cash');
 /** Общая трата или личная. Без отметки — по категории, иначе личная. */
 export const scopeOf = (t) => t.scope || get('categories', t.categoryId)?.scope || 'personal';
 const walletOf = (t) => t.wallet || defaultWallet(t.person);
 
-export function walletBalance(id) {
-  let b = 0;
-  for (const t of list('transactions')) {
-    if (t.type === 'income' && walletOf(t) === id) b += t.amount;
-    else if (t.type === 'expense' && walletOf(t) === id) b -= t.amount;
-    else if (t.type === 'goal' && walletOf(t) === id) b -= t.amount;
+/** Балансы всех кошельков за один проход по истории. */
+const walletBalances = () => cached('walletBalances', () => {
+  const b = new Map();
+  const add = (id, v) => b.set(id, (b.get(id) || 0) + v);
+  for (const t of live('transactions')) {
+    if (t.type === 'income') add(walletOf(t), t.amount);
+    else if (t.type === 'expense' || t.type === 'goal') add(walletOf(t), -t.amount);
     // корректировка баланса: не доход и не расход, просто сверка с реальной картой
-    else if (t.type === 'adjust' && t.wallet === id) b += t.amount;
+    else if (t.type === 'adjust') { if (t.wallet) add(t.wallet, t.amount); }
     // пополнение карманных — только отметка «сколько можно тратить», деньги никуда не двигаются
-    else if (t.type === 'transfer' && !t.pocket) { if (t.to === id) b += t.amount; if (t.from === id) b -= t.amount; }
+    else if (t.type === 'transfer' && !t.pocket) { add(t.to, t.amount); add(t.from, -t.amount); }
   }
-  return Math.round(b * 100) / 100;
-}
+  return b;
+});
+export const walletBalance = (id) => Math.round((walletBalances().get(id) || 0) * 100) / 100;
 
 /** Общий котёл = сумма всех наших кошельков. */
 export const potBalance = () => Math.round(wallets().reduce((s, w) => s + walletBalance(w.id), 0) * 100) / 100;
@@ -343,7 +399,7 @@ export const potBalance = () => Math.round(wallets().reduce((s, w) => s + wallet
 /** Вклад каждого в общий котёл за месяц: переводы в котёл + общие траты, оплаченные из своих денег. */
 export function potContributions(monthKey) {
   const res = Object.fromEntries(shared().people.map((p) => [p.id, 0]));
-  for (const t of inMonth(list('transactions'), monthKey)) {
+  for (const t of monthTx(monthKey)) {
     if (t.type === 'transfer' && t.to === POT && t.from !== POT) res[t.person] = (res[t.person] || 0) + t.amount;
     // пополнение карманных из котла — это не возврат взноса, а общие деньги на карманные
     if (t.type === 'transfer' && t.from === POT && t.to !== POT && !t.pocket) res[t.person] = (res[t.person] || 0) - t.amount;
@@ -355,13 +411,13 @@ export function potContributions(monthKey) {
 }
 
 /** Общие траты за месяц (из котла и из личных денег). */
-export const sharedSpent = (monthKey) => inMonth(list('transactions'), monthKey)
-  .filter((t) => t.type === 'expense' && scopeOf(t) === 'shared').reduce((s, t) => s + t.amount, 0);
+export const sharedSpent = (monthKey) => cached('sharedSpent:' + monthKey, () => monthTx(monthKey)
+  .filter((t) => t.type === 'expense' && scopeOf(t) === 'shared').reduce((s, t) => s + t.amount, 0));
 
 /** Личные траты человека за месяц — идут из его карманных. Сюда же — то, что он отложил на свои желания. */
-export const pocketSpent = (person, mk) => inMonth(list('transactions'), mk)
+export const pocketSpent = (person, mk) => cached(`pocketSpent:${person}:${mk}`, () => monthTx(mk)
   .filter((t) => t.person === person && ((t.type === 'expense' && scopeOf(t) === 'personal') || (t.type === 'goal' && t.wishId)))
-  .reduce((s, t) => s + t.amount, 0);
+  .reduce((s, t) => s + t.amount, 0));
 
 /** Старый способ (до pocketTopupSince): каждый месяц начислялось pocket[person], остаток переходил дальше. */
 function legacyCarry(person, mk) {
@@ -378,23 +434,25 @@ function legacyCarry(person, mk) {
 export const isPocketTopup = (t) => t.type === 'transfer' && !!t.pocket;
 
 /** Сколько пополнили карманные человека за месяц. */
-export const pocketTopups = (person, mk) => inMonth(list('transactions'), mk)
-  .filter((t) => isPocketTopup(t) && t.person === person).reduce((s, t) => s + t.amount, 0);
+export const pocketTopups = (person, mk) => cached(`pocketTopups:${person}:${mk}`, () => monthTx(mk)
+  .filter((t) => isPocketTopup(t) && t.person === person).reduce((s, t) => s + t.amount, 0));
 
 /** Лимит трат из карманных в месяц (0 — без лимита). */
 export const pocketLimit = (person) => shared().pocket[person] || 0;
 
 /** Сколько было на карманных к началу месяца mk (перенос). */
 export function pocketCarry(person, mk) {
-  const since = shared().pocketTopupSince;
-  if (mk < since) return legacyCarry(person, mk);
-  // С перехода на пополнения баланс начинается с нуля: на карманных только то, что перевели из котла.
-  // (Старый перенос не берём — он считался от суммы в настройках, а она теперь означает лимит.)
-  let bal = 0;
-  for (let k = since, guard = 0; k < mk && guard < 120; k = shiftMonth(k, 1), guard++) {
-    bal += pocketTopups(person, k) - pocketSpent(person, k);
-  }
-  return Math.round(bal * 100) / 100;
+  return cached(`pocketCarry:${person}:${mk}`, () => {
+    const since = shared().pocketTopupSince;
+    if (mk < since) return legacyCarry(person, mk);
+    // С перехода на пополнения баланс начинается с нуля: на карманных только то, что перевели из котла.
+    // (Старый перенос не берём — он считался от суммы в настройках, а она теперь означает лимит.)
+    let bal = 0;
+    for (let k = since, guard = 0; k < mk && guard < 120; k = shiftMonth(k, 1), guard++) {
+      bal += pocketTopups(person, k) - pocketSpent(person, k);
+    }
+    return Math.round(bal * 100) / 100;
+  });
 }
 
 /** Деньги на карманных сейчас (к концу месяца mk). */
@@ -417,10 +475,19 @@ export function pocketState(person, mk) {
 /** Для совместимости: «доступно в месяце» = потрачено + сколько ещё можно (тогда «осталось» = доступно − потрачено). */
 export const pocketAvailable = (person, mk) => { const s = pocketState(person, mk); return s.spent + s.canSpend; };
 
-export const personIncome = (person, monthKey) => inMonth(list('transactions'), monthKey)
+export const personIncome = (person, monthKey) => monthTx(monthKey)
   .filter((t) => t.type === 'income' && t.person === person).reduce((s, t) => s + t.amount, 0);
 
 // ---------- Зарплаты по графику ----------
+
+/** Зарплаты человека (операции, новые сначала). */
+export const salaries = (person) => cached('salaries:' + person, () => {
+  const cat = categoryId('income', 'Зарплата');
+  return live('transactions').filter((t) => t.type === 'income' && t.person === person && t.categoryId === cat)
+    .sort((a, b) => b.date.localeCompare(a.date));
+});
+/** Пришла ли зарплата человека между датами (включительно). */
+export const salaryReceived = (person, from, to) => salaries(person).some((x) => x.date >= from && x.date <= to);
 
 /** Ближайшее окно зарплаты человека и пришла ли зарплата в текущем окне. */
 export function payday(person) {
@@ -428,9 +495,7 @@ export function payday(person) {
   if (!windows.length) return null;
   const t = today();
   const d0 = parseDate(t);
-  const salaryCat = categoryId('income', 'Зарплата');
-  const received = (from, to) => list('transactions').some((x) => x.type === 'income' && x.person === person
-    && x.categoryId === salaryCat && x.date >= from && x.date <= to);
+  const received = (from, to) => salaryReceived(person, from, to);
   let best = null;
   for (let m = -1; m <= 2; m++) {
     for (const w of windows) {
@@ -448,8 +513,14 @@ export function payday(person) {
 // ---------- Кредиты ----------
 
 export const loans = () => list('loans').sort((a, b) => (a.day || 0) - (b.day || 0));
+/** Платежи по кредитам: id кредита → [операции], за один проход. */
+export const loanPayments = () => cached('loanPayments', () => {
+  const m = new Map();
+  for (const t of live('transactions')) if (t.loanId) { if (!m.has(t.loanId)) m.set(t.loanId, []); m.get(t.loanId).push(t); }
+  return m;
+});
 export function loanPaid(loan) {
-  return list('transactions').filter((t) => t.type === 'expense' && t.loanId === loan.id).reduce((s, t) => s + t.amount, 0);
+  return (loanPayments().get(loan.id) || []).filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
 }
 export function loanState(loan) {
   const left = Math.max(0, Math.round(((loan.total || 0) - (loan.paidBefore || 0) - loanPaid(loan)) * 100) / 100);
@@ -466,7 +537,7 @@ export function loanState(loan) {
     const day = loan.day || 1;
     const dt = new Date(d.getFullYear(), d.getMonth(), Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
     const thisMonth = toISODate(dt).slice(0, 7);
-    const paidThisMonth = list('transactions').some((t) => t.loanId === loan.id && t.date?.startsWith(thisMonth));
+    const paidThisMonth = (loanPayments().get(loan.id) || []).some((t) => t.date?.startsWith(thisMonth));
     if (dt < d || paidThisMonth) dt.setMonth(dt.getMonth() + 1, Math.min(day, new Date(dt.getFullYear(), dt.getMonth() + 2, 0).getDate()));
     return toISODate(dt);
   })();
@@ -614,6 +685,58 @@ export function importJSON(text) {
     return 'merged';
   }
   throw new Error('Неизвестный формат файла');
+}
+
+/** Все данные как есть (для автоматических резервных копий). */
+export const snapshotData = () => JSON.parse(JSON.stringify(data));
+
+// Сравнение записей без служебных полей (время изменения и устройство)
+const sameRecord = (a, b) => {
+  const strip = ({ updatedAt, by, ...rest }) => rest;
+  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+};
+
+/** Вернуть данные к резервной копии: что отличается — перезаписать, чего в копии нет — удалить.
+ *  Изменения получают новое время, поэтому дойдут и до второго телефона. Возвращает число изменений. */
+export function restoreSnapshot(snap) {
+  let changed = 0;
+  const stamp = now();
+  const write = (col, rec) => { data[col][rec.id] = rec; dirty.add(`${col}/${rec.id}`); changed++; };
+  for (const col of COLLECTIONS) {
+    const s = snap?.[col] || {};
+    const ids = new Set([...Object.keys(s), ...Object.keys(data[col])]);
+    for (const id of ids) {
+      if (col === 'shared' && id.startsWith('dev_')) continue; // список устройств — не данные
+      const a = s[id] && !s[id].deleted ? s[id] : null;
+      const b = data[col][id] && !data[col][id].deleted ? data[col][id] : null;
+      if (a && (!b || !sameRecord(a, b))) write(col, { ...a, id, updatedAt: stamp, by: local.deviceId });
+      else if (!a && b) write(col, { id, deleted: true, updatedAt: stamp, by: local.deviceId });
+    }
+  }
+  touch();
+  persist();
+  notify();
+  return changed;
+}
+
+/** Ключи «надгробий» старше N дней, которые уже ушли на сервер: их можно стереть совсем. */
+export function oldTombstones(maxAgeDays = 180) {
+  const cutoff = now() - maxAgeDays * 864e5;
+  const keys = [];
+  for (const col of COLLECTIONS) {
+    for (const [id, x] of Object.entries(data[col])) {
+      if (x?.deleted && (x.updatedAt || 0) < cutoff && !dirty.has(`${col}/${id}`)) keys.push(`${col}/${id}`);
+    }
+  }
+  return keys;
+}
+export function dropTombstones(keys) {
+  for (const k of keys) {
+    const [col, id] = k.split('/');
+    if (data[col]?.[id]?.deleted) delete data[col][id];
+  }
+  touch();
+  persist();
 }
 
 export function wipeLocal() {

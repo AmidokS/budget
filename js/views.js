@@ -12,6 +12,11 @@ import { upcomingEvents } from './extras.js';
 import { shopCard } from './shop.js';
 import { donut, bars, dayBars } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
+import { salaryPlanCard, moneyDateCard, splitCard, cushionCard, envelopesCard, netWorthCard, fairShareCard, goalHint, weekView } from './plan-views.js';
+import { goalKind, hourlyRate, categoryKind } from './plan.js';
+import { importView } from './import-view.js';
+import { backupsList, REASONS } from './backup.js';
+import { NOTIFY_TYPES, notifyAvailable, notifySettings, nextReminderText, notificationsAllowed } from './notify.js';
 import {
   esc, money, moneyIn, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shiftMonth, daysInMonth,
   dayTitle, shortDate, pct, plural, monthShort, parseDate, monthGen, weekdayName, today, addDays,
@@ -40,7 +45,7 @@ export function bar(value, max, { warnAt = 0.85, thin = false, color = '' } = {}
 }
 
 /** Большая цифра: «420 zł» со знаком валюты помельче. */
-function heroNum(pln, cls = '') {
+export function heroNum(pln, cls = '') {
   const s = money(pln, { compact: Math.abs(toDisplay(pln)) >= 1000 });
   const sign = currencySign();
   const numPart = s.replace(` ${sign}`, '');
@@ -162,8 +167,11 @@ function homeMe(meId) {
       <button class="chip ${ps.balance <= 0 ? 'warn' : ''}" data-action="pocketTopup"><span class="dot"></span>🎈 Пополнить из котла</button>
       ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
       ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : ''}
+      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
+    ${salaryPlanCard(meId)}
+    ${moneyDateCard()}
     ${recapCard()}
     ${shopCard()}
     ${upcomingCard(meId)}
@@ -208,17 +216,14 @@ function homeCommon() {
   const potBal = store.potBalance();
   const spentShared = store.sharedSpent(mk);
   const prevShared = store.sharedSpent(shiftMonth(mk, -1));
-  const { people } = store.shared();
   // Подсказку «в котле минус» не дублируем — это и так видно крупно сверху
   const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon) && !x.text.startsWith('В общем котле минус')) || null;
   const loans = store.loans().filter((l) => !store.loanState(l).done);
   const nextLoan = loans.map((l) => ({ l, st: store.loanState(l) })).sort((a, b) => a.st.next.localeCompare(b.st.next))[0];
   const sharedTx = store.inMonth(store.list('transactions'), mk).filter((t) => t.type === 'expense' && store.scopeOf(t) === 'shared');
   const top = store.byCategory(sharedTx, 'expense').slice(0, 4);
-  const paid = {};
-  for (const t of sharedTx) paid[t.person] = (paid[t.person] || 0) + t.amount;
   const topMax = top[0]?.total || 1;
-  const goals = store.goals().filter((g) => store.goalSaved(g) < g.target);
+  const goals = store.goals().filter((g) => !g.done && store.goalSaved(g) < g.target);
   const perDay = spentShared / Math.max(1, new Date().getDate());
   const potDays = potBal > 0 && perDay > 0 ? Math.round(potBal / perDay) : null;
 
@@ -239,8 +244,7 @@ function homeCommon() {
     </div>
     ${shopCard()}
     ${insightCard(ins)}
-    ${sharedTx.length ? card(`Кто платил за общее · ${monthTitle(mk).toLowerCase()}`, '', `<div class="people">${people.map((p) => `
-      <div class="person"><b>${esc(p.name)}</b>${bar(paid[p.id] || 0, Math.max(1, ...Object.values(paid)), { warnAt: 2, thin: true })}<span class="num">${money(paid[p.id] || 0, { compact: true })}</span></div>`).join('')}</div>`) : ''}
+    ${sharedTx.length ? fairShareCard(mk) : ''}
     ${top.length ? card('Общие траты', `<button class="link" data-action="tab" data-tab="analytics">Анализ</button>`, top.map((c) => `
       <div><div class="row between small" style="margin-bottom:6px"><span>${esc(c.cat.icon)} ${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></div>${bar(c.total, topMax, { warnAt: 2, thin: true })}</div>`).join('')) : ''}
     ${loans.length ? card('Кредиты', `<button class="link" data-action="tab" data-tab="money">Все</button>`, loans.map(loanRow).join(''), { tight: true }) : ''}
@@ -256,8 +260,9 @@ function loanRow(l) {
 
 function goalRow(g) {
   const s = store.goalSaved(g);
+  const hint = goalHint(g);
   return `<button class="item" data-action="goalIn" data-id="${g.id}"><span class="em sm">${esc(g.icon || '🎯')}</span>
-    <span class="t"><b>${esc(g.name)}</b>${bar(s, g.target, { warnAt: 2, thin: true })}</span>
+    <span class="t"><b>${esc(g.name)}</b>${bar(s, g.target, { warnAt: 2, thin: true })}${hint ? `<small>${esc(hint)}</small>` : ''}</span>
     <span class="v num">${pct(s, g.target)}%<small>${money(s, { compact: true })}</small></span></button>`;
 }
 
@@ -303,11 +308,13 @@ export function opsView() {
 
 // ---------- Деньги: кошельки, кредиты, цели ----------
 
+export { weekView };
+
 export function moneyView() {
   const ws = store.wallets();
   const total = ws.reduce((s, w) => s + store.walletBalance(w.id), 0);
   const loans = store.loans();
-  const goals = store.goals();
+  const goals = store.goals().filter((g) => goalKind(g) === 'goal');
   const debt = loans.reduce((s, l) => s + store.loanState(l).left, 0);
   return `<div class="view">
     <div class="hero">
@@ -315,9 +322,11 @@ export function moneyView() {
       ${heroNum(total, total < 0 ? 'neg' : '')}
       <div class="hero-sub">${debt ? `долг по кредитам ${money(debt, { compact: true })}` : 'во всех кошельках'}</div>
     </div>
-    <div class="chips">
+    <div class="chips scroll">
       <button class="chip" data-action="transfer">↔️ Перевод</button>
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
+      <button class="chip" data-action="go" data-to="money/week">☕ Денежное свидание</button>
+      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
     </div>
     ${card('🎈 Карманные', '<button class="link" data-action="pocketTopup">Пополнить</button>', store.shared().people.map((p) => {
       const ps = store.pocketState(p.id, monthKey());
@@ -326,12 +335,15 @@ export function moneyView() {
         <span class="v num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance)}</span></button>`;
     }).join('') + '<p class="small dim" style="padding:2px 18px 12px">Нажмите на человека — откроется пополнение из общего котла и его лимит.</p>', { tight: true })}
     ${forecastCard()}
+    ${cushionCard()}
+    ${envelopesCard()}
     ${card('Кошельки', `<span class="row gap"><button class="link" data-action="walletOrder">Порядок</button><button class="link" data-action="newWallet">+ Добавить</button></span>`, ws.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span>
         <span class="t"><b>${esc(w.name)}</b><small>${w.owner === 'common' ? 'общий' : esc(store.personName(w.owner))}${w.kind === 'restricted' ? ' · только покупки' : ''}</small></span>
         <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true })}
     ${card('Кредиты', `<button class="link" data-action="newLoan">+ Добавить</button>`, loans.length ? loans.map(loanRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Добавьте кредит — приложение будет помнить о платежах и покажет, когда он закончится.</p>`, { tight: true })}
-    ${card('Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, подушка безопасности, ремонт — откладывайте понемногу.</p>`, { tight: true })}
+    ${card('Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, ноутбук, ремонт — укажите срок, и приложение посчитает, сколько откладывать в месяц.</p>`, { tight: true })}
+    ${netWorthCard()}
     ${subscriptionsCard()}
   </div>`;
 }
@@ -388,6 +400,7 @@ function analyticsMonth(modeChips) {
           <span class="t"><b>${esc(c.cat.name)}</b><small>${pct(c.total, total)}%${ch !== null && Math.abs(ch) >= 5 ? ` · <span class="${bad(ch) ? 'neg' : 'pos'}">${ch > 0 ? '↑' : '↓'}${Math.abs(ch)}%</span>` : ''}</small></span>
           <span class="v num">${money(c.total, { compact: true })}</span></button>`;
       }).join('')}</div>`) : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ничего нет`)}
+    ${type === 'expense' && scopeF === 'all' ? splitCard(ui.month) : ''}
     ${recapBtn}
     ${aiCard()}
     ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
@@ -438,6 +451,9 @@ export function settingsView(sub, syncState) {
   if (sub === 'budgets') return budgetsView();
   if (sub === 'recurring') return recurringView();
   if (sub === 'family') return familyView(syncState);
+  if (sub === 'import') return importView();
+  if (sub === 'backups') return backupsView();
+  if (sub === 'notify') return notifyView();
 
   const s = store.shared();
   const st = syncStatusText(syncState);
@@ -456,6 +472,7 @@ export function settingsView(sub, syncState) {
     ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
       ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:34px;height:34px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
       <p class="small dim">Числа месяца, когда обычно приходит зарплата. Приложение покажет, сколько дней до неё, и напомнит внести.</p>`)}
+    ${planCard(s)}
     ${workCard()}
     ${card('🚭 Без сигарет', '', `
       <div class="set-row"><span>Бросили</span><input class="mini-input" type="date" style="width:160px;color-scheme:dark" data-smoke="since" value="${s.smoke.since || ''}"></div>
@@ -465,12 +482,67 @@ export function settingsView(sub, syncState) {
       ${navRow('settings/categories', '🏷️', 'Категории', `${store.categories().length} шт.`)}
       ${navRow('settings/budgets', '📏', 'Лимиты', store.budgets().length ? `${store.budgets().length} шт.` : 'не заданы')}
       ${navRow('settings/recurring', '🔁', 'Регулярные операции', `${store.recurring().length} шт.`)}`, { tight: true })}
+    ${card('', '', `
+      ${navRow('settings/import', '📥', 'Импорт выписки из банка', 'CSV из mBank, PKO, ING, Revolut…')}
+      ${navRow('settings/backups', '🗂️', 'Резервные копии', backupSub())}
+      ${notifyAvailable() ? navRow('settings/notify', '🔔', 'Напоминания', notifySettings().on ? 'включены' : 'выключены') : ''}`, { tight: true })}
+    ${window.AndroidApp && !window.AndroidApp.version ? card('', '', `<a class="item" href="${APK_URL}"><span class="em sm">🤖</span><span class="t"><b>Обновите приложение для Android</b><small>Появятся напоминания и ввод голосом</small></span><span class="chev">${icon('download', 18)}</span></a>`, { tight: true }) : ''}
     ${card('Участники', '', s.people.map((p, i) => `<input class="input" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">`).join(''))}
     ${card('', '', `
-      <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Резервная копия</b><small>Скачать все данные</small></span></button>
+      <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Скачать все данные</b><small>Файл резервной копии</small></span></button>
       <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из резервной копии</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
-    ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=3" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
-    <div class="footer">Наш бюджет 3.3 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+    ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=4" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
+    <div class="footer">Наш бюджет 3.12 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+  </div>`;
+}
+
+const APK_URL = 'https://github.com/AmidokS/budget/releases/latest/download/nash-budget.apk';
+
+function planCard(s) {
+  const num = (v) => (v ? Math.round(toDisplay(v) * 100) / 100 : '');
+  return card('Планирование', '', `
+    <div class="set-row"><span>Общие траты делим</span><div class="seg">${[['equal', 'Поровну'], ['income', 'По доходу']].map(([v, l]) => `<button data-action="potMode" data-v="${v}" class="${s.potMode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="set-row"><span>«Подумать 48 ч» от, ${esc(currencySign())}</span><input class="mini-input num" inputmode="decimal" data-plan="coolOff" value="${num(s.coolOff) || 0}"></div>
+    <div class="set-row"><span>В подушку с зарплаты, %</span><input class="mini-input num" inputmode="numeric" data-plan="cushionPct" value="${s.cushionPct}"></div>
+    ${s.people.map((p) => {
+      const auto = hourlyRate(p.id);
+      return `<div class="set-row"><span>Час работы · ${esc(p.name)}, ${esc(currencySign())}</span><input class="mini-input num" inputmode="decimal" data-hourly="${p.id}" value="${num(s.hourly[p.id])}" placeholder="${auto?.auto ? `≈ ${num(auto.rate)}` : 'авто'}"></div>`;
+    }).join('')}
+    <p class="small dim">«По доходу» — честная доля в общих тратах пропорционально заработку. Крупную личную покупку от указанной суммы приложение предложит сначала отложить на 48 часов (0 — не предлагать). Час работы нужен, чтобы показывать цену в часах; пусто — посчитается по доходам.</p>`);
+}
+
+function backupSub() {
+  const at = Number(store.getLocal('backupAt')) || 0;
+  return at ? `последняя ${new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} · каждую неделю` : 'каждую неделю, автоматически';
+}
+
+function backupsView() {
+  const list = backupsList();
+  const fmt = (at) => new Date(at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return `<div class="view">${backBar('Резервные копии')}
+    <p class="lead">Раз в неделю приложение само сохраняет копию всех данных в памяти телефона и хранит последние 8. Если что-то случайно удалили или испортили — верните копию. Перед возвратом текущие данные тоже сохраняются.</p>
+    ${list === null ? '<div class="skel" style="height:120px;border-radius:26px"></div>'
+      : list.length ? card('', '', list.map((b) => `<div class="item">
+        <span class="em sm">🗂️</span>
+        <span class="t"><b>${fmt(b.at)}</b><small>${b.count} ${plural(b.count, 'операция', 'операции', 'операций')} · ${REASONS[b.reason] || ''}</small></span>
+        <button class="btn ghost sm" data-action="backupRestore" data-id="${b.id}">Вернуть</button>
+        <button class="icon-btn" data-action="backupDownload" data-id="${b.id}" aria-label="Скачать">${icon('download', 18)}</button>
+      </div>`).join(''), { tight: true })
+      : '<p class="lead center" style="padding:18px">Копий пока нет — первая появится автоматически.</p>'}
+    <button class="btn primary full" data-action="backupNow">Сделать копию сейчас</button>
+    <p class="small dim">Копии хранятся только на этом телефоне. Чтобы сохранить данные вне телефона — скачайте копию файлом.</p>
+  </div>`;
+}
+
+function notifyView() {
+  const s = notifySettings();
+  const allowed = notificationsAllowed();
+  return `<div class="view">${backBar('Напоминания')}
+    ${card('', '', `<div class="set-row"><span>Напоминания на этом телефоне</span><label class="switch"><input type="checkbox" data-notify-on ${s.on ? 'checked' : ''}><span></span></label></div>
+      ${s.on && !allowed ? '<p class="small warn-t">Android запретил уведомления для приложения — разрешите их в настройках телефона.</p>' : ''}
+      ${s.on ? `<p class="small dim">${esc(nextReminderText())}</p>` : '<p class="small dim">Приложение напомнит о платежах, зарплате, редких тратах и поводах для подарков — даже когда оно закрыто.</p>'}`)}
+    ${s.on ? card('О чём напоминать', '', NOTIFY_TYPES.map((t) => `<div class="set-row"><span>${t.label}<small class="dim" style="display:block;font-weight:500">${t.sub}</small></span><label class="switch"><input type="checkbox" data-notify-type="${t.k}" ${s.types[t.k] ? 'checked' : ''}><span></span></label></div>`).join('')) : ''}
+    ${s.on ? '<button class="btn ghost full" data-action="notifyTest">Проверить — прислать через 5 секунд</button>' : ''}
   </div>`;
 }
 
@@ -525,13 +597,34 @@ function familyView(syncState) {
       <div class="code-box">${esc(fid)}</div>
       <div class="row gap"><button class="btn ghost grow" data-action="copyFamily">${icon('copy', 18)} Скопировать</button><button class="btn primary grow" data-action="shareFamily">${icon('share', 18)} Пригласить</button></div>`)
       : card('Как это работает', '', `<p class="small muted">На одном телефоне создайте семью, на втором — введите код или откройте ссылку-приглашение. Без интернета всё работает, изменения отправятся позже.</p><button class="btn primary full" data-action="createFamily">Создать семью</button>`)}
+    ${fid ? devicesCard() : ''}
+    ${fid ? card('Безопасность', '', `<p class="small muted">Код семьи — это ключ к вашим данным. Если телефон потеряли или код попал к чужим, смените его: данные переедут под новый код, а старый перестанет работать. Второй телефон нужно будет подключить заново.</p>
+      <button class="btn ghost full" data-action="rotateFamily">🔑 Сменить код семьи</button>`) : ''}
     ${fid ? `<details class="card more"><summary>Другой код семьи или отключить</summary>${joinForm()}<button class="btn danger full" data-action="leaveFamily">Отключить синхронизацию</button></details>` : card('Уже есть код?', '', joinForm())}
   </div>`;
 }
 
+function devicesCard() {
+  const list = sync.devices();
+  if (!list.length) return '';
+  const mine = sync.deviceKey();
+  const ago = (ms) => {
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 60 * 6) return 'недавно';
+    const d = Math.round(m / 1440);
+    return d < 1 ? 'сегодня' : d === 1 ? 'вчера' : `${d} ${plural(d, 'день', 'дня', 'дней')} назад`;
+  };
+  const app = { android: 'приложение Android', pwa: 'на экране «Домой»', browser: 'браузер' };
+  return card('Устройства', '', list.map((d) => `<div class="item">
+      <span class="em sm">${d.app === 'android' ? '🤖' : /iPhone|iPad|Mac/.test(d.name) ? '🍏' : /Windows|Linux/.test(d.name) ? '💻' : '📱'}</span>
+      <span class="t"><b>${esc(d.name)}${d.id === mine ? ' · этот' : ''}</b><small>${esc(store.personName(d.person))} · ${app[d.app] || ''} · ${ago(d.seen || 0)}</small></span>
+      ${d.id === mine ? '' : `<button class="icon-btn" data-action="forgetDevice" data-id="${esc(d.id)}" aria-label="Убрать из списка">${icon('x', 16)}</button>`}
+    </div>`).join('') + '<p class="small dim" style="padding:2px 18px 12px">Чужое устройство в списке — смените код семьи ниже.</p>', { tight: true });
+}
+
 function categoriesView() {
   const block = (type, title) => card(title, `<button class="link" data-action="newCat" data-type="${type}">+ Добавить</button>`,
-    store.categories(type).map((c) => `<button class="item" data-action="editCat" data-id="${c.id}"><span class="em sm">${esc(c.icon)}</span><span class="t"><b>${esc(c.name)}</b>${type === 'expense' ? `<small>${c.scope === 'shared' ? 'обычно общее' : 'обычно личное'}</small>` : ''}</span><span class="chev">${icon('edit', 16)}</span></button>`).join(''), { tight: true });
+    store.categories(type).map((c) => `<button class="item" data-action="editCat" data-id="${c.id}"><span class="em sm">${esc(c.icon)}</span><span class="t"><b>${esc(c.name)}</b>${type === 'expense' ? `<small>${c.scope === 'shared' ? 'обычно общее' : c.scope === 'fixed' ? 'обязательное' : 'обычно личное'} · ${categoryKind(c) === 'need' ? 'необходимое' : 'желание'}</small>` : ''}</span><span class="chev">${icon('edit', 16)}</span></button>`).join(''), { tight: true });
   return `<div class="view">${backBar('Категории')}${block('expense', 'Расходы')}${block('income', 'Доходы')}</div>`;
 }
 

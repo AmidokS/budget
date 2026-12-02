@@ -1,113 +1,27 @@
-// Формы в шторках: операция, перевод, кошелёк, кредит, цель, категория, лимит, регулярная операция.
-// Все суммы вводятся в выбранной валюте и сохраняются в злотых.
+// Формы в шторках: операция, пополнение карманных, перевод, реакции.
+// Кошелёк, кредит и цели — в forms-money.js, категории, лимиты и регулярные операции — в forms-settings.js.
 
 import * as store from './store.js';
-import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
+import { openSheet, closeSheet, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
-import { payoffOptions, payoffAdvice } from './extras.js';
-import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, monthGen, monthTitle, weekdayName, shortDate, plural } from './utils.js';
+import { esc, money, today, addDays, parseAmount, currencySign, getCurrency, toBase, inputValue, shortDate } from './utils.js';
+import { readAmount, autosize, amountField, picks, peopleOptions, walletOptions, seg, bindSeg, SCOPES, radioValue, datePicks, bindDate, actions, shake, usageOrder, calcExpr, isExpr, quickSteps } from './form-kit.js';
+import { walletSheet, goalTransferSheet } from './forms-money.js';
+import { categorySheet } from './forms-settings.js';
+import { guessCategory, learnFrom } from './categorize.js';
+import { voiceAvailable, listen, parseVoice } from './voice.js';
+import { workTime } from './plan.js';
+import { thinkLater, salaryPlanSheet } from './plan-views.js';
 
-const EMOJIS = ['🛒', '🍽️', '☕', '🍔', '🚗', '⛽', '🚕', '🚌', '🏠', '💡', '💧', '📱', '🌐', '📺', '💊', '🏥', '🦷', '👕', '👟', '💄',
-  '💇', '🎬', '🎮', '🎵', '📚', '🎓', '🏋️', '⚽', '✈️', '🏖️', '🎁', '🎉', '🐶', '🐱', '👶', '🧸', '🧹', '🛋️', '🔧', '🚿',
-  '💼', '💻', '💰', '💳', '🏦', '📈', '🪙', '💵', '🎯', '❤️', '🍷', '🍕', '🥦', '🧾', '📦', '🛠️', '🌳', '🚲', '💍', '🌍'];
-const WALLET_EMOJIS = ['💳', '💵', '🫙', '🌍', '🏦', '🪙', '💰', '👛', '🐷', '🧧', '📱', '💶'];
-const GOAL_EMOJIS = ['🎯', '🏖️', '✈️', '🏠', '🚗', '💍', '👶', '🎓', '💻', '📱', '🛋️', '🎁', '🩺', '🛟', '🐶', '🎄'];
-
-// ---------- Общие куски ----------
-
-/** Сумма из поля (в выбранной валюте) → злотые. Если поле не трогали — прежняя сумма без округлений. */
-function readAmount(input, originalPln) {
-  if (originalPln && input.value === input.defaultValue) return originalPln;
-  const v = parseAmount(input.value);
-  return v > 0 ? toBase(v) : v;
-}
-
-/** Большое поле суммы растягивается по содержимому. */
-function autosize(input) {
-  const fit = () => { input.style.width = `${Math.max(1, input.value.length || input.placeholder.length) + 0.6}ch`; };
-  input.addEventListener('input', fit);
-  fit();
-}
-
-const amountField = (value, cls = '') => `<label class="amount-field ${cls}">
-  <input name="amount" inputmode="decimal" placeholder="0" value="${value || ''}" enterkeyhint="done" aria-label="Сумма">
-  <span class="cur">${esc(currencySign())}</span></label>`;
-
-/** Ряд «таблеток» с выбором одного варианта. */
-const picks = (name, options, selected) => `<div class="chips" role="radiogroup">${options.map((o) => `
-  <label class="pick"><input type="radio" name="${name}" value="${esc(o.v)}" ${o.v === selected ? 'checked' : ''} ${o.disabled ? 'disabled' : ''}><span>${o.label}</span></label>`).join('')}</div>`;
-
-const peopleOptions = () => store.shared().people.map((p) => ({ v: p.id, label: esc(p.name) }));
-const walletOptions = (filter = () => true) => store.wallets().filter(filter).map((w) => ({ v: w.id, label: `${esc(w.icon)} ${esc(w.name)}` }));
-
-const seg = (name, options, selected) => `<div class="seg full" data-seg="${name}">${options.map((o) => `<button type="button" data-v="${o.v}" class="${o.v === selected ? 'on' : ''}">${o.label}</button>`).join('')}</div>`;
-function bindSeg(body, name, onChange) {
-  body.querySelectorAll(`[data-seg="${name}"] button`).forEach((b) => b.addEventListener('click', () => {
-    body.querySelectorAll(`[data-seg="${name}"] button`).forEach((x) => x.classList.toggle('on', x === b));
-    onChange(b.dataset.v);
-  }));
-}
-/** Чья трата: общая (котёл), личная (из карманных), обязательная (моя, но не из карманных: аренда авто и т.п.). */
-const SCOPES = [{ v: 'shared', label: '🫙 Общая' }, { v: 'personal', label: '🎈 Личная' }, { v: 'fixed', label: '📌 Обязат.' }];
-const segValue = (body, name) => body.querySelector(`[data-seg="${name}"] button.on`)?.dataset.v;
-const radioValue = (form, name) => form.querySelector(`input[name="${name}"]:checked`)?.value;
-
-function datePicks(date) {
-  const isToday = date === today(), isYesterday = date === addDays(today(), -1);
-  return `<div class="chips">
-    <label class="pick"><input type="radio" name="dateQuick" value="${today()}" ${isToday ? 'checked' : ''}><span>Сегодня</span></label>
-    <label class="pick"><input type="radio" name="dateQuick" value="${addDays(today(), -1)}" ${isYesterday ? 'checked' : ''}><span>Вчера</span></label>
-    <label class="date-pick ${!isToday && !isYesterday ? 'on' : ''}">${icon('calendar', 16)}<input type="date" name="date" value="${date}" max="2100-12-31"></label>
-  </div>`;
-}
-function bindDate(form) {
-  const dateInput = form.date;
-  form.querySelectorAll('input[name=dateQuick]').forEach((r) => r.addEventListener('change', () => {
-    dateInput.value = r.value; dateInput.closest('.date-pick').classList.remove('on');
-  }));
-  dateInput.addEventListener('change', () => {
-    form.querySelectorAll('input[name=dateQuick]').forEach((r) => { r.checked = r.value === dateInput.value; });
-    dateInput.closest('.date-pick').classList.toggle('on', ![today(), addDays(today(), -1)].includes(dateInput.value));
-  });
-}
-
-const actions = (editing, label, delId) => `<div class="form-actions">
-  ${editing ? `<button type="button" class="btn danger" id="${delId}" aria-label="Удалить">${icon('trash', 20)}</button>` : ''}
-  <button class="btn primary grow" type="submit">${label}</button></div>`;
-
-function shake(field) { field.classList.add('shake'); setTimeout(() => field.classList.remove('shake'), 400); }
-
-function usageOrder(type) {
-  const since = addDays(today(), -120);
-  const counts = {};
-  for (const t of store.list('transactions')) if (t.type === type && t.date >= since) counts[t.categoryId] = (counts[t.categoryId] || 0) + 1;
-  return store.categories(type).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || (a.order ?? 999) - (b.order ?? 999));
-}
-
-const categoryGrid = (type, selected) => usageOrder(type).map((c) => `
-  <label class="cat-pick"><input type="radio" name="categoryId" value="${c.id}" ${c.id === selected ? 'checked' : ''}>
-    <span class="em">${esc(c.icon)}</span><span class="nm">${esc(c.name)}</span></label>`).join('')
-  + `<button type="button" class="cat-pick add" data-new-cat="${type}"><span class="em">${icon('plus', 20)}</span><span class="nm">Новая</span></button>`;
+export { calcExpr, formKit } from './form-kit.js';
+export * from './forms-money.js';
+export * from './forms-settings.js';
 
 // ---------- Операция: расход / доход ----------
 
-/** Сумма из выражения «86,40+12-5» (калькулятор в поле суммы). Только числа и + − × ÷ ( ). */
-export function calcExpr(str) {
-  const src = String(str || '').replace(/\s/g, '').replace(/,/g, '.').replace(/[×x*]/g, '*').replace(/[÷:/]/g, '/').replace(/[−–]/g, '-');
-  if (!src || /[^0-9.+\-*/()]/.test(src)) return NaN;
-  let i = 0;
-  const num = () => { const m = /^\d*\.?\d+|^\d+\.?/.exec(src.slice(i)); if (!m) return NaN; i += m[0].length; return parseFloat(m[0]); };
-  const factor = () => {
-    if (src[i] === '-') { i++; return -factor(); }
-    if (src[i] === '(') { i++; const v = expr(); if (src[i] === ')') i++; return v; }
-    return num();
-  };
-  const term = () => { let v = factor(); while (src[i] === '*' || src[i] === '/') { const op = src[i++]; const r = factor(); v = op === '*' ? v * r : v / r; } return v; };
-  const expr = () => { let v = term(); while (src[i] === '+' || src[i] === '-') { const op = src[i++]; const r = term(); v = op === '+' ? v + r : v - r; } return v; };
-  const v = expr();
-  return i === src.length && Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
-}
-const isExpr = (str) => /[+\-*/×÷:−–]/.test(String(str || '').replace(/^\s*-/, ''));
+/** Чему приложение научилось: магазин → категория (по своим операциям и исправлениям при импорте выписок). */
+export const learnedCategories = () => store.cached('learnedCats', () => learnFrom(store.list('transactions'), store.get('shared', 'merchants')?.map || {}));
+
 
 /** Недавние разные операции этого типа — чтобы повторить одним касанием. */
 function recentOps(type) {
@@ -160,8 +74,10 @@ export function transactionSheet(tx = null, preset = {}) {
     title: editing ? 'Операция' : 'Новая операция',
     body: `<form autocomplete="off" novalidate>
       ${seg('type', [{ v: 'expense', label: 'Расход' }, { v: 'income', label: 'Доход' }, ...(editing ? [] : [{ v: 'transfer', label: 'Перевод' }])], type)}
-      ${amountField(tx ? inputValue(tx.amount) : preset.amount, type)}
+      <div class="amount-row">${amountField(tx ? inputValue(tx.amount) : preset.amount, type)}
+        ${!editing && voiceAvailable() ? `<button type="button" class="icon-btn mic" id="txMic" aria-label="Сказать голосом">${icon('mic', 22)}</button>` : ''}</div>
       <div class="calc-row"><span class="calc-hint" id="calcHint"></span></div>
+      <div class="tx-hints" id="txHints"><span class="work-hint" id="workHint"></span>${!editing ? '<button type="button" class="chip sm" id="thinkChip" hidden>⏳ Подумать 48 часов</button>' : ''}</div>
       ${!editing ? `<div class="chips scroll recents" id="recents">${recentsHtml(type)}</div>` : ''}
       <div class="field"><div class="label">Категория</div><div class="cat-grid" id="catGrid">${grid(type, catId)}</div></div>
       <div class="field" id="scopeField" ${type === 'expense' ? '' : 'hidden'}>
@@ -275,12 +191,58 @@ export function transactionSheet(tx = null, preset = {}) {
         summary(); haptic();
       });
 
-      // --- комментарий: знакомый — подставим категорию
+      // --- комментарий: знакомый — подставим категорию; незнакомый магазин — угадаем по названию
       const byNote = notesIndex(type);
-      form.note.addEventListener('change', () => {
-        const prev = byNote.get(form.note.value.trim().toLowerCase());
-        if (prev && !catTouched) { pickCategory(prev.categoryId); if (prev.type === 'expense' && !scopeTouched) setScope(store.scopeOf(prev)); }
+      const guessFromNote = () => {
+        if (catTouched) return;
+        const note = form.note.value.trim();
+        const prev = byNote.get(note.toLowerCase());
+        if (prev) { pickCategory(prev.categoryId); if (prev.type === 'expense' && !scopeTouched) setScope(store.scopeOf(prev)); return; }
+        const g = note && guessCategory(note, type, store.categories(type), learnedCategories());
+        if (g) pickCategory(g.id);
+      };
+      form.note.addEventListener('change', guessFromNote);
+
+      // --- цена в часах работы и «подумать 48 часов» (крупная личная покупка)
+      const workHint = body.querySelector('#workHint');
+      const thinkChip = body.querySelector('#thinkChip');
+      const amountPln = () => { const v = isExpr(amount.value) ? calcExpr(amount.value) : parseAmount(amount.value); return v > 0 ? toBase(v) : 0; };
+      const hints = () => {
+        const v = amountPln();
+        const wt = type === 'expense' && v >= 20 ? workTime(v, radioValue(form, 'person')) : null;
+        workHint.textContent = wt ? `≈ ${wt.text} работы` : '';
+        const cool = store.shared().coolOff;
+        if (thinkChip) thinkChip.hidden = !(type === 'expense' && scope === 'personal' && cool > 0 && v >= cool);
+      };
+      amount.addEventListener('input', hints);
+      form.addEventListener('change', hints);
+      body.querySelectorAll('[data-seg] button').forEach((b) => b.addEventListener('click', () => setTimeout(hints)));
+      thinkChip?.addEventListener('click', () => {
+        const cat = store.get('categories', radioValue(form, 'categoryId'));
+        closeSheet(true);
+        thinkLater({ name: form.note.value.trim() || cat?.name || 'Покупка', price: amountPln() });
       });
+      hints();
+
+      // --- голосом: «Лидл восемьдесят шесть сорок»
+      const listenVoice = async () => {
+        const mic = body.querySelector('#txMic');
+        mic?.classList.add('on');
+        try {
+          const text = await listen();
+          if (!text) return;
+          const v = parseVoice(text);
+          if (v.type && v.type !== type) body.querySelector(`[data-seg="type"] button[data-v="${v.type}"]`)?.click();
+          if (v.amount) { amount.value = String(v.amount).replace('.', ','); amount.dispatchEvent(new Event('input')); }
+          if (v.note) { form.note.value = v.note; guessFromNote(); }
+          toast(`«${text}»`, { timeout: 2500 });
+          if (!v.amount) { shake(amount.closest('.amount-field')); amount.focus(); }
+        } catch (err) {
+          toast(err.message || 'Не получилось распознать', { type: 'error' });
+        } finally { mic?.classList.remove('on'); }
+      };
+      body.querySelector('#txMic')?.addEventListener('click', listenVoice);
+      if (preset.voice) setTimeout(listenVoice, 350);
 
       form.addEventListener('change', (e) => {
         if (e.target.name === 'person' && !editing) {
@@ -310,6 +272,10 @@ export function transactionSheet(tx = null, preset = {}) {
           createdAt: tx?.createdAt || Date.now(),
         });
         store.setLocal('lastType', type);
+        // пришла зарплата — сразу предложим распределить («сначала заплати себе»)
+        if (!editing && type === 'income' && categoryId === store.categoryId('income', 'Зарплата') && rec.date >= addDays(today(), -10)) {
+          closeSheet(true); celebrate(); salaryPlanSheet(rec); return;
+        }
         closeSheet();
         if (!editing) celebrate(); else haptic();
         checkBudget(rec);
@@ -481,408 +447,6 @@ export function transferSheet(tx = null, preset = {}) {
   });
 }
 
-// ---------- Кошелёк ----------
-
-/** Порядок кошельков: стрелками вверх/вниз, сохраняется для обоих. */
-export function walletOrderSheet() {
-  let ids = store.wallets().map((w) => w.id);
-  const row = (id, i) => {
-    const w = store.get('wallets', id);
-    return `<div class="order-row" data-id="${id}"><span class="em sm">${esc(w.icon)}</span><b class="grow">${esc(w.name)}</b>
-      <button type="button" class="icon-btn" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="Выше">↑</button>
-      <button type="button" class="icon-btn" data-mv="1" ${i === ids.length - 1 ? 'disabled' : ''} aria-label="Ниже">↓</button></div>`;
-  };
-  openSheet({
-    title: 'Порядок кошельков',
-    body: `<div class="order-list" id="orderList"></div>
-      <div class="form-actions"><button type="button" class="btn primary grow" id="orderSave">Готово</button></div>`,
-    onMount(body) {
-      const list = body.querySelector('#orderList');
-      const draw = () => { list.innerHTML = ids.map(row).join(''); };
-      draw();
-      list.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-mv]'); if (!b) return;
-        const i = ids.indexOf(b.closest('.order-row').dataset.id), j = i + Number(b.dataset.mv);
-        if (j < 0 || j >= ids.length) return;
-        [ids[i], ids[j]] = [ids[j], ids[i]];
-        haptic(); draw();
-      });
-      body.querySelector('#orderSave').addEventListener('click', () => {
-        ids.forEach((id, i) => { const w = store.get('wallets', id); if (w && w.order !== i) store.put('wallets', { ...w, order: i }); });
-        closeSheet(); toast('Порядок сохранён', { type: 'success' });
-      });
-    },
-  });
-}
-
-export function walletSheet(w = null) {
-  let chosen = w?.icon || '💳';
-  const isPot = w?.id === store.POT;
-  openSheet({
-    title: w ? 'Кошелёк' : 'Новый кошелёк',
-    body: `<form autocomplete="off">
-      <label class="field"><span class="label">${w ? 'Сколько на самом деле' : 'Сколько сейчас'}, ${esc(currencySign())}</span>
-        <input class="input num" name="balance" inputmode="decimal" value="${w ? inputValue(store.walletBalance(w.id)) || '0' : ''}" placeholder="0"></label>
-      <p class="hint">${w ? 'Поменяйте, если в приложении не та сумма, что на карте. Разница запишется как «⚖️ Корректировка» — это не доход и не расход.' : 'Текущий остаток — с него начнётся учёт.'}</p>
-      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(w?.name || '')}" placeholder="Карта, наличные…"></label>
-      ${isPot ? '' : `<div class="field"><div class="label">Чей</div>${picks('owner', [...peopleOptions(), { v: 'common', label: 'Общий' }], w?.owner || store.me())}</div>
-      <div class="field"><div class="label">Тип</div>${picks('kind', [{ v: 'card', label: 'Карта' }, { v: 'cash', label: 'Наличные' }, { v: 'restricted', label: 'Только покупки' }], w?.kind || 'card')}</div>`}
-      <div class="field"><div class="label">Значок</div><div class="emoji-grid">${WALLET_EMOJIS.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div></div>
-      ${actions(w && !isPot, 'Сохранить', 'wDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      body.querySelector('.emoji-grid').addEventListener('click', (e) => {
-        const b = e.target.closest('.emoji'); if (!b) return;
-        chosen = b.dataset.e; body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
-      });
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const name = form.name.value.trim();
-        if (!name) return;
-        const rec = store.put('wallets', { ...(w || {}), name, icon: chosen, owner: isPot ? 'common' : radioValue(form, 'owner'), kind: isPot ? 'pot' : radioValue(form, 'kind'), order: w?.order ?? 50 });
-        // новая сумма баланса → корректировка на разницу
-        const raw = form.balance.value.trim().replace(/^−/, '-');
-        const neg = raw.startsWith('-');
-        const target = raw ? (neg ? -1 : 1) * Math.abs(readAmount({ value: raw.replace(/^-/, ''), defaultValue: '' })) : null;
-        const cur = w ? store.walletBalance(w.id) : 0;
-        const untouched = w && form.balance.value === form.balance.defaultValue;
-        const diff = !untouched && target != null && Number.isFinite(target) ? Math.round((target - cur) * 100) / 100 : 0;
-        if (Math.abs(diff) >= 0.01) {
-          store.put('transactions', { type: 'adjust', wallet: rec.id, amount: diff, person: rec.owner === 'common' ? store.me() : rec.owner, date: today(), note: w ? 'Корректировка баланса' : 'Начальный остаток', createdAt: Date.now() });
-        }
-        closeSheet(); toast(Math.abs(diff) >= 0.01 ? `Баланс: ${money(target)}` : 'Кошелёк сохранён', { type: 'success' });
-      });
-      body.querySelector('#wDelete')?.addEventListener('click', async () => {
-        const used = store.list('transactions').some((t) => t.wallet === w.id || t.from === w.id || t.to === w.id);
-        if (await confirmDialog(used ? 'По кошельку есть операции — они останутся, но кошелёк пропадёт из списка.' : `Удалить «${w.name}»?`)) store.remove('wallets', w.id);
-      });
-    },
-  });
-}
-
-// ---------- Кредит ----------
-
-/** Таблица «если доплачивать»: на сколько раньше закроется кредит и сколько процентов сэкономится. */
-function payoffTable(loan) {
-  const opts = payoffOptions(loan);
-  const adv = payoffAdvice();
-  const row = (o) => `<div class="row between small" style="padding:7px 0;border-top:1px solid var(--line);gap:8px">
-    <span style="width:34%">${o.extra ? `+${money(o.extra, { compact: true })}/мес` : 'Как сейчас'}</span>
-    <span style="width:30%">${monthTitle(o.end.slice(0, 7)).toLowerCase().replace(/ \d{4}$/, '')} ${o.end.slice(0, 4)}</span>
-    <b class="${o.extra ? 'pos' : ''}" style="text-align:right">${o.extra ? `−${o.savedMonths} мес${loan.rate ? ` · −${money(o.savedInterest, { compact: true })}` : ''}` : `${o.months} мес`}</b></div>`;
-  return `<div class="field"><div class="label">Если доплачивать</div>
-    <div class="card" style="padding:4px 14px;gap:0;background:var(--card-hi)">${opts.map(row).join('')}</div>
-    <p class="hint">${loan.rate ? 'Справа — на сколько раньше закроется кредит и сколько процентов не придётся платить.' : 'Укажите ставку — покажу ещё и экономию на процентах.'}</p>
-    ${adv ? `<p class="hint">💡 Доплачивать выгоднее всего «${esc(adv.loan.name)}»: ${esc(adv.reason)}.</p>` : ''}</div>`;
-}
-
-export function loanSheet(loan = null) {
-  const st = loan ? store.loanState(loan) : null;
-  const rec = loan && store.get('recurring', 'rl_' + loan.id);
-  openSheet({
-    title: loan ? 'Кредит' : 'Новый кредит',
-    body: `<form autocomplete="off">
-      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(loan?.name || '')}" placeholder="Машина, телефон…"></label>
-      <label class="field"><span class="label">Остаток долга, ${esc(currencySign())}</span><input class="input num" name="left" inputmode="decimal" required value="${st ? inputValue(st.left) : ''}" placeholder="0"></label>
-      <div class="row gap">
-        <label class="field grow"><span class="label">Платёж в месяц</span><input class="input num" name="monthly" inputmode="decimal" required value="${loan ? inputValue(loan.monthly) : ''}" placeholder="0"></label>
-        <label class="field" style="width:110px"><span class="label">Число</span><input class="input num" name="day" inputmode="numeric" value="${loan?.day || 15}"></label>
-      </div>
-      <label class="field"><span class="label">Процентная ставка, % годовых (если знаете)</span><input class="input num" name="rate" inputmode="decimal" value="${loan?.rate ? String(loan.rate).replace('.', ',') : ''}" placeholder="например 9,9"></label>
-      ${loan && !st.done ? payoffTable(loan) : ''}
-      <div class="field"><div class="label">Чей кредит</div>${seg('scope', [{ v: 'shared', label: '🫙 Общий' }, { v: 'personal', label: '🎈 Личный' }], loan?.scope || 'shared')}</div>
-      <div class="field"><div class="label">Кто платит</div>${picks('person', peopleOptions(), loan?.person || store.me())}</div>
-      <div class="field"><div class="label">С какого кошелька</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), loan?.wallet || store.defaultWallet(store.me()))}</div>
-      <div class="field"><div class="set-row"><span>Добавлять платёж автоматически</span><label class="switch"><input type="checkbox" name="auto" ${!loan || rec?.active ? 'checked' : ''}><span></span></label></div></div>
-      ${st ? `<p class="hint">Осталось ${st.payments} платежей · последний примерно: ${monthTitle(st.endMonth).toLowerCase().replace(/ \d{4}$/, '')} ${st.endMonth.slice(0, 4)}</p>` : ''}
-      ${actions(!!loan, 'Сохранить', 'lDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const left = readAmount(form.left, st?.left);
-        const monthly = readAmount(form.monthly, loan?.monthly);
-        const day = Math.min(31, Math.max(1, Math.round(Number(form.day.value) || 1)));
-        if (!form.name.value.trim() || !(left >= 0) || !(monthly > 0)) { toast('Заполните название, остаток и платёж', { type: 'error' }); return; }
-        const data = {
-          ...(loan || {}), name: form.name.value.trim(), monthly, day, scope: segValue(body, 'scope'),
-          person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'), rate: parseAmount(form.rate.value) || 0,
-          total: Math.round((left + (loan ? store.loanPaid(loan) : 0)) * 100) / 100, paidBefore: 0,
-        };
-        const saved = store.put('loans', data);
-        const r = {
-          id: 'rl_' + saved.id, name: saved.name, type: 'expense', amount: monthly, categoryId: store.categoryId('expense', 'Кредиты'),
-          person: data.person, scope: data.scope, wallet: data.wallet, freq: 'monthly', day, loanId: saved.id,
-          active: form.auto.checked, nextDate: store.nextOccurrence({ freq: 'monthly', day }, addDays(today(), -1)),
-        };
-        if (form.auto.checked || rec) store.put('recurring', { ...(rec || {}), ...r, nextDate: rec && rec.day === day ? rec.nextDate : r.nextDate });
-        closeSheet(); toast('Кредит сохранён', { type: 'success' });
-      });
-      body.querySelector('#lDelete')?.addEventListener('click', async () => {
-        if (!await confirmDialog(`Удалить кредит «${loan.name}»? Уже внесённые платежи останутся в истории.`)) return;
-        store.remove('loans', loan.id);
-        if (rec) store.remove('recurring', rec.id);
-      });
-    },
-  });
-}
-
-// ---------- Категория ----------
-
-export function categorySheet(cat = null, type = 'expense', after) {
-  type = cat?.type || type;
-  let chosen = cat?.icon || EMOJIS[0];
-  openSheet({
-    title: cat ? 'Категория' : type === 'income' ? 'Новая категория дохода' : 'Новая категория расхода',
-    body: `<form autocomplete="off">
-      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(cat?.name || '')}" placeholder="Например: Кофе"></label>
-      ${type === 'expense' ? `<div class="field"><div class="label">Обычно это</div>${seg('scope', SCOPES, cat?.scope || 'personal')}<p class="hint" id="catScopeHint"></p></div>` : ''}
-      <div class="field"><div class="label">Значок</div><div class="emoji-grid">${EMOJIS.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div></div>
-      ${actions(!!cat, cat ? 'Сохранить' : 'Создать', 'catDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      if (!cat) setTimeout(() => form.name.focus(), 280);
-      const scopeHelp = { shared: 'Общая трата (квартира, продукты) — из общего котла, то есть из наших кошельков', personal: 'Тратится из карманных того, кто платит', fixed: 'Своя обязательная трата (аренда авто, телефон) — из своих денег, не из карманных' };
-      const setHelp = (v) => { const h = body.querySelector('#catScopeHint'); if (h) h.textContent = scopeHelp[v] || ''; };
-      setHelp(segValue(body, 'scope'));
-      bindSeg(body, 'scope', setHelp);
-      body.querySelector('.emoji-grid').addEventListener('click', (e) => {
-        const b = e.target.closest('.emoji'); if (!b) return;
-        chosen = b.dataset.e; body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
-      });
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const name = form.name.value.trim();
-        if (!name) return;
-        if (store.categories(type).some((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== cat?.id)) { toast('Такая категория уже есть', { type: 'error' }); return; }
-        // поменяли «Обычно это» — предложим переписать уже внесённые траты этой категории
-        const newScope = type === 'expense' ? segValue(body, 'scope') : null;
-        const oldScope = cat?.scope || 'personal';
-        if (cat && newScope && newScope !== oldScope) {
-          const old = store.list('transactions').filter((t) => t.type === 'expense' && t.categoryId === cat.id && store.scopeOf(t) !== newScope);
-          const one = old.length % 10 === 1 && old.length % 100 !== 11;
-          const label = { shared: one ? '🫙 общей' : '🫙 общими', personal: `${one ? '🎈 личной' : '🎈 личными'} — из карманных`, fixed: one ? '📌 обязательной' : '📌 обязательными' }[newScope];
-          if (old.length && await confirmDialog(`В «${cat.name}» уже ${plural(old.length, 'есть', 'есть', 'есть')} ${old.length} ${plural(old.length, 'трата', 'траты', 'трат')}. Сделать ${plural(old.length, 'её', 'их', 'их')} тоже ${label}?`,
-            { ok: 'Да, переделать', danger: false, title: 'Старые траты' })) {
-            old.forEach((t) => store.put('transactions', { ...t, scope: newScope }));
-          } else {
-            // «Нет»: у старых трат без своей отметки вид брался из категории — закрепим прежний,
-            // иначе они всё равно сменились бы вместе с категорией и пересчитались бы прошлые месяцы
-            old.filter((t) => !t.scope).forEach((t) => store.put('transactions', { ...t, scope: oldScope }));
-          }
-        }
-        const rec = store.put('categories', {
-          ...(cat || {}), id: cat?.id || store.categoryId(type, name), type, name, icon: chosen,
-          color: cat?.color || store.colorFor(name), order: cat?.order ?? 500, ...(type === 'expense' ? { scope: segValue(body, 'scope') } : {}),
-        });
-        closeSheet(true);
-        if (after) after(rec); else toast('Категория сохранена', { type: 'success' });
-      });
-      body.querySelector('#catDelete')?.addEventListener('click', async () => {
-        const used = store.list('transactions').filter((t) => t.categoryId === cat.id).length;
-        if (await confirmDialog(used ? `В категории ${used} операций. Они останутся как «Без категории».` : `Удалить «${cat.name}»?`)) store.remove('categories', cat.id);
-      });
-    },
-  });
-}
-
-// ---------- Цель ----------
-
-export function goalSheet(goal = null) {
-  let chosen = goal?.icon || '🎯';
-  openSheet({
-    title: goal ? 'Цель' : 'Новая цель',
-    body: `<form autocomplete="off">
-      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(goal?.name || '')}" placeholder="Отпуск, подушка безопасности…"></label>
-      <div class="row gap">
-        <label class="field grow"><span class="label">Нужно, ${esc(currencySign())}</span><input class="input num" name="target" inputmode="decimal" required value="${goal?.target ? inputValue(goal.target) : ''}" placeholder="0"></label>
-        <label class="field grow"><span class="label">Срок</span><input class="input" type="date" name="deadline" value="${goal?.deadline || ''}" style="color-scheme:dark"></label>
-      </div>
-      ${goal ? '' : `<label class="field"><span class="label">Уже отложено</span><input class="input num" name="initial" inputmode="decimal" placeholder="0"></label>`}
-      <div class="field"><div class="label">Значок</div><div class="emoji-grid">${GOAL_EMOJIS.map((e) => `<button type="button" class="emoji ${e === chosen ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div></div>
-      ${goal ? `<div class="row gap" style="margin-top:18px"><button type="button" class="btn ghost grow" id="gIn">Отложить</button><button type="button" class="btn ghost grow" id="gOut">Снять</button></div>` : ''}
-      ${actions(!!goal, goal ? 'Сохранить' : 'Создать цель', 'goalDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      body.querySelector('.emoji-grid').addEventListener('click', (e) => {
-        const b = e.target.closest('.emoji'); if (!b) return;
-        chosen = b.dataset.e; body.querySelectorAll('.emoji').forEach((x) => x.classList.toggle('on', x === b));
-      });
-      body.querySelector('#gIn')?.addEventListener('click', () => goalTransferSheet(goal, null, 'in'));
-      body.querySelector('#gOut')?.addEventListener('click', () => goalTransferSheet(goal, null, 'out'));
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const target = readAmount(form.target, goal?.target);
-        if (!form.name.value.trim() || !(target > 0)) { toast('Укажите название и сумму', { type: 'error' }); return; }
-        store.put('goals', {
-          ...(goal || {}), name: form.name.value.trim(), target, deadline: form.deadline.value, icon: chosen,
-          initial: goal ? goal.initial || 0 : readAmount(form.initial) || 0, createdAt: goal?.createdAt || Date.now(),
-        });
-        closeSheet(); toast(goal ? 'Цель сохранена' : 'Цель создана', { type: 'success' });
-      });
-      body.querySelector('#goalDelete')?.addEventListener('click', async () => {
-        const saved = store.goalSaved(goal);
-        if (!await confirmDialog(saved > 0 ? `В цели ${money(saved)}. Отложенное вернётся в кошельки.` : `Удалить цель «${goal.name}»?`)) return;
-        for (const t of store.list('transactions')) if (t.type === 'goal' && t.goalId === goal.id) store.remove('transactions', t.id);
-        store.remove('goals', goal.id);
-      });
-    },
-  });
-}
-
-/** Быстрые суммы для цели — круглые числа в выбранной валюте. */
-const quickSteps = () => ({ UAH: [500, 1000, 2000, 5000], USD: [10, 25, 50, 100], EUR: [10, 25, 50, 100] }[getCurrency()] || [50, 100, 200, 500]);
-
-export function goalTransferSheet(goal, tx = null, direction = 'in') {
-  if (!goal && !tx) return;
-  const editing = !!tx;
-  let dir = tx ? (tx.amount >= 0 ? 'in' : 'out') : direction;
-  const saved = goal ? store.goalSaved(goal) : 0;
-  openSheet({
-    title: goal ? `${goal.icon || '🎯'} ${goal.name}` : 'Копилка',
-    body: `<form autocomplete="off" novalidate>
-      ${goal ? `<p class="lead center">Накоплено ${money(saved)} из ${money(goal.target)}</p>` : ''}
-      ${seg('dir', [{ v: 'in', label: 'Отложить' }, { v: 'out', label: 'Снять' }], dir)}
-      ${amountField(tx ? inputValue(Math.abs(tx.amount)) : '')}
-      ${goal && !editing ? `<div class="chips" style="justify-content:center" id="quick">
-        ${quickSteps().map((v) => `<button type="button" class="chip" data-v="${v}">${v} ${esc(currencySign())}</button>`).join('')}
-        ${goal.target - saved > 0 ? `<button type="button" class="chip" data-v="${inputValue(goal.target - saved).replace(',', '.')}">Всё до цели</button>` : ''}
-      </div>` : ''}
-      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), tx?.wallet || store.defaultWallet(store.me()))}</div>
-      <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), tx?.person || store.me())}</div>
-      ${actions(editing, editing ? 'Сохранить' : 'Готово', 'gtDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      autosize(form.amount);
-      if (!editing) setTimeout(() => form.amount.focus(), 280);
-      bindSeg(body, 'dir', (v) => { dir = v; });
-      body.querySelector('#quick')?.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-v]');
-        if (b) { form.amount.value = String(b.dataset.v).replace('.', ','); form.amount.dispatchEvent(new Event('input')); }
-      });
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const v = readAmount(form.amount, tx ? Math.abs(tx.amount) : 0);
-        if (!(v > 0)) { form.amount.focus(); shake(form.amount.closest('.amount-field')); return; }
-        const current = tx ? saved - tx.amount : saved;
-        if (goal && dir === 'out' && v > current + 0.001) { toast(`В цели только ${money(current)}`, { type: 'error' }); return; }
-        store.put('transactions', {
-          ...(tx || {}), type: 'goal', goalId: goal?.id || tx?.goalId || null, amount: dir === 'in' ? v : -v,
-          wallet: radioValue(form, 'wallet'), person: radioValue(form, 'person'), date: tx?.date || today(), createdAt: tx?.createdAt || Date.now(), note: tx?.note || '',
-        });
-        closeSheet();
-        const after = goal ? store.goalSaved(goal) : 0;
-        if (goal && dir === 'in' && after >= goal.target && saved < goal.target) { celebrate(true); toast(`🎉 Цель «${goal.name}» достигнута!`, { type: 'success', timeout: 6000 }); }
-        else if (!editing) celebrate(); else haptic();
-      });
-      body.querySelector('#gtDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
-    },
-  });
-}
-
-// ---------- Лимит ----------
-
-export function budgetSheet(budget = null) {
-  const used = new Set(store.budgets().map((b) => b.categoryId));
-  const cats = store.categories('expense').filter((c) => !used.has(c.id) || c.id === budget?.categoryId);
-  openSheet({
-    title: budget ? 'Лимит' : 'Новый лимит на месяц',
-    body: `<form autocomplete="off">
-      <label class="field"><span class="label">Категория</span><select class="input" name="categoryId" ${budget ? 'disabled' : ''}>
-        ${cats.map((c) => `<option value="${c.id}" ${c.id === budget?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select></label>
-      <label class="field"><span class="label">Сумма в месяц, ${esc(currencySign())}</span><input class="input num" name="limit" inputmode="decimal" required value="${budget?.limit ? inputValue(budget.limit) : ''}" placeholder="0"></label>
-      ${actions(!!budget, 'Сохранить', 'bDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      setTimeout(() => form.limit.focus(), 280);
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const limit = readAmount(form.limit, budget?.limit);
-        if (!(limit > 0)) return;
-        const categoryId = budget?.categoryId || form.categoryId.value;
-        if (!categoryId) return;
-        store.put('budgets', { id: budget?.id || 'b_' + categoryId, categoryId, limit });
-        closeSheet(); toast('Лимит сохранён', { type: 'success' });
-      });
-      body.querySelector('#bDelete')?.addEventListener('click', () => { store.remove('budgets', budget.id); closeSheet(); });
-    },
-  });
-}
-
-// ---------- Регулярная операция ----------
-
-export function recurringSheet(r = null) {
-  let type = r?.type || 'expense';
-  const d = new Date();
-  openSheet({
-    title: r ? 'Регулярная операция' : 'Новая регулярная операция',
-    body: `<form autocomplete="off">
-      ${seg('type', [{ v: 'expense', label: 'Расход' }, { v: 'income', label: 'Доход' }], type)}
-      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(r?.name || '')}" placeholder="Аренда, Netflix…"></label>
-      <label class="field"><span class="label">Сумма, ${esc(currencySign())}</span><input class="input num" name="amount" inputmode="decimal" required value="${r ? inputValue(r.amount) : ''}" placeholder="0"></label>
-      <label class="field"><span class="label">Категория</span><select class="input" name="categoryId"></select></label>
-      <div class="row gap">
-        <label class="field grow"><span class="label">Повтор</span><select class="input" name="freq">
-          <option value="monthly" ${!r || r.freq === 'monthly' ? 'selected' : ''}>Каждый месяц</option>
-          <option value="weekly" ${r?.freq === 'weekly' ? 'selected' : ''}>Каждую неделю</option>
-          <option value="biweekly" ${r?.freq === 'biweekly' ? 'selected' : ''}>Каждые 2 недели</option>
-          <option value="yearly" ${r?.freq === 'yearly' ? 'selected' : ''}>Каждый год</option></select></label>
-        <label class="field" style="width:100px" data-for="monthly yearly"><span class="label">Число</span>
-          <select class="input" name="day">${Array.from({ length: 31 }, (_, i) => `<option ${(r?.day || d.getDate()) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
-      </div>
-      <div class="row gap">
-        <label class="field grow" data-for="yearly"><span class="label">Месяц</span>
-          <select class="input" name="month">${Array.from({ length: 12 }, (_, i) => `<option value="${i}" ${(r?.month ?? d.getMonth()) === i ? 'selected' : ''}>${monthGen(i)}</option>`).join('')}</select></label>
-        <label class="field grow" data-for="biweekly"><span class="label">Ближайшая оплата</span>
-          <input class="input" type="date" name="start" value="${r?.start || today()}"></label>
-        <label class="field grow" data-for="weekly"><span class="label">День недели</span>
-          <select class="input" name="weekday">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<option value="${i}" ${(r?.weekday ?? 1) === i ? 'selected' : ''}>${weekdayName(i)}</option>`).join('')}</select></label>
-      </div>
-      <div class="field" id="recScope" ${type === 'expense' ? '' : 'hidden'}><div class="label">Чья трата</div>${seg('scope', SCOPES, r?.scope || 'shared')}</div>
-      <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), r?.person && r.person !== store.COMMON ? r.person : store.me())}</div>
-      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), r?.wallet || store.defaultWallet(store.me()))}</div>
-      <p class="hint" id="recNext"></p>
-      ${actions(!!r, 'Сохранить', 'rDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      const fillCats = () => { form.categoryId.innerHTML = store.categories(type).map((c) => `<option value="${c.id}" ${c.id === r?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join(''); };
-      const calcNext = () => store.nextOccurrence({ freq: form.freq.value, day: form.day.value, weekday: form.weekday.value, month: form.month.value, start: form.start.value }, addDays(today(), -1));
-      const sync = () => {
-        body.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(form.freq.value); });
-        body.querySelector('#recNext').textContent = `Ближайшая: ${shortDate(calcNext())}. Добавится сама, когда откроете приложение.`;
-      };
-      fillCats(); sync();
-      bindSeg(body, 'type', (v) => { type = v; fillCats(); body.querySelector('#recScope').hidden = type !== 'expense'; });
-      form.addEventListener('change', sync);
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const amount = readAmount(form.amount, r?.amount);
-        if (!form.name.value.trim() || !(amount > 0)) { toast('Укажите название и сумму', { type: 'error' }); return; }
-        const rec = {
-          ...(r || {}), name: form.name.value.trim(), type, amount, categoryId: form.categoryId.value,
-          person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'), scope: type === 'expense' ? segValue(body, 'scope') : null,
-          freq: form.freq.value, day: Number(form.day.value), weekday: Number(form.weekday.value), month: Number(form.month.value), active: r?.active ?? true,
-          start: form.freq.value === 'biweekly' ? form.start.value || today() : null,
-        };
-        if (!r || ['freq', 'day', 'weekday', 'month', 'start'].some((k) => (r[k] ?? null) !== rec[k])) rec.nextDate = calcNext();
-        store.put('recurring', rec);
-        store.runRecurring();
-        closeSheet(); toast('Сохранено', { type: 'success' });
-      });
-      body.querySelector('#rDelete')?.addEventListener('click', async () => {
-        if (await confirmDialog(`Удалить «${r.name}»? Уже созданные операции останутся.`)) store.remove('recurring', r.id);
-      });
-    },
-  });
-}
-
 
 // ---------- Реакции и комментарии к операции ----------
 
@@ -919,6 +483,3 @@ export function bindReactions(body, tx) {
   body.querySelector('#reactSend')?.addEventListener('click', send);
   text?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
 }
-
-/** Помощники форм — для окон из других модулей (желания). */
-export const formKit = { seg, bindSeg, segValue, picks, radioValue, amountField, autosize, readAmount, actions, shake, peopleOptions, walletOptions };

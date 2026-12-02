@@ -3,7 +3,9 @@
 // Ответ сохраняется в общих данных семьи, поэтому второй телефон видит тот же разбор без нового запроса.
 
 import * as store from './store.js';
-import { monthKey, shiftMonth, daysInMonth, hash } from './utils.js';
+import { monthKey, shiftMonth, daysInMonth, hash, today } from './utils.js';
+import { weekSummary, goalPlan, cushionState, goalKind } from './plan.js';
+import { upcomingEvents } from './extras.js';
 
 const ENDPOINT = 'https://budget-ai.aalimhul.workers.dev/review';
 const round = (n) => Math.round(n);
@@ -44,15 +46,62 @@ export function buildSummary(mk = monthKey()) {
 
 export const savedReview = (mk = monthKey()) => store.get('shared', 'ai_' + mk);
 
-export async function requestReview(mk = monthKey()) {
+async function ask(summary) {
   // Сам код семьи не отправляем — только его отпечаток
   const family = 'h_' + hash(store.getLocal('familyId') || store.getLocal('deviceId') || 'local') + hash(String(store.getLocal('deviceId')));
   const res = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ family, summary: buildSummary(mk) }),
+    body: JSON.stringify({ family, summary }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.text) throw new Error(data.error || `Ошибка ${res.status}`);
+  return data;
+}
+
+export async function requestReview(mk = monthKey()) {
+  const data = await ask(buildSummary(mk));
   return store.put('shared', { id: 'ai_' + mk, text: data.text, at: Date.now(), model: data.model });
+}
+
+// ---------- Итоги недели (для «денежного свидания») ----------
+
+/** Сводка недели: траты по категориям и людям, карманные, что впереди, цели. Без комментариев к операциям. */
+export function buildWeekSummary(start) {
+  const s = weekSummary(start);
+  const { people } = store.shared();
+  const mk = monthKey();
+  const name = (id) => store.personName(id);
+  const cs = cushionState();
+  const t = today();
+  return {
+    period: 'week',
+    today: t,
+    people: people.map((p) => p.name),
+    week: {
+      from: s.start, to: s.end, expense: round(s.expense), previousWeekExpense: round(s.prevExpense), income: round(s.income),
+      sharedExpense: round(s.shared), operations: s.count,
+      personal: Object.fromEntries(s.personal.map((p) => [p.name, round(p.amount)])),
+      byCategory: Object.fromEntries(s.byCategory.map((c) => [c.cat.name, round(c.total)])),
+      biggest: s.biggest ? { category: store.categoryOf(s.biggest).name, amount: round(s.biggest.amount) } : null,
+    },
+    pocket: Object.fromEntries(people.map((p) => {
+      const ps = store.pocketState(p.id, mk);
+      return [name(p.id), { limit: round(ps.limit), spentThisMonth: round(ps.spent), canStillSpend: round(ps.canSpend) }];
+    })),
+    upcoming: upcomingEvents(10).filter((e) => e.kind !== 'salary' && e.amount < 0).slice(0, 10)
+      .map((e) => ({ name: String(e.label || 'платёж').slice(0, 40), amount: round(-e.amount), date: e.date })),
+    goals: store.goals().filter((g) => !g.done).slice(0, 8).map((g) => {
+      const p = goalPlan(g);
+      return { name: String(g.name).slice(0, 40), kind: goalKind(g), saved: round(p.saved), target: round(p.target), perMonth: p.perMonth == null ? null : round(p.perMonth), due: p.due || null };
+    }),
+    cushionMonths: cs.months,
+  };
+}
+
+export const savedWeekReview = (start) => store.get('shared', 'ai_w_' + start);
+
+export async function requestWeekReview(start) {
+  const data = await ask(buildWeekSummary(start));
+  return store.put('shared', { id: 'ai_w_' + start, text: data.text, at: Date.now(), model: data.model });
 }

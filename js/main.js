@@ -4,7 +4,7 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, registerActions, toast, confirmDialog, icon, closeSheet } from './ui.js';
 import * as forms from './forms.js';
-import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar } from './views.js';
+import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar, weekView } from './views.js';
 import { forecastView } from './views-more.js';
 import { wishesView, wishSheet, hydratePhotos } from './wishes.js';
 import { initGestures } from './gestures.js';
@@ -12,7 +12,12 @@ import { openRecap } from './recap.js';
 import * as shop from './shop.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
-import { requestReview } from './ai.js';
+import { requestReview, requestWeekReview } from './ai.js';
+import * as planViews from './plan-views.js';
+import { weekStart, weekStreak } from './plan.js';
+import { bindImport } from './import-view.js';
+import { autoBackup, makeBackup, restoreBackup, downloadBackup } from './backup.js';
+import { scheduleReminders, scheduleSoon, setNotifySettings, enableNotifications } from './notify.js';
 import { fetchPayout, refreshWork } from './work.js';
 import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase, inputValue } from './utils.js';
 
@@ -37,7 +42,11 @@ const route = () => {
 
 // ---------- Отрисовка ----------
 
+let renderPending = false;
 function render() {
+  // Свёрнутое приложение не перерисовываем (синхронизация может прислать много изменений) — один раз при возврате
+  if (document.hidden) { renderPending = true; return; }
+  renderPending = false;
   const { page, sub } = route();
   const view = document.getElementById('view');
   const active = document.activeElement;
@@ -50,7 +59,7 @@ function render() {
     case 'analytics': html = analyticsView(); break;
     case 'wishes': html = wishesView(); break;
     case 'shop': html = shop.shopView(); break;
-    case 'money': html = sub === 'forecast' ? forecastView() : moneyView(); break;
+    case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
@@ -73,6 +82,7 @@ function render() {
     if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch { /* не текст */ } }
   }
   bindViewInputs(view);
+  bindImport(view);
 }
 
 function renderTopbar() {
@@ -102,6 +112,26 @@ function bindViewInputs(view) {
     const v = parseAmount(inp.value) || 0;
     ui.fc = { ...(ui.fc || { days: 90 }), [inp.dataset.fc]: inp.dataset.fc === 'save' ? toBase(v) : Math.max(0, Math.min(90, v)) };
     render();
+  }));
+  view.querySelectorAll('[data-plan]').forEach((inp) => inp.addEventListener('change', () => {
+    const k = inp.dataset.plan;
+    const v = parseAmount(inp.value || '0');
+    if (!(v >= 0)) { toast('Введите число', { type: 'error' }); return; }
+    store.setShared({ [k]: k === 'cushionPct' ? Math.min(100, Math.round(v)) : toBase(v) });
+    toast('Сохранено', { type: 'success' });
+  }));
+  view.querySelectorAll('[data-hourly]').forEach((inp) => inp.addEventListener('change', () => {
+    const v = inp.value.trim() ? parseAmount(inp.value) : 0;
+    if (!(v >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
+    store.setShared({ hourly: { ...store.shared().hourly, [inp.dataset.hourly]: toBase(v) } });
+    toast('Сохранено', { type: 'success' });
+  }));
+  view.querySelector('[data-notify-on]')?.addEventListener('change', (e) => {
+    if (e.target.checked) { const n = enableNotifications(); toast(n ? `Напоминаний на месяц вперёд: ${n}` : 'Включено', { type: 'success' }); } else { setNotifySettings({ on: false }); scheduleReminders(); }
+  });
+  view.querySelectorAll('[data-notify-type]').forEach((inp) => inp.addEventListener('change', () => {
+    setNotifySettings({ types: { [inp.dataset.notifyType]: inp.checked } });
+    scheduleReminders();
   }));
   view.querySelectorAll('[data-payday]').forEach((inp) => inp.addEventListener('change', () => {
     const v = Math.round(Number(inp.value));
@@ -278,11 +308,74 @@ registerActions({
     if (ok) { sync.leaveFamily(); render(); }
   },
   exportJson: () => download(`budget-backup-${today()}.json`, store.exportJSON()),
+
+  // ---------- Планирование ----------
+  canBuy: () => planViews.canBuySheet(),
+  salaryPlan: ({ id }) => planViews.salaryPlanSheet(id),
+  splitInfo: () => planViews.splitInfoSheet(),
+  potModeInfo: () => planViews.potModeSheet(),
+  potMode: ({ v }) => store.setShared({ potMode: v }),
+  newCushion: () => forms.goalSheet(null, { kind: 'cushion' }),
+  newEnvelope: () => forms.goalSheet(null, { kind: 'sinking' }),
+  envelopePay: ({ id }) => planViews.envelopePaySheet(store.get('goals', id)),
+  weekShift: ({ d }) => {
+    const next = addDays(ui.week || planViews.dateWeek(), Number(d));
+    if (next <= weekStart()) { ui.week = next; render(); }
+  },
+  weekDone: ({ k }) => {
+    store.put('shared', { id: 'week_' + k, kind: 'week', at: Date.now(), by: store.me() });
+    fx.celebrate(true);
+    const n = weekStreak(k);
+    toast(n > 1 ? `Свидание проведено — ${n} недели подряд 🔥` : 'Свидание проведено 👏 До следующего воскресенья!', { type: 'success', timeout: 5000 });
+  },
+  aiWeek: async ({ k }) => {
+    if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }
+    ui.aiLoading = true; render();
+    try { await requestWeekReview(k); } catch (e) { toast('Не получилось: ' + e.message, { type: 'error' }); }
+    ui.aiLoading = false; render();
+  },
+
+  // ---------- Резервные копии ----------
+  backupNow: async () => {
+    try { const b = await makeBackup('manual'); toast(`Копия сохранена: ${b.count} операций`, { type: 'success' }); render(); } catch (e) { toast('Не получилось: ' + e.message, { type: 'error' }); }
+  },
+  backupRestore: async ({ id }) => {
+    if (!await confirmDialog('Данные вернутся к состоянию этой копии — на обоих телефонах. Текущие данные сначала сохранятся отдельной копией, так что можно будет передумать.', { ok: 'Вернуть', danger: false, title: 'Вернуть копию?' })) return;
+    try { const n = await restoreBackup(id); toast(n ? `Готово, изменений: ${n}` : 'Данные и так совпадают с копией', { type: 'success' }); } catch (e) { toast(e.message, { type: 'error' }); }
+  },
+  backupDownload: async ({ id }) => { try { await downloadBackup(id); } catch (e) { toast(e.message, { type: 'error' }); } },
+
+  // ---------- Напоминания ----------
+  notifyTest: () => {
+    try {
+      window.AndroidApp.testReminder?.('🔔 Проверка', 'Напоминания работают. Так будут приходить платежи, зарплата и поводы.');
+      toast('Через 5 секунд придёт уведомление');
+    } catch { toast('Обновите приложение для Android', { type: 'error' }); }
+  },
+
+  // ---------- Семья: устройства и смена кода ----------
+  forgetDevice: async ({ id }) => {
+    if (!await confirmDialog('Устройство пропадёт из списка, но доступ у него останется, пока у него есть код семьи. Чтобы закрыть доступ — смените код.', { ok: 'Убрать', title: 'Убрать из списка?' })) return;
+    store.remove('shared', id);
+  },
+  rotateFamily: async () => {
+    if (!await confirmDialog('Данные переедут под новый код, старый перестанет работать. Второй телефон отключится — его нужно будет подключить заново по новой ссылке. Перед этим сохранится резервная копия.', { ok: 'Сменить код', danger: false, title: 'Сменить код семьи?' })) return;
+    try {
+      await makeBackup('manual');
+      toast('Переносим данные…', { timeout: 8000 });
+      await sync.rotateFamily();
+      sync.registerDevice();
+      toast('Код сменён. Отправьте приглашение второму телефону', { type: 'success', timeout: 8000, action: 'Пригласить', onAction: () => document.querySelector('[data-action="shareFamily"]')?.click() });
+      render();
+    } catch (e) { toast('Не получилось: ' + e.message, { type: 'error', timeout: 6000 }); }
+  },
 });
 
 // ---------- Запуск ----------
 
-store.subscribe(() => { setCurrency(store.getLocal('currency') || 'PLN'); render(); });
+store.subscribe(() => { setCurrency(store.getLocal('currency') || 'PLN'); render(); scheduleSoon(); });
+// Экранам, которые подгружают данные сами (резервные копии, импорт), нужна перерисовка
+window.addEventListener('budget:rerender', () => render());
 sync.onStatus((s) => {
   const prev = syncState.status + syncState.pending;
   syncState = s;
@@ -307,7 +400,13 @@ if (created) toast(`Добавлено регулярных операций: ${
 sync.start();
 
 // Проверять регулярные операции при возвращении в приложение (новый день)
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { store.runRecurring(); refreshRates(); refreshWork(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (renderPending) render();
+  store.runRecurring(); refreshRates(); refreshWork(); sync.registerDevice();
+});
+// Раз в неделю — резервная копия в памяти телефона; отметиться в списке устройств; поставить напоминания
+setTimeout(() => { autoBackup(); sync.registerDevice(); scheduleReminders(); }, 2500);
 refreshRates();
 refreshWork();
 initGestures({

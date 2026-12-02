@@ -2,11 +2,12 @@
 // Файлы приложения — «сначала сеть, при ошибке кэш» (чтобы обновления приходили сразу),
 // библиотеки Firebase с CDN — «сначала кэш».
 
-const VERSION = 'v3.11.3';
+const VERSION = 'v3.12.0';
 const CACHE = `budget-${VERSION}`;
 const APP_SHELL = [
   './', './index.html', './manifest.json', './css/app.css',
   './js/main.js', './js/store.js', './js/sync.js', './js/ui.js', './js/views.js', './js/forms.js', './js/charts.js', './js/utils.js', './js/insights.js', './js/ai.js', './js/extras.js', './js/views-more.js', './js/work.js', './js/fx.js', './js/rates.js', './js/wishes.js', './js/gestures.js', './js/recap.js', './js/shop.js',
+  './js/form-kit.js', './js/forms-money.js', './js/forms-settings.js', './js/plan.js', './js/plan-views.js', './js/categorize.js', './js/importer.js', './js/import-view.js', './js/voice.js', './js/db.js', './js/backup.js', './js/notify.js',
   './icons/app.svg', './icons/icon-192.png',
 ];
 

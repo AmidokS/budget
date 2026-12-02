@@ -62,8 +62,11 @@ export function progress(value, max, { color = '', warnAt = 0.8 } = {}) {
 }
 
 /** Линия с заливкой (прогноз денег). points: [{ date, value }]. Ниже нуля — красным. */
-export function lineChart(points, { height = 150, marks = [] } = {}) {
+let chartN = 0;
+/** label(point) — подпись под осью (по умолчанию «д.мм» из point.date). */
+export function lineChart(points, { height = 150, marks = [], label = null, color = 'var(--accent)' } = {}) {
   if (!points.length) return '';
+  const id = `lc${++chartN}`; // у каждого графика свои id, иначе два графика на экране путают заливку и обрезку
   const W = 320, H = height, pad = 6;
   const vals = points.map((p) => p.value);
   const max = Math.max(0, ...vals), min = Math.min(0, ...vals);
@@ -73,7 +76,7 @@ export function lineChart(points, { height = 150, marks = [] } = {}) {
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
   const area = `${line}L${x(points.length - 1).toFixed(1)},${y(min).toFixed(1)}L${x(0).toFixed(1)},${y(min).toFixed(1)}Z`;
   const zero = min < 0 ? `<line x1="${pad}" x2="${W - pad}" y1="${y(0)}" y2="${y(0)}" stroke="var(--expense)" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/>` : '';
-  const neg = min < 0 ? `<clipPath id="lcNeg"><rect x="0" y="${y(0)}" width="${W}" height="${H}"/></clipPath><path d="${line}" fill="none" stroke="var(--expense)" stroke-width="2.5" clip-path="url(#lcNeg)"/>` : '';
+  const neg = min < 0 ? `<clipPath id="${id}Neg"><rect x="0" y="${y(0)}" width="${W}" height="${H}"/></clipPath><path d="${line}" fill="none" stroke="var(--expense)" stroke-width="2.5" clip-path="url(#${id}Neg)"/>` : '';
   const ms = marks.map((m) => {
     const i = points.findIndex((p) => p.date === m.date);
     if (i < 0) return '';
@@ -81,11 +84,12 @@ export function lineChart(points, { height = 150, marks = [] } = {}) {
   }).join('');
   const labels = [0, Math.round((points.length - 1) / 2), points.length - 1].map((i) => {
     const d = points[i].date;
-    return `<text x="${x(i)}" y="${H - 1}" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}" class="axis">${Number(d.slice(8))}.${d.slice(5, 7)}</text>`;
+    const text = label ? label(points[i]) : `${Number(d.slice(8))}.${d.slice(5, 7)}`;
+    return `<text x="${x(i)}" y="${H - 1}" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}" class="axis">${esc(text)}</text>`;
   }).join('');
   return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" width="100%" role="img">
-    <defs><linearGradient id="lcFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".35"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
-    <path d="${area}" fill="url(#lcFill)"/>${zero}
-    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>${neg}${ms}${labels}
+    <defs><linearGradient id="${id}Fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${id}Fill)"/>${zero}
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>${neg}${ms}${labels}
   </svg>`;
 }

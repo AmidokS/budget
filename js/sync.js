@@ -3,6 +3,7 @@
 
 import * as store from './store.js';
 import { uid, debounce } from './utils.js';
+import { openDb, idbDo } from './db.js';
 
 const FIREBASE_VERSION = '10.12.2';
 const firebaseConfig = {
@@ -22,7 +23,7 @@ let flushing = false;
 let retryTimer = null;
 
 /** status: off | connecting | online | offline | error */
-const state = { status: 'off', error: '', lastSync: Number(localStorage.getItem('budget.v2.lastSync')) || 0 };
+const state = { status: 'off', error: '', moved: false, lastSync: Number(localStorage.getItem('budget.v2.lastSync')) || 0 };
 const listeners = new Set();
 const emit = () => listeners.forEach((fn) => fn({ ...state, pending: store.dirtyCount() }));
 export const onStatus = (fn) => { listeners.add(fn); fn({ ...state, pending: store.dirtyCount() }); return () => listeners.delete(fn); };
@@ -63,6 +64,14 @@ export async function start() {
   unsubs.push(onValue(ref(db, '.info/connected'), (snap) => {
     connected = !!snap.val();
     if (connected) { setStatus('online'); flush(); } else if (state.status !== 'error') setStatus(navigator.onLine ? 'connecting' : 'offline');
+  }));
+
+  // Код семьи сменили на другом телефоне: старые данные удалены, сюда больше не пишем
+  unsubs.push(onValue(ref(db, `families/${fid}/moved`), (snap) => {
+    if (!snap.val()) { if (state.moved) { state.moved = false; emit(); } return; }
+    stop();
+    state.moved = true;
+    setStatus('error', 'Код семьи сменили на другом телефоне. Введите новый код или откройте ссылку-приглашение.');
   }));
 
   unsubs.push(onValue(root, (snap) => {
@@ -107,6 +116,7 @@ export async function flush() {
     state.lastSync = Date.now();
     localStorage.setItem('budget.v2.lastSync', String(state.lastSync));
     if (state.status !== 'online') setStatus('online'); else emit();
+    if (!store.dirtyCount()) collectGarbage();
   } catch (e) {
     console.error('Ошибка отправки', e);
     setStatus('error', humanError(e));
@@ -127,26 +137,7 @@ const pendingPhotos = () => { try { return JSON.parse(localStorage.getItem(PENDI
 const setPending = (ids) => localStorage.setItem(PENDING_KEY, JSON.stringify([...new Set(ids)]));
 
 let idbPromise = null;
-function idb() {
-  if (!idbPromise) {
-    idbPromise = new Promise((resolve) => {
-      if (!('indexedDB' in self)) { resolve(null); return; }
-      const req = indexedDB.open('budget', 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('photos');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => { console.warn('IndexedDB недоступна', req.error); resolve(null); };
-    }).then(migrateLocalPhotos);
-  }
-  return idbPromise;
-}
-function idbDo(db, mode, fn) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('photos', mode);
-    const req = fn(tx.objectStore('photos'));
-    tx.oncomplete = () => resolve(req?.result);
-    tx.onerror = tx.onabort = () => reject(tx.error);
-  });
-}
+const idb = () => (idbPromise ||= openDb().then(migrateLocalPhotos));
 /** Один раз: перенести фото, которые раньше кэшировались в localStorage. */
 async function migrateLocalPhotos(db) {
   if (!db) return db;
@@ -158,7 +149,7 @@ async function migrateLocalPhotos(db) {
   for (const k of keys) {
     try {
       const x = JSON.parse(localStorage.getItem(k) || 'null');
-      if (x?.d) await idbDo(db, 'readwrite', (os) => os.put(x, k.slice('budget.photo.'.length)));
+      if (x?.d) await idbDo('photos', 'readwrite', (os) => os.put(x, k.slice('budget.photo.'.length)));
       localStorage.removeItem(k);
     } catch (e) { console.warn('Фото не перенеслось', k, e); }
   }
@@ -170,14 +161,14 @@ async function cachePhoto(id, at, d) {
   try {
     const db = await idb();
     if (!db) return; // нет IndexedDB — фото останется только в памяти и в базе
-    await idbDo(db, 'readwrite', (os) => (d ? os.put({ at, d }, id) : os.delete(id)));
+    await idbDo('photos', 'readwrite', (os) => (d ? os.put({ at, d }, id) : os.delete(id)));
   } catch (e) { console.warn('Фото не сохранилось на телефоне — останется в базе', e); }
 }
 async function cachedPhoto(id) {
   if (photoMem.has(id)) return photoMem.get(id);
   try {
     const db = await idb();
-    const x = db ? await idbDo(db, 'readonly', (os) => os.get(id)) : null;
+    const x = db ? await idbDo('photos', 'readonly', (os) => os.get(id)) : null;
     if (x) photoMem.set(id, x);
     return x || null;
   } catch { return null; }
@@ -238,8 +229,91 @@ export async function setFamily(fid) {
 
 export function leaveFamily() {
   stop();
+  state.moved = false;
   store.setLocal('familyId', '');
   setStatus('off');
+}
+
+// ---------- Устройства семьи ----------
+// Каждый телефон раз в несколько часов отмечается в общих данных (shared/dev_<id>):
+// видно, какие устройства подключены к семье и когда были в сети.
+
+export const appKind = () => (typeof window !== 'undefined' && window.AndroidApp ? 'android'
+  : typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches ? 'pwa' : 'browser');
+
+/** Понятное название устройства по строке браузера: «SM-S918B», «iPhone», «Windows». */
+export function deviceName(ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '') {
+  const android = ua.match(/Android [\d.]+;\s*(?:[a-z]{2}[-_][a-z]{2};\s*)?([^;)]+?)(?:\sBuild|\))/i);
+  if (android && android[1].trim() !== 'K') return android[1].trim();
+  if (/Android/i.test(ua)) return 'Android';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  if (/Windows/.test(ua)) return 'Windows';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  if (/Linux/.test(ua)) return 'Linux';
+  return 'Устройство';
+}
+
+export const deviceKey = () => 'dev_' + store.getLocal('deviceId');
+
+/** Отметиться в списке устройств (не чаще раза в 6 часов, или если поменялся владелец/вид приложения). */
+export function registerDevice() {
+  if (!familyId()) return;
+  const id = deviceKey();
+  const cur = store.get('shared', id);
+  const now = Date.now();
+  const same = cur && cur.person === store.me() && cur.app === appKind() && cur.name === deviceName();
+  if (same && now - (cur.seen || 0) < 6 * 3600e3) return;
+  store.put('shared', { id, kind: 'device', person: store.me(), name: deviceName(), app: appKind(), seen: now, first: cur?.first || now });
+}
+
+export const devices = () => store.list('shared').filter((x) => x.kind === 'device' && x.id.startsWith('dev_'))
+  .sort((a, b) => (b.seen || 0) - (a.seen || 0));
+
+/** Новый код семьи: данные и фото переносятся под новый код, старый перестаёт работать
+ *  (данные под ним удаляются, остаётся только отметка «переехали»). Второй телефон подключают заново. */
+export async function rotateFamily() {
+  const old = familyId();
+  if (!old) throw new Error('Синхронизация выключена');
+  if (!navigator.onLine || !fb || !connected) throw new Error('Нужен интернет');
+  await flush();
+  if (store.dirtyCount()) throw new Error('Не все изменения отправлены — попробуйте ещё раз');
+  const { db, ref, get, set, update } = fb;
+  const fid = newFamilyId();
+  // 1. Данные — под новый код (вместе с «надгробиями», чтобы удалённое не вернулось с других телефонов)
+  const all = store.snapshotData();
+  const entries = [];
+  for (const [col, items] of Object.entries(all)) for (const [id, item] of Object.entries(items)) entries.push([`${col}/${id}`, clean(item)]);
+  for (let i = 0; i < entries.length; i += 400) {
+    await update(ref(db, `families/${fid}/v2`), Object.fromEntries(entries.slice(i, i + 400)));
+  }
+  // 2. Фото желаний
+  const photos = (await get(ref(db, `families/${old}/photos`))).val() || {};
+  for (const [id, v] of Object.entries(photos)) await set(ref(db, `families/${fid}/photos/${id}`), v);
+  // 3. Переключиться и закрыть старый код
+  stop();
+  store.setLocal('familyId', fid);
+  await set(ref(db, `families/${old}`), { moved: { at: Date.now() } });
+  await start();
+  return fid;
+}
+
+// ---------- Уборка ----------
+// Удалённые записи хранятся «надгробиями», чтобы удаление дошло до второго телефона.
+// Через полгода они уже никому не нужны: раз в день стираем такие с сервера и с телефона.
+
+const GC_KEY = 'budget.v2.gcAt';
+async function collectGarbage() {
+  if (!fb || !connected || store.dirtyCount() || !familyId()) return;
+  if (Date.now() - (Number(localStorage.getItem(GC_KEY)) || 0) < 864e5) return;
+  localStorage.setItem(GC_KEY, String(Date.now()));
+  const keys = store.oldTombstones(180).slice(0, 2000);
+  if (!keys.length) return;
+  try {
+    const { db, ref, update } = fb;
+    await update(ref(db, `families/${familyId()}/v2`), Object.fromEntries(keys.map((k) => [k, null])));
+    store.dropTombstones(keys);
+  } catch (e) { console.warn('Уборка не удалась', e); }
 }
 
 store.subscribe(() => { if (store.dirtyCount()) schedule(); else emit(); });

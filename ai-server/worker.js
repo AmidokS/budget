@@ -20,6 +20,20 @@ const SYSTEM = `Ты — тёплый и честный финансовый п�
 - если месяц только начался — учитывай это и не делай поспешных выводов;
 - без заголовков, без markdown-разметки, не длиннее 900 символов.`;
 
+const SYSTEM_WEEK = `Ты — тёплый и честный финансовый помощник семейной пары. Они живут в Польше, деньги в злотых (zł).
+У них общий котёл (квартира, продукты, кредиты) и у каждого свои карманные деньги с лимитом на месяц.
+Раз в неделю они садятся вдвоём на 10 минут и обсуждают деньги — «денежное свидание».
+
+По присланной сводке недели напиши короткие итоги на русском:
+- обращайся к ним на «вы», по именам, живо и по-человечески;
+- 3–5 пунктов, каждый с эмодзи в начале, 1–2 предложения, каждый пункт с новой строки;
+- сравни неделю с прошлой, отметь, что получилось хорошо;
+- если карманных у кого-то осталось мало — скажи мягко, сколько это в день до конца месяца;
+- напомни о крупных платежах впереди (upcoming) и о целях со сроком, если по ним нужно доложить;
+- в конце — один вопрос, который стоит обсудить вдвоём на этой неделе;
+- используй только цифры из сводки, ничего не выдумывай; суммы округляй до целых и пиши «zł»;
+- без заголовков, без markdown-разметки, не длиннее 700 символов.`;
+
 function cors(origin) {
   const ok = ALLOWED.some((r) => r.test(origin || ''));
   return {
@@ -34,9 +48,14 @@ function cors(origin) {
 /** Только сводка бюджета из приложения: иначе сервер можно использовать как бесплатный ИИ для чего угодно. */
 function looksLikeSummary(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
-  const allowed = new Set(['today', 'dayOfMonth', 'daysInMonth', 'people', 'months', 'pocket', 'pot', 'loans', 'goals', 'smokeFree']);
+  const allowed = new Set(['today', 'dayOfMonth', 'daysInMonth', 'people', 'months', 'pocket', 'pot', 'loans', 'goals', 'smokeFree', 'period', 'week', 'upcoming', 'cushionMonths']);
   if (Object.keys(x).some((k) => !allowed.has(k))) return false;
-  if (!Array.isArray(x.people) || x.people.length > 4 || !Array.isArray(x.months) || x.months.length > 3) return false;
+  if (!Array.isArray(x.people) || x.people.length > 4) return false;
+  if (x.period === 'week') {
+    if (!x.week || typeof x.week !== 'object' || Array.isArray(x.week)) return false;
+  } else if (x.period !== undefined || !Array.isArray(x.months) || x.months.length > 3) return false;
+  if (x.upcoming !== undefined && (!Array.isArray(x.upcoming) || x.upcoming.length > 15)) return false;
+  if (x.goals !== undefined && (!Array.isArray(x.goals) || x.goals.length > 20)) return false;
   // Ни одной длинной строки: в сводке только имена, названия категорий и числа
   let ok = true;
   const walk = (v, depth) => {
@@ -76,7 +95,7 @@ export default {
     }
 
     const messages = [
-      { role: 'system', content: SYSTEM },
+      { role: 'system', content: body.summary.period === 'week' ? SYSTEM_WEEK : SYSTEM },
       { role: 'user', content: `Сводка (JSON):\n${summary}` },
     ];
     for (const model of MODELS) {

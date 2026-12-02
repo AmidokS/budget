@@ -11,20 +11,18 @@ const round = (n) => Math.round(n * 100) / 100;
 // ---------- Ожидаемые зарплаты ----------
 
 /** Средняя зарплата человека за одно окно выплаты (по последним 6 выплатам). */
-function avgSalary(person) {
-  const cat = store.categoryId('income', 'Зарплата');
-  const xs = store.list('transactions').filter((t) => t.type === 'income' && t.person === person && t.categoryId === cat)
-    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+export function avgSalary(person) {
+  const xs = store.salaries(person).slice(0, 6);
   return xs.length ? xs.reduce((s, t) => s + t.amount, 0) / xs.length : 0;
 }
 
 /** Будущие события денег на N дней: зарплаты, регулярные операции, платежи по кредитам. */
-export function upcomingEvents(days = 90) {
+export const upcomingEvents = (days = 90) => store.cached(`upcoming:${today()}:${days}`, () => upcomingRaw(days)).slice();
+function upcomingRaw(days) {
   const t = today();
   const end = addDays(t, days);
   const events = [];
   const { people, paydays } = store.shared();
-  const salaryCat = store.categoryId('income', 'Зарплата');
   // Зарплаты: середина каждого окна, если в этом окне зарплата ещё не внесена
   for (const p of people) {
     const amount = avgSalary(p.id) || 0;
@@ -37,8 +35,7 @@ export function upcomingEvents(days = 90) {
         const from = toISODate(new Date(y, mo, Math.min(w.from, dim)));
         const to = toISODate(new Date(y, mo, Math.min(w.to, dim)));
         if (to < t || from > end) continue;
-        const got = store.list('transactions').some((x) => x.type === 'income' && x.person === p.id && x.categoryId === salaryCat && x.date >= from && x.date <= to);
-        if (got) continue;
+        if (store.salaryReceived(p.id, from, to)) continue;
         const mid = toISODate(new Date(y, mo, Math.min(Math.round((w.from + w.to) / 2), dim)));
         const fromWork = expectedForWindow(p.id, from);
         events.push({ date: mid < t ? t : mid, amount: fromWork ? fromWork.amount : amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}${fromWork ? ' (Учёт работы)' : ''}`, estimate: !fromWork || fromWork.estimate });
@@ -55,7 +52,7 @@ export function upcomingEvents(days = 90) {
       if (d >= t) {
         const amount = r.loanId ? Math.min(r.amount, left) : r.amount;
         if (amount <= 0) break;
-        events.push({ date: d, amount: r.type === 'income' ? amount : -amount, kind: r.loanId ? 'loan' : 'recurring', label: r.name, scope: r.scope });
+        events.push({ date: d, amount: r.type === 'income' ? amount : -amount, kind: r.loanId ? 'loan' : 'recurring', label: r.name, scope: r.scope, person: r.person });
         if (r.loanId) left -= amount;
       }
       d = store.nextOccurrence(r, d);
@@ -65,14 +62,14 @@ export function upcomingEvents(days = 90) {
 }
 
 /** Средние «обычные» траты в день (без регулярных и кредитов) за последние 60 дней. */
-export function dailyBurn() {
+export const dailyBurn = () => store.cached('dailyBurn:' + today(), () => {
   const from = addDays(today(), -60);
   const xs = store.list('transactions').filter((t) => t.type === 'expense' && t.date >= from && t.date <= today() && !t.recurringId && !t.loanId);
   const sum = xs.reduce((s, t) => s + t.amount, 0);
   const firstDate = xs.reduce((m, t) => (t.date < m ? t.date : m), today());
   const span = Math.max(14, Math.round((parseDate(today()) - parseDate(firstDate)) / DAY) + 1);
   return sum / Math.min(60, span);
-}
+});
 
 /** Прогноз денег по дням. save — сколько откладывать в месяц, cut — на сколько % сократить обычные траты. */
 export function forecast({ days = 90, save = 0, cut = 0 } = {}) {
@@ -151,7 +148,7 @@ export function payoffAdvice() {
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-zа-яёąćęłńóśźż0-9 ]/gi, '').trim();
 
 /** Ищет повторяющиеся траты: одно и то же название (или категория+сумма) минимум в 3 разных месяцах. */
-export function findSubscriptions() {
+export const findSubscriptions = () => store.cached('subs:' + today(), () => {
   const groups = new Map();
   for (const t of store.list('transactions')) {
     if (t.type !== 'expense' || t.loanId) continue;
@@ -175,7 +172,7 @@ export function findSubscriptions() {
     subs.push({ key, name: last.note || (key.startsWith('r:') ? store.get('recurring', last.recurringId)?.name : '') || cat.name, icon: cat.icon, monthly: median, yearly: median * 12, last: last.date, count: txs.length, person: last.person });
   }
   return subs.sort((a, b) => b.yearly - a.yearly);
-}
+});
 
 // ---------- Календарь ----------
 
@@ -183,7 +180,7 @@ export function calendarMonth(mk) {
   const [y, m] = mk.split('-').map(Number);
   const dim = daysInMonth(mk);
   const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // 0 = понедельник
-  const txs = store.inMonth(store.list('transactions'), mk);
+  const txs = store.txInMonth(mk);
   const days = Array.from({ length: dim }, (_, i) => ({ day: i + 1, date: `${mk}-${String(i + 1).padStart(2, '0')}`, expense: 0, income: 0, count: 0, events: [] }));
   for (const t of txs) {
     const d = days[Number(t.date.slice(8, 10)) - 1];
