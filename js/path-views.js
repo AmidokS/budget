@@ -8,8 +8,8 @@ import { lineChart } from './charts.js';
 import { debts, debtPlan, debtTotals, compareStrategies, debtIcon, debtFrees, payFromOf } from './debts.js';
 import { fixedReview, freqText } from './flow.js';
 import { subscriptionsCard } from './views-more.js';
-import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, monthFrom, untilPayday, monthBudget, debtLeak } from './path.js';
-import { esc, money, plural, shortDate, monthShort } from './utils.js';
+import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, monthFrom, monthName, monthGen, untilPayday, monthBudget, debtLeak } from './path.js';
+import { esc, money, plural, shortDate, monthShort, shiftMonth } from './utils.js';
 
 const short = (n) => money(n, { compact: true });
 /** «1–9 декабря» или «30 декабря – 2 января». */
@@ -213,11 +213,20 @@ export function budgetView() {
       <div class="small" style="margin-top:6px">${paydayVerdict(u)}</div>
       <div class="bud-calc small dim">${short(u.cash)} на счетах − ${short(u.bills)} платежи до зарплаты − ${short(u.pockets)} карманные = <b>${short(u.free)}</b></div>
     </div>` : `<div class="pay-block"><b>Когда зарплата?</b><span class="small dim">Укажите дни зарплат в настройках — и бюджет покажет, хватит ли денег до неё.</span><button class="btn ghost sm" data-action="go" data-to="settings/money">Настроить</button></div>`}
-    ${card('Доход месяца', '', `<div class="row between"><span class="small muted">пришло ${short(b.income.fact)}${b.income.ahead ? ` · ещё ожидается ≈ ${short(b.income.ahead)}` : ''}</span><b class="mid-num">${short(b.income.plan)}</b></div>
-      ${b.income.carried ? `<div class="row between small bud-inc"><span class="muted">С прошлого месяца — на ${dayRange(b.income.carried.from, b.income.carried.to)}, до первой зарплаты${b.income.carried.lateSalary ? ` (в том числе зарплата за прошлый месяц ${short(b.income.carried.lateSalary)})` : ''}</span><span>≈ ${short(b.income.carried.amount)}</span></div>` : ''}
+    ${card(`Доход на ${monthName(b.mk)}`, '<button class="link small" data-action="go" data-to="money/income">Разбор доходов</button>', `<div class="row between"><span class="small muted">пришло ${short(b.income.fact)}${b.income.ahead ? ` · ещё ожидается ≈ ${short(b.income.ahead)}` : ''}</span><b class="mid-num">${short(b.income.plan)}</b></div>
+      ${b.income.received.map((r) => `<div class="row between small bud-inc"><span class="muted">${esc(store.personName(r.person))} — пришло${r.count > 1 ? ` (${r.count} ${plural(r.count, 'поступление', 'поступления', 'поступлений')})` : ''}</span><span class="pos">✓ ${short(r.amount)}</span></div>`).join('')}
+      ${b.income.carried ? `<div class="row between small bud-inc"><span class="muted">С прошлого месяца — на ${dayRange(b.income.carried.from, b.income.carried.to)}, до первой зарплаты</span><span>≈ ${short(b.income.carried.amount)}</span></div>` : ''}
+      ${b.income.byHistory.map((h) => `<div class="row between small bud-inc"><span class="muted">${esc(store.personName(h.person))} — ${h.got ? 'ещё ожидается' : 'по истории доходов'} (обычно ≈ ${short(h.plan)} в месяц)</span>${h.n ? `<span>≈ ${short(h.left)}</span>` : '<button class="link small" data-action="go" data-to="money/income">мало данных</button>'}</div>`).join('')}
       ${b.income.salaries.map((e) => `<div class="row between small bud-inc"><span class="muted">${esc(e.label.replace(/^Зарплата · /, ''))}, ${shortDate(e.date)}</span>${e.unknown
         ? '<button class="link small" data-action="go" data-to="settings/money">сумма? указать</button>'
         : `<span>${e.estimate ? '≈ ' : ''}${short(e.amount)}</span>`}</div>`).join('')}
+      ${b.income.forNext.length ? (() => {
+        const f = b.income.forNext, nx = shiftMonth(b.mk, 1);
+        const one = f.length === 1;
+        const what = one ? `Зарплата ${shortDate(f[0].date)} (${esc(store.personName(f[0].person))}, ${f[0].got ? '' : '≈ '}${short(f[0].amount)})`
+          : `Зарплаты в конце месяца (${f.map((x) => `${esc(store.personName(x.person))}, ${shortDate(x.date)} ${x.got ? '' : '≈ '}${short(x.amount)}`).join('; ')})`;
+        return `<p class="small dim" style="margin-top:8px">🗓️ ${what} — это деньги на ${monthName(nx)}, ${one ? 'она посчитана' : 'они посчитаны'} в бюджете ${monthGen(nx)}.</p>`;
+      })() : ''}
       ${b.income.unknown.length ? `<p class="small warn-text">${[...new Set(b.income.unknown.map((e) => store.personName(e.person)))].map(esc).join(', ')}: сумма зарплаты неизвестна, поэтому в доход она не попала. Укажите в настройках, сколько обычно приходит, — и бюджет посчитается честно.</p>` : ''}`)}
     ${card('Куда должен уйти', '', b.lines.map((l) => `
       <button class="item bud-line" ${actionAttrs(l)}>

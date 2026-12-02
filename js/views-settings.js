@@ -86,9 +86,10 @@ function moneySettingsView() {
       ${s.paydays.map((w, i) => {
         const avg = avgSalary(w.person);
         return `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">число <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="day" value="${w.day || w.to}" aria-label="Число зарплаты"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>
-        <div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${w.amount ? Math.round(toDisplay(w.amount) * 100) / 100 : ''}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>`;
+        ${store.shared().incomeAuto?.[w.person] ? `<div class="set-row pay-amount"><span class="small muted">сумма — по истории доходов</span><button class="link small" data-action="go" data-to="money/income">Доходы</button></div>`
+          : `<div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${w.amount ? Math.round(toDisplay(w.amount) * 100) / 100 : ''}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>`}`;
       }).join('')}
-      <p class="small dim">Число, когда приходит зарплата: если это суббота или воскресенье — ждём в пятницу перед ним. Сумма — для бюджета месяца, прогноза и напоминаний; без неё берётся среднее по внесённым зарплатам${s.paydays.some((w) => !w.amount && !avgSalary(w.person)) ? ' — а их пока нет, поэтому такая зарплата в бюджете не учитывается' : ''}.</p>`)}
+      <p class="small dim">Число, когда приходит зарплата: если это суббота или воскресенье — ждём в пятницу перед ним. Зарплата в последнюю неделю месяца (30-го, 28-го…) — это деньги на следующий месяц, в бюджете она считается за него. Сумма — для бюджета месяца, прогноза и напоминаний; без неё берётся среднее по внесённым зарплатам${s.paydays.some((w) => !w.amount && !avgSalary(w.person)) ? ' — а их пока нет, поэтому такая зарплата в бюджете не учитывается' : ''}.</p>`)}
     ${planCard(s)}
     ${workCard()}
   </div>`;

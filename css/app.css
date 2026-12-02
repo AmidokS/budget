@@ -796,3 +796,14 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .plan-line.move.done { opacity: .55; }
 .plan-line.move.done .t b { text-decoration: line-through; }
 
+
+/* Доходы */
+.inc-months { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.inc-m { display: grid; grid-template-columns: 78px 1fr auto; align-items: center; gap: 10px; font-size: 13px; color: var(--text2); }
+.inc-m b { color: var(--text); font-size: 14px; }
+.inc-plan { margin: 10px 0 6px; padding: 12px 14px; border-radius: 18px; background: var(--card-hi); display: flex; flex-direction: column; gap: 8px; }
+.inc-plan small { display: block; font-size: 12px; color: var(--text2); margin-top: 2px; }
+.inc-plan .set-row { padding: 0; border: 0; }
+.inc-split { display: flex; height: 8px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 12px 0 6px; max-width: 560px; }
+.inc-split span { min-width: 4px; }
+.inc-src .t small { white-space: normal; }

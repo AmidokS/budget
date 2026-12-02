@@ -15,6 +15,7 @@ import { refreshRates, onRates } from './rates.js';
 import { requestReview, requestWeekReview } from './ai.js';
 import * as planViews from './plan-views.js';
 import { pathView, debtsView, budgetView, fixedView } from './path-views.js';
+import { incomeView } from './income-views.js';
 import { moveDebt } from './debts.js';
 import { weekStart, weekStreak } from './plan.js';
 import { bindImport } from './import-view.js';
@@ -62,7 +63,7 @@ function render() {
     case 'wishes': html = wishesView(); break;
     case 'shop': html = shop.shopView(); break;
     case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
-      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : moneyView(); break;
+      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
@@ -174,6 +175,11 @@ function bindViewInputs(view) {
     }
     e.target.value = '';
   });
+  view.querySelectorAll('[data-income-auto]').forEach((inp) => inp.addEventListener('change', () => {
+    const p = inp.dataset.incomeAuto;
+    store.setShared({ incomeAuto: { ...store.shared().incomeAuto, [p]: inp.checked } });
+    toast(inp.checked ? `Доход: ${store.personName(p)} — теперь по истории` : 'Доход — снова по суммам зарплат в настройках', { type: 'success' });
+  }));
   view.querySelectorAll('[data-rec-toggle]').forEach((inp) => inp.addEventListener('change', () => {
     const r = store.get('recurring', inp.dataset.recToggle);
     if (!r) return;

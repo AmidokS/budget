@@ -153,7 +153,7 @@ test('бюджет месяца: доход, обязательные, долг�
   store.setShared({ debtExtra: 1000, sharedLimit: 1500, pocket: { arthur: 400, lera: 300 } });
   const put = (t) => store.put('transactions', { createdAt: Date.now(), person: 'arthur', date: day(1), ...t });
   put({ type: 'income', categoryId: cat('Зарплата', 'income'), amount: 6000, date: day(16) });
-  // зарплата за 30-е прошлого месяца, пришедшая 1-го, — не доход этого месяца, а деньги на его начало
+  // зарплата за 30-е прошлого месяца, пришедшая 1-го, — деньги на этот месяц
   put({ type: 'income', categoryId: cat('Зарплата', 'income'), amount: 1000 });
   put({ type: 'expense', categoryId: cat('Продукты'), amount: 200 });
   put({ type: 'expense', categoryId: cat('Кафе и рестораны'), amount: 50 });
@@ -161,8 +161,8 @@ test('бюджет месяца: доход, обязательные, долг�
   debts.payDebt(loan, 300, { date: day(1) });
   const b = path.monthBudget();
   const L = Object.fromEntries(b.lines.map((l) => [l.key, l]));
-  assert.equal(b.income.fact, 6000);
-  assert.equal(b.income.carried.lateSalary, 1000);
+  assert.equal(b.income.fact, 7000);
+  assert.deepEqual(b.income.received, [{ person: 'arthur', amount: 7000, count: 2 }]);
   assert.equal(L.fixed.fact, 1000);
   assert.equal(L.debts.fact, 300);
   assert.equal(L.debts.plan, 1000, 'по плану 1000 в месяц, из них 300 уже отдали');
@@ -218,10 +218,19 @@ test('день зарплаты: своё число, если выходной 
   assert.equal(store.payWindow({ from: 1, to: 10 }, 2026, 11).date, '2026-12-10');
 });
 
-test('бюджет по периодам: начало месяца — на прошлый месяц, начало следующего — откладываем до первой зарплаты', () => {
+test('зарплата 30-го — деньги на следующий месяц: в бюджете этого месяца её нет, запаса на начало следующего не нужно', () => {
   store.setShared({ paydays: [{ person: 'arthur', day: 15 }, { person: 'arthur', day: 30 }, { person: 'lera', day: 10 }], sharedLimit: 3100 });
   assert.deepEqual(path.firstPayday('2027-01'), { date: '2027-01-08', person: 'lera' });
-  assert.deepEqual(path.firstPayday('2026-12'), { date: '2026-12-10', person: 'lera' });
+  const b = path.monthBudget();
+  assert.ok(!b.lines.some((l) => l.key === 'next'), 'зарплата 30-го сама кормит начало следующего месяца');
+  assert.equal(b.income.carried, null, 'начало месяца — на зарплату за 30-е прошлого');
+  assert.ok(b.income.salaries.every((e) => e.forMonth === mk), 'в доходе только зарплаты на этот месяц');
+  assert.ok(b.income.forNext.some((x) => x.person === 'arthur'), 'зарплата 30-го показана как деньги на следующий месяц');
+  assert.equal(b.income.plan, Math.round((b.income.fact + b.income.ahead) * 100) / 100);
+});
+
+test('без зарплаты в конце месяца: начало месяца — на прошлый, начало следующего — откладываем до первой зарплаты', () => {
+  store.setShared({ paydays: [{ person: 'lera', day: 10 }], sharedLimit: 3100 });
   const b = path.monthBudget();
   const next = b.lines.find((l) => l.key === 'next');
   const fpNext = path.firstPayday(shiftMonth(mk, 1));
@@ -230,10 +239,44 @@ test('бюджет по периодам: начало месяца — на п�
   assert.equal(b.income.reserve.days, days);
   const daily = 3100 / new Date(+mk.slice(0, 4), +mk.slice(5), 0).getDate();
   assert.equal(next.plan, Math.round((b.income.reserve.bills + daily * days) * 100) / 100);
-  assert.equal(next.left, next.plan);
-  // свои первые дни месяц живёт на прошлый: в доходе — «с прошлого месяца»
   assert.ok(b.income.carried, 'первая зарплата не 1-го числа');
   assert.equal(b.income.plan, Math.round((b.income.fact + b.income.ahead + b.income.carried.amount) * 100) / 100);
+});
+
+test('на какой месяц деньги: зарплата за 30-е (и пришедшая 1-го) — на следующий, остальные — на свой', () => {
+  store.setShared({ paydays: [{ person: 'arthur', day: 15 }, { person: 'arthur', day: 30 }, { person: 'lera', day: 10 }] });
+  const im = (person, date, c = 'Зарплата') => store.incomeMonth({ type: 'income', person, date, categoryId: store.categoryId('income', c) });
+  assert.equal(im('arthur', '2026-12-30'), '2027-01');
+  assert.equal(im('arthur', '2026-12-01'), '2026-12', 'за 30 ноября, пришла 1 декабря');
+  assert.equal(im('arthur', '2027-01-29'), '2027-02', '30 января — суббота, пришла в пятницу');
+  assert.equal(im('arthur', '2026-12-15'), '2026-12');
+  assert.equal(im('lera', '2027-01-08'), '2027-01');
+  assert.equal(im('lera', '2026-12-30', 'Подработка'), '2026-12', 'не зарплата — по дате');
+});
+
+test('доходы по истории: несколько источников, сколько обычно в месяц и сколько закладывать в бюджет', async () => {
+  const income = await import('../js/income.js');
+  store.setShared({ paydays: [{ person: 'arthur', day: 15 }, { person: 'lera', day: 10 }] });
+  const put = (m, d, amount, c, extra = {}) => store.put('transactions', { type: 'income', person: 'lera', amount, categoryId: store.categoryId('income', c), date: `${shiftMonth(mk, m)}-${String(d).padStart(2, '0')}`, createdAt: Date.now(), ...extra });
+  // учёт с 1-го числа три месяца назад: три полных месяца
+  store.put('transactions', { type: 'expense', person: 'arthur', amount: 10, categoryId: store.categoryId('expense', 'Продукты'), date: `${shiftMonth(mk, -3)}-01`, createdAt: Date.now() });
+  [[-3, 200], [-2, 2500], [-1, 1600]].forEach(([m, side]) => { put(m, 10, 3000, 'Зарплата'); put(m, 20, side, 'Подработка', { note: 'Заказ' }); });
+  put(0, 1, 1000, 'Подработка');
+  const h = income.incomeStats('lera');
+  assert.equal(h.n, 3);
+  assert.deepEqual(h.months.map((m) => m.total), [3200, 5500, 4600]);
+  assert.equal(h.avg, 4433.33);
+  assert.equal(h.plan, 4400, 'не больше среднего, округлено вниз до 50');
+  assert.deepEqual(h.sources.map((x) => [x.name, x.perMonth]), [['Зарплата', 3000], ['Подработка', 1433.33]]);
+  assert.deepEqual(h.sources[1].notes, ['Заказ']);
+  assert.equal(h.got, 1000);
+  assert.equal(h.left, 3400);
+  // в бюджете: доход Леры — по истории, а не по окну зарплаты
+  store.setShared({ incomeAuto: { lera: true } });
+  const b = path.monthBudget();
+  assert.deepEqual(b.income.byHistory.map((x) => [x.person, x.left]), [['lera', 3400]]);
+  assert.ok(!b.income.salaries.some((e) => e.person === 'lera'));
+  assert.equal(b.income.received.find((r) => r.person === 'lera').amount, 1000);
 });
 
 test('зарплата за 30-е, пришедшая 1-го, — за прошлый месяц; пришедшая в пятницу раньше числа — за этот', () => {

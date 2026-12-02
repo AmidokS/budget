@@ -282,6 +282,8 @@ export function shared() {
     starterBuffer: s.starterBuffer ?? 1000,
     // Бюджет месяца: сколько в месяц на общие траты (продукты, дом…); 0 — считать по прошлым месяцам
     sharedLimit: s.sharedLimit || 0,
+    // Чей доход в бюджете считать по истории (несколько источников, сумма каждый раз разная): { lera: true }
+    incomeAuto: { ...(s.incomeAuto || {}) },
     // Где лежат сбережения (название счёта или копилки) — для списка переводов после зарплаты
     saveAccount: s.saveAccount || '',
   };
@@ -510,7 +512,28 @@ export function payWindow(w, y, mo) {
   const nominal = new Date(y, mo, day);
   const dow = nominal.getDay();
   const date = toISODate(new Date(y, mo, day - (dow === 6 ? 1 : dow === 0 ? 2 : 0)));
-  return { date, from: date, to: addDays(toISODate(nominal), 2) };
+  return { date, from: date, to: addDays(toISODate(nominal), 2), nominal: toISODate(nominal), forMonth: fundsMonth(toISODate(nominal)) };
+}
+
+/** На какой месяц деньги зарплаты с этим числом: зарплата в последнюю неделю месяца (30-го, 28-го…) —
+ *  это деньги на следующий месяц, остальные — на свой. */
+export const fundsMonth = (nominalIso) => addDays(nominalIso, 7).slice(0, 7);
+
+/** На какой месяц эти деньги (для бюджета месяца). Зарплата — по своему дню выплаты: пришедшая 30 ноября или 1 декабря
+ *  за 30-е — на декабрь, 30 декабря — на январь. Остальные доходы — по дате. */
+export function incomeMonth(t) {
+  if (t.type !== 'income' || t.categoryId !== categoryId('income', 'Зарплата')) return t.date.slice(0, 7);
+  const d = parseDate(t.date);
+  let best = null;
+  for (let m = -1; m <= 1; m++) {
+    for (const w of shared().paydays.filter((p) => p.person === t.person)) {
+      const pw = payWindow(w, d.getFullYear(), d.getMonth() + m);
+      if (t.date > pw.to || t.date < addDays(pw.from, -7)) continue;
+      const dist = Math.abs(parseDate(pw.date) - d);
+      if (!best || dist < best.dist) best = { dist, mk: pw.forMonth };
+    }
+  }
+  return best ? best.mk : t.date.slice(0, 7);
 }
 
 /** За какой месяц эта зарплата: по ближайшему дню выплаты человека. Зарплата за 30-е, пришедшая 1-го, — за прошлый месяц. */

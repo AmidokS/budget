@@ -6,6 +6,7 @@ import * as store from './store.js';
 import { monthKey, shiftMonth, daysInMonth, hash, today } from './utils.js';
 import { weekSummary, goalPlan, cushionState, goalKind } from './plan.js';
 import { upcomingEvents } from './extras.js';
+import { incomeFor } from './income.js';
 
 const ENDPOINT = 'https://budget-ai.aalimhul.workers.dev/review';
 const round = (n) => Math.round(n);
@@ -19,8 +20,15 @@ export function buildSummary(mk = monthKey()) {
     const t = store.totals(txs);
     const byCategory = {};
     for (const c of store.byCategory(txs, 'expense')) byCategory[c.cat.name] = round(c.total);
+    // доходы на этот месяц по людям и источникам (зарплата 30-го — уже на следующий месяц)
+    const incomeByPerson = {};
+    for (const x of incomeFor(k)) {
+      const who = (incomeByPerson[name(x.person)] ||= {});
+      const src = store.get('categories', x.categoryId)?.name || 'Доход';
+      who[src] = round((who[src] || 0) + x.amount);
+    }
     return {
-      month: k, income: round(t.income), expense: round(t.expense), byCategory,
+      month: k, income: round(t.income), expense: round(t.expense), byCategory, incomeByPerson,
       sharedExpense: round(store.sharedSpent(k)),
       personal: Object.fromEntries(people.map((p) => [name(p.id), round(store.pocketSpent(p.id, k))])),
     };
