@@ -25,6 +25,7 @@
 
 ## Устройство
 - Чистый HTML/CSS/JS без сборки: `index.html`, `css/app.css`, `js/*.js`, `sw.js` (офлайн-режим).
+- Экраны: `views-home.js` (Главная), `views-money.js` (Деньги), `views-analytics.js` (История и Анализ), `views-settings.js` (Настройки), `views-more.js` (прогноз, календарь, год), `plan-views.js` (планирование), `wishes.js`, `shop.js`; общие куски — `view-kit.js`, оглавление для `main.js` — `views.js`. Окна (шторки) — `forms*.js`, данные — `store.js`, расчёты — `plan.js`, `extras.js`.
 - Данные хранятся на телефоне и синхронизируются через Firebase Realtime Database (проект `budget-ami`) в `families/<код семьи>/v2` (операции, категории, кошельки, кредиты, цели, лимиты, регулярные, общие настройки).
 - Правила базы — в [`firebase-rules.json`](firebase-rules.json), опубликованы в Firebase Console → Realtime Database → Rules.
 - Публикация: пуш в ветку `main` → GitHub Actions выкладывает сайт на GitHub Pages.

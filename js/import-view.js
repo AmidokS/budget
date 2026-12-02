@@ -4,7 +4,7 @@
 
 import * as store from './store.js';
 import { toast, icon, haptic } from './ui.js';
-import { card } from './views.js';
+import { card } from './view-kit.js';
 import { celebrate } from './fx.js';
 import { decodeBytes, parseStatement, findDuplicate } from './importer.js';
 import { guessCategory, merchantKeys } from './categorize.js';

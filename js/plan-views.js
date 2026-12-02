@@ -5,7 +5,7 @@
 import * as store from './store.js';
 import { ui, openSheet, closeSheet, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
-import { card, bar, heroNum } from './views.js';
+import { card, bar, heroNum } from './view-kit.js';
 import * as plan from './plan.js';
 import { upcomingEvents } from './extras.js';
 import { savedWeekReview } from './ai.js';

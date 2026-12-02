@@ -4,7 +4,7 @@
 import * as store from './store.js';
 import { openSheet, closeSheet, toast, haptic } from './ui.js';
 import { transactionSheet } from './forms.js';
-import { card } from './views.js';
+import { card } from './view-kit.js';
 import { esc, uid, plural, today } from './utils.js';
 
 const PREFIX = 'shop_';
