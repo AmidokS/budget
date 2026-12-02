@@ -67,3 +67,6 @@ design/
 
 # Служебные файлы Cloudflare wrangler (ID аккаунта, кэш)
 .wrangler/
+
+# APK выкладывается в GitHub Releases, не в репозиторий
+*.apk
