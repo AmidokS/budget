@@ -1,4 +1,4 @@
-// Деньги: «Счета» (капитал, кошельки, карманные, кредиты, подписки) и «Планы» (прогноз, подушка, конверты, цели).
+// Деньги: «Счета» (капитал, кошельки, карманные, долги, подписки) и «Планы» (путь, бюджет, прогноз, подушка, конверты, цели).
 
 import * as store from './store.js';
 import { ui } from './ui.js';
@@ -6,8 +6,9 @@ import { heroNum, bar, card } from './view-kit.js';
 import { lineChart } from './charts.js';
 import { cushionCard, envelopesCard, goalHint } from './plan-views.js';
 import { goalKind, netWorthSeries } from './plan.js';
-import { esc, money, monthTitle, monthKey, shortDate, pct, plural, monthShort } from './utils.js';
+import { esc, money, monthTitle, monthKey, pct, monthShort } from './utils.js';
 import { forecastCard, subscriptionsCard } from './views-more.js';
+import { debtRow } from './path-views.js';
 
 // ---------- Деньги: кошельки, кредиты, цели ----------
 
@@ -53,7 +54,7 @@ function moneyAccounts() {
         <span class="t"><b>${esc(p.name)}</b><small>потрачено ${money(ps.spent, { compact: true })}${ps.limit ? ` из ${money(ps.limit, { compact: true })}` : ''}</small></span>
         <span class="v num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance)}</span></button>`;
     }).join(''), { tight: true })}
-    ${card('Кредиты', `<button class="link" data-action="newLoan">+ Добавить</button>`, loans.length ? loans.map(loanRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Добавьте кредит — приложение будет помнить о платежах и покажет, когда он закончится.</p>`, { tight: true })}
+    ${debtsCard(loans)}
     ${subscriptionsCard()}`;
 }
 
@@ -62,6 +63,9 @@ function moneyPlans() {
   const goals = store.goals().filter((g) => goalKind(g) === 'goal');
   return `
     <div class="chips scroll">
+      <button class="chip" data-action="go" data-to="money/path">🧭 Наш путь</button>
+      <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
+      <button class="chip" data-action="go" data-to="money/debts">⛓️ Долги</button>
       <button class="chip" data-action="go" data-to="money/week">☕ Денежное свидание</button>
       <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
     </div>
@@ -71,13 +75,17 @@ function moneyPlans() {
     ${card('🎯 Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, ноутбук, ремонт — укажите срок, и приложение посчитает, сколько откладывать в месяц.</p>`, { tight: true })}`;
 }
 
-// ---------- Строки кредитов и целей (и для главной «Общее») ----------
+// ---------- Долги и цели (строки — и для главной «Общее») ----------
 
-export function loanRow(l) {
-  const st = store.loanState(l);
-  return `<button class="item" data-action="editLoan" data-id="${l.id}"><span class="em sm">🏦</span>
-    <span class="t"><b>${esc(l.name)}</b><small>${st.done ? 'выплачен 🎉' : `${money(l.monthly, { compact: true })} · ${shortDate(st.next)} · ещё ${st.payments} ${plural(st.payments, 'платёж', 'платежа', 'платежей')}`}</small></span>
-    <span class="v num">${money(st.left, { compact: true })}<small>осталось</small></span></button>`;
+/** Карточка «Долги» на «Счетах»: открытые долги, закрытые — только счётчиком. */
+function debtsCard(loans) {
+  const open = loans.filter((l) => !store.loanState(l).done);
+  const closed = loans.length - open.length;
+  const left = open.reduce((s, l) => s + store.loanState(l).left, 0);
+  const head = `<span class="row gap">${loans.length ? '<button class="link" data-action="go" data-to="money/debts">План</button>' : ''}<button class="link" data-action="newLoan">+ Добавить</button></span>`;
+  if (!loans.length) return card('Долги', head, `<p class="lead" style="padding:4px 18px 12px">Запишите все долги — банк, карту, деньги родным, неоплаченный ремонт. Приложение составит план и покажет дату, когда вы будете свободны.</p>`, { tight: true });
+  return card(`Долги${open.length ? ` · ${money(left, { compact: true })}` : ''}`, head, open.map((l) => debtRow(l)).join('')
+    + (closed ? `<button class="item" data-action="go" data-to="money/debts"><span class="em sm">🎉</span><span class="t"><b>Закрыто: ${closed}</b><small>смотреть план и историю</small></span></button>` : ''), { tight: true });
 }
 
 export function goalRow(g) {

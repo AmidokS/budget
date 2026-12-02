@@ -5,6 +5,7 @@
 
 import * as store from './store.js';
 import { upcomingEvents, dailyBurn } from './extras.js';
+import { payDebt } from './debts.js';
 import { today, addDays, parseDate, toISODate, monthKey, shiftMonth, daysInMonth, money, plural, shortDate } from './utils.js';
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -166,8 +167,9 @@ export function salaryPlan(person, amount, { mk = monthKey() } = {}) {
   };
 }
 
-/** Провести распределение: пополнить карманные и отложить в цели. lines — строки плана с итоговыми суммами. */
-export function applySalaryPlan(person, lines, { wallet = store.defaultWallet(person), date = today(), salaryTx = null } = {}) {
+/** Провести распределение: пополнить карманные, отложить в цели, отдать долги.
+ *  lines — строки плана с итоговыми суммами; в closed попадут id долгов, которые этим закрылись. */
+export function applySalaryPlan(person, lines, { wallet = store.defaultWallet(person), date = today(), salaryTx = null, closed = [] } = {}) {
   let done = 0;
   for (const l of lines) {
     if (!(l.amount > 0)) continue;
@@ -175,6 +177,8 @@ export function applySalaryPlan(person, lines, { wallet = store.defaultWallet(pe
       store.put('transactions', { type: 'transfer', pocket: true, amount: round(l.amount), from: store.POT, to: store.defaultWallet(l.person || person), person: l.person || person, date, note: '🎈 На карманные', createdAt: Date.now() + done });
     } else if (l.kind === 'goal' && store.get('goals', l.goalId)) {
       store.put('transactions', { type: 'goal', goalId: l.goalId, amount: round(l.amount), wallet, person, date, note: '', createdAt: Date.now() + done });
+    } else if (l.kind === 'debt' && store.get('loans', l.loanId)) {
+      if (payDebt(store.get('loans', l.loanId), l.amount, { wallet, person, date, createdAt: Date.now() + done })) closed.push(l.loanId);
     } else continue;
     done++;
   }

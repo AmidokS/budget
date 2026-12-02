@@ -1,4 +1,4 @@
-// Главная: «Я» (карманные, ближайшее, подсказки) и «Общее» (котёл, кредиты, цели).
+// Главная: «Я» (карманные, наш путь, ближайшее, подсказки) и «Общее» (котёл, до зарплаты, долги, цели).
 
 import * as store from './store.js';
 import { ui } from './ui.js';
@@ -9,7 +9,9 @@ import { salaryPlanCard, moneyDateCard, fairShareCard } from './plan-views.js';
 import { recapCard, yearRecapCard } from './recap.js';
 import { shopCard } from './shop.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
-import { goalRow, loanRow } from './views-money.js';
+import { goalRow } from './views-money.js';
+import { pathCard, paydayVerdict, debtRow } from './path-views.js';
+import { untilPayday } from './path.js';
 import { expectedForWindow } from './work.js';
 
 // ---------- Главная ----------
@@ -56,6 +58,7 @@ function homeMe(meId) {
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
     ${salaryPlanCard(meId)}
+    ${pathCard()}
     ${moneyDateCard()}
     ${yearRecapCard()}
     ${recapCard()}
@@ -111,13 +114,14 @@ function homeCommon() {
   // Подсказку «в котле минус» не дублируем — это и так видно крупно сверху
   const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon) && !x.text.startsWith('В общем котле минус')) || null;
   const loans = store.loans().filter((l) => !store.loanState(l).done);
-  const nextLoan = loans.map((l) => ({ l, st: store.loanState(l) })).sort((a, b) => a.st.next.localeCompare(b.st.next))[0];
+  const nextLoan = loans.map((l) => ({ l, st: store.loanState(l) })).filter((x) => x.st.next).sort((a, b) => a.st.next.localeCompare(b.st.next))[0];
   const sharedTx = store.inMonth(store.list('transactions'), mk).filter((t) => t.type === 'expense' && store.scopeOf(t) === 'shared');
   const top = store.byCategory(sharedTx, 'expense').slice(0, 4);
   const topMax = top[0]?.total || 1;
   const goals = store.goals().filter((g) => !g.done && store.goalSaved(g) < g.target);
   const perDay = spentShared / Math.max(1, new Date().getDate());
   const potDays = potBal > 0 && perDay > 0 ? Math.round(potBal / perDay) : null;
+  const u = untilPayday();
 
   return `
     <div class="hero">
@@ -125,11 +129,14 @@ function homeCommon() {
       ${heroNum(Math.abs(potBal), potBal < 0 ? 'warn' : '')}
       <div class="hero-sub">${potBal < 0
         ? 'на всех кошельках вместе меньше нуля'
+        : u ? `до зарплаты ${u.days} ${plural(u.days, 'день', 'дня', 'дней')} · ${u.free > 0 ? `≈ ${money(u.perDay, { compact: true })} в день на общее` : 'свободных денег нет'}`
         : potDays != null ? `при таком темпе хватит примерно на ${potDays} ${plural(potDays, 'день', 'дня', 'дней')}` : 'общих трат в этом месяце пока нет'}</div>
+      ${u && potBal >= 0 ? `<button class="plain small payday-line" data-action="go" data-to="money/budget">${paydayVerdict(u)} ›</button>` : ''}
       <div class="hero-sub small">потрачено на общее в ${MONTH_PREP[new Date().getMonth()]}: ${money(spentShared, { compact: true })}${prevShared ? ` · к ${upTo} ${monthGen(new Date().getMonth() ? new Date().getMonth() - 1 : 11)} было ${money(prevShared, { compact: true })}` : ''}</div>
     </div>
     <div class="chips">
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
+      <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
       ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
     </div>
@@ -138,6 +145,6 @@ function homeCommon() {
     ${sharedTx.length ? fairShareCard(mk) : ''}
     ${top.length ? card('Общие траты', `<button class="link" data-action="tab" data-tab="analytics">Анализ</button>`, top.map((c) => `
       <div><div class="row between small" style="margin-bottom:6px"><span>${esc(c.cat.icon)} ${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></div>${bar(c.total, topMax, { warnAt: 2, thin: true })}</div>`).join('')) : ''}
-    ${loans.length ? card('Кредиты', `<button class="link" data-action="tab" data-tab="money">Все</button>`, loans.map(loanRow).join(''), { tight: true }) : ''}
+    ${loans.length ? card('Долги', `<button class="link" data-action="go" data-to="money/debts">План</button>`, loans.map((l) => debtRow(l)).join(''), { tight: true }) : ''}
     ${goals.length ? card('Цели', `<button class="link" data-action="tab" data-tab="money">Все</button>`, goals.slice(0, 3).map(goalRow).join(''), { tight: true }) : ''}`;
 }

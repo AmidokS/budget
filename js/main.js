@@ -14,6 +14,8 @@ import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
 import { requestReview, requestWeekReview } from './ai.js';
 import * as planViews from './plan-views.js';
+import { pathView, debtsView, budgetView } from './path-views.js';
+import { moveDebt } from './debts.js';
 import { weekStart, weekStreak } from './plan.js';
 import { bindImport } from './import-view.js';
 import { autoBackup, makeBackup, restoreBackup, downloadBackup } from './backup.js';
@@ -59,7 +61,8 @@ function render() {
     case 'analytics': html = analyticsView(); break;
     case 'wishes': html = wishesView(); break;
     case 'shop': html = shop.shopView(); break;
-    case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : moneyView(); break;
+    case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
+      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
@@ -288,8 +291,14 @@ registerActions({
   newWallet: () => forms.walletSheet(),
   walletOrder: () => forms.walletOrderSheet(),
   editWallet: ({ id }) => forms.walletSheet(store.get('wallets', id)),
-  newLoan: () => forms.loanSheet(),
-  editLoan: ({ id }) => forms.loanSheet(store.get('loans', id)),
+  newLoan: () => forms.debtSheet(),
+  editLoan: ({ id }) => forms.debtSheet(store.get('loans', id)),
+  debtPay: ({ id }) => forms.debtPaySheet(store.get('loans', id)),
+  debtMove: ({ id, d }) => moveDebt(id, Number(d)),
+  debtStrategy: ({ v }) => store.setShared({ debtStrategy: v }),
+  debtExtra: () => forms.debtExtraSheet(),
+  starterBuffer: () => forms.starterBufferSheet(),
+  sharedLimit: () => forms.sharedLimitSheet(),
   addPayday: () => store.setShared({ paydays: [...store.shared().paydays, { person: store.me(), from: 1, to: 5 }] }),
   delPayday: ({ i }) => store.setShared({ paydays: store.shared().paydays.filter((_, k) => k !== Number(i)) }),
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },

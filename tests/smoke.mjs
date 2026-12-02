@@ -88,13 +88,19 @@ await page.evaluate(async () => {
   store.put('goals', { id: 'g_cush', kind: 'cushion', name: 'Подушка', target: 15000, icon: '🛟', initial: 4000, createdAt: Date.now() });
   store.put('goals', { id: 'g_car', kind: 'sinking', name: 'Страховка авто', target: 1800, icon: '🚗', due: addDays(t0, 60), repeat: 'yearly', categoryId: cat('expense', 'Транспорт'), initial: 300, createdAt: Date.now() });
   tx({ type: 'goal', goalId: 'g_trip', amount: 400, wallet: 'w_pot', person: 'arthur', date: day(10) });
-  store.put('loans', { id: 'l_car', name: 'Авто', monthly: 900, day: 10, scope: 'shared', person: 'arthur', wallet: 'w_pot', rate: 7, total: 30000, paidBefore: 0 });
+  store.put('loans', { id: 'l_car', name: 'Авто', monthly: 900, day: 10, scope: 'shared', person: 'arthur', wallet: 'w_pot', rate: 7, total: 30000, paidBefore: 0, order: 2 });
+  // долги без обязательного платежа: родным и неоплаченный ремонт (пока он не сделан — аренда раз в 2 недели)
+  store.put('recurring', { id: 'r_rent', name: 'Аренда машины', type: 'expense', amount: 1000, categoryId: cat('expense', 'Транспорт'), person: 'arthur', scope: 'fixed',
+    wallet: 'w_pot', freq: 'biweekly', start: addDays(t0, 5), active: true, nextDate: addDays(t0, 5) });
+  store.put('loans', { id: 'l_fix', kind: 'bill', name: 'Ремонт машины', monthly: 0, scope: 'shared', person: 'arthur', wallet: 'w_pot', total: 3000, paidBefore: 0, stops: 'r_rent', order: 0 });
+  store.put('loans', { id: 'l_dad', kind: 'person', name: 'Папе', monthly: 0, scope: 'shared', person: 'lera', wallet: 'w_pot', total: 4500, paidBefore: 0, order: 1 });
+  tx({ type: 'expense', categoryId: cat('expense', 'Кредиты'), loanId: 'l_dad', scope: 'shared', person: 'lera', wallet: 'w_pot', amount: 500, date: day(20), note: '🤝 Папе' });
   store.put('recurring', { id: 'r_nf', name: 'Netflix', type: 'expense', amount: 43, categoryId: cat('expense', 'Подписки'), person: 'arthur', scope: 'shared',
     wallet: 'w_pot', freq: 'monthly', day: 20, active: true, nextDate: store.nextOccurrence({ freq: 'monthly', day: 20 }, addDays(t0, -1)) });
   store.put('budgets', { id: 'b_cafe', categoryId: cat('expense', 'Кафе и рестораны'), limit: 400 });
   store.put('wishes', { id: 'wi_1', person: 'lera', name: 'Наушники', price: 600, priority: 2, link: '', shop: '', size: '', color: '', note: '',
     occasion: 'birthday', occasionDate: '1995-12-20', createdAt: Date.now() });
-  store.setShared({ pocket: { arthur: 600, lera: 600 } });
+  store.setShared({ pocket: { arthur: 600, lera: 600 }, debtExtra: 1500 });
   store.setLocal('me', 'arthur');
 });
 await page.reload();
@@ -118,6 +124,10 @@ await visit('#/money', 'Деньги · Счета');
 await visit('#/money', 'Деньги · Планы', () => click('[data-action="moneyTab"][data-v="plans"]'));
 await visit('#/money/week', 'Денежное свидание');
 await visit('#/money/forecast', 'Прогноз');
+await visit('#/money/path', 'Наш путь');
+await visit('#/money/debts', 'Долги');
+for (const v of ['avalanche', 'manual', 'snowball']) await visit('#/money/debts', `Долги · стратегия ${v}`, () => click(`[data-action="debtStrategy"][data-v="${v}"]`));
+await visit('#/money/budget', 'Бюджет месяца');
 await visit('#/ops', 'История');
 await visit('#/analytics', 'Анализ · месяц');
 await visit('#/analytics', 'Анализ · доходы', () => click('[data-action="analyticsType"][data-type="income"]'));
@@ -175,7 +185,7 @@ async function sheets(hash, name, before) {
   const actions = await page.evaluate(() => [...new Set([...document.querySelectorAll('#view [data-action]')].map((b) => b.dataset.action))]);
   // открывают окна, ничего не меняя в данных
   const SHEETS = ['pocketTopup', 'transfer', 'canBuy', 'addSalary', 'salaryPlan', 'newGoal', 'editGoal', 'goalIn', 'envelopePay', 'newEnvelope',
-    'editWallet', 'editLoan', 'newLoan', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
+    'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
   for (const a of actions.filter((x) => SHEETS.includes(x))) {
     step = `${name} → ${a}`;
     await click(`#view [data-action="${a}"]`);
@@ -188,6 +198,9 @@ async function sheets(hash, name, before) {
 await sheets('#/home', 'Главная');
 await sheets('#/money', 'Деньги · Счета');
 await sheets('#/money', 'Деньги · Планы', () => click('[data-action="moneyTab"][data-v="plans"]'));
+await sheets('#/money/path', 'Наш путь');
+await sheets('#/money/debts', 'Долги');
+await sheets('#/money/budget', 'Бюджет месяца');
 await sheets('#/wishes', 'Желания');
 await sheets('#/ops', 'История');
 await sheets('#/settings/recurring', 'Регулярные');
@@ -233,6 +246,7 @@ await story('Итоги месяца', () => page.evaluate(async () => (await im
 await browser.close();
 server.close();
 const failed = checks.filter((c) => !c.ok);
+if (process.env.SMOKE_VERBOSE) for (const c of checks) console.log(`  ${c.ok ? "✓" : "✗"} ${c.name}`);
 console.log(`Проверок: ${checks.length}, не прошло: ${failed.length}, ошибок JavaScript: ${errors.length}`);
 for (const c of failed) console.log(`  ✗ ${c.name}${c.extra ? ` — ${c.extra}` : ''}`);
 for (const e of errors) console.log(`  ! ${e}`);

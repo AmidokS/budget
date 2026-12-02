@@ -91,7 +91,7 @@ export function insights(person = store.me()) {
   // 6. Кредиты: платёж в ближайшие 3 дня
   for (const l of store.loans()) {
     const st = store.loanState(l);
-    if (st.done) continue;
+    if (st.done || !st.next) continue;
     const days = Math.round((new Date(st.next) - new Date(now.toDateString())) / 864e5);
     if (days >= 0 && days <= 3) out.push({ tone: 'info', icon: '🏦', text: `${days === 0 ? 'Сегодня' : `Через ${days} ${plural(days, 'день', 'дня', 'дней')}`} платёж по кредиту «${l.name}»: ${money(l.monthly, { compact: true })}.`, sub: `Осталось ${st.payments} ${plural(st.payments, 'платёж', 'платежа', 'платежей')}` });
   }

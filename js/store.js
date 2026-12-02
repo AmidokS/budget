@@ -273,6 +273,14 @@ export function shared() {
     hourly: { ...(s.hourly || {}) },
     // Сколько процентов зарплаты по умолчанию откладывать в подушку
     cushionPct: s.cushionPct ?? 10,
+    // Долги: как гасить (snowball — сначала маленькие, avalanche — дорогие, manual — свой порядок)
+    // и сколько в месяц отдавать сверх обязательных платежей
+    debtStrategy: ['snowball', 'avalanche', 'manual'].includes(s.debtStrategy) ? s.debtStrategy : 'snowball',
+    debtExtra: s.debtExtra || 0,
+    // «Наш путь», шаг 1: стартовый запас, чтобы любая поломка не превращалась в новый долг
+    starterBuffer: s.starterBuffer ?? 1000,
+    // Бюджет месяца: сколько в месяц на общие траты (продукты, дом…); 0 — считать по прошлым месяцам
+    sharedLimit: s.sharedLimit || 0,
   };
 }
 
@@ -527,7 +535,7 @@ export function payday(person) {
   return best;
 }
 
-// ---------- Кредиты ----------
+// ---------- Кредиты и долги ----------
 
 export const loans = () => list('loans').sort((a, b) => (a.day || 0) - (b.day || 0));
 /** Платежи по кредитам: id кредита → [операции], за один проход. */
@@ -548,6 +556,8 @@ export function loanState(loan) {
     let bal = left; payments = 0;
     while (bal > 0.005 && payments < 600 && loan.monthly > bal * r) { bal = bal * (1 + r) - loan.monthly; payments++; }
   }
+  // долг без обязательного платежа (человеку, неоплаченный ремонт): ни даты платежа, ни срока
+  if (!(loan.monthly > 0)) return { left, payments: null, endMonth: null, next: null, done: left <= 0 };
   const d = parseDate(today());
   const end = new Date(d.getFullYear(), d.getMonth() + payments, loan.day || 1);
   const next = (() => {

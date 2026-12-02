@@ -15,6 +15,7 @@ import { thinkLater, salaryPlanSheet } from './plan-views.js';
 
 export { calcExpr, formKit } from './form-kit.js';
 export * from './forms-money.js';
+export * from './forms-debts.js';
 export * from './forms-settings.js';
 
 // ---------- Операция: расход / доход ----------

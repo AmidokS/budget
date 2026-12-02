@@ -1,0 +1,273 @@
+// «Наш путь»: шаги от жизни в долг к запасу и целям, бюджет месяца и ответ на вопрос «хватит ли до зарплаты».
+// Только расчёты (их проверяют тесты), экраны — в path-views.js.
+
+import * as store from './store.js';
+import * as plan from './plan.js';
+import { debtPlan, debtTotals, debtIcon, isQuickWin, debtFrees, debtStops, perMonth } from './debts.js';
+import { upcomingEvents } from './extras.js';
+import { today, addDays, parseDate, monthKey, shiftMonth, daysInMonth, money } from './utils.js';
+
+const round = (n) => Math.round(n * 100) / 100;
+const sum = (xs, f = (x) => x) => xs.reduce((s, x) => s + f(x), 0);
+const roundUp10 = (n) => Math.ceil(n / 10) * 10;
+const short = (n) => money(n, { compact: true });
+const daysTo = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 864e5);
+
+export const STEPS = {
+  buffer: { icon: '🧯', title: 'Стартовый запас', why: 'Небольшой запас на поломку или лекарства — чтобы неожиданная трата не превращалась в новый долг.' },
+  debts: { icon: '⛓️', title: 'Выбраться из долгов', why: 'Каждый закрытый долг освобождает деньги, и следующий закрывается быстрее.' },
+  cushion: { icon: '🛟', title: 'Подушка на 3 месяца', why: 'Деньги, которые шли на долги, теперь копятся. 3 месяца обязательных трат — и болезнь или потеря работы уже не загонят в долги.' },
+  goals: { icon: '🎯', title: 'Цели и мечты', why: 'Отпуск, ремонт, машина — копите заранее, а не берёте в кредит.' },
+};
+
+/** Средний доход семьи в месяц (последние 3 месяца с доходом). */
+export const incomePerMonth = () => store.cached('incomePM:' + today(), () => {
+  const cur = monthKey(), vals = [];
+  for (let i = 1; i <= 6 && vals.length < 3; i++) {
+    const v = sum(store.txInMonth(shiftMonth(cur, -i)).filter((t) => t.type === 'income'), (t) => t.amount);
+    if (v > 0) vals.push(v);
+  }
+  return vals.length ? round(sum(vals) / vals.length) : 0;
+});
+
+/** Общая «гибкая» трата: из котла, не регулярная и не по долгу (продукты, дом, кафе вместе…). */
+const sharedFlex = (t) => t.type === 'expense' && !t.recurringId && !t.loanId && store.scopeOf(t) === 'shared';
+
+/** Обычные общие траты в месяц — среднее за последние 3 месяца, где они были. */
+export const sharedPerMonth = () => store.cached('sharedPM:' + today(), () => {
+  const cur = monthKey(), vals = [];
+  for (let i = 1; i <= 6 && vals.length < 3; i++) {
+    const v = sum(store.txInMonth(shiftMonth(cur, -i)).filter(sharedFlex), (t) => t.amount);
+    if (v > 0) vals.push(v);
+  }
+  return vals.length ? round(sum(vals) / vals.length) : 0;
+});
+
+/** Обычные общие траты в день — за последние 60 дней (не меньше 14 дней истории). */
+export const sharedPerDay = () => store.cached('sharedPD:' + today(), () => {
+  const t = today(), from = addDays(t, -60);
+  const xs = store.list('transactions').filter((x) => sharedFlex(x) && x.date >= from && x.date <= t);
+  if (!xs.length) return 0;
+  const first = xs.reduce((m, x) => (x.date < m ? x.date : m), t);
+  return round(sum(xs, (x) => x.amount) / Math.min(60, Math.max(14, daysTo(first, t) + 1)));
+});
+
+// ---------- Шаги пути ----------
+
+export function pathState() {
+  return store.cached('path:' + today(), () => {
+    const s = store.shared();
+    const cs = plan.cushionState();
+    const dt = debtTotals();
+    const dp = debtPlan();
+    const buffer = s.starterBuffer;
+    const goals = store.goals().filter((g) => !g.done && plan.goalKind(g) === 'goal');
+    const steps = [
+      { key: 'buffer', have: Math.min(cs.saved, buffer), target: buffer, done: buffer <= 0 || cs.saved >= buffer },
+      { key: 'debts', have: dt.paid, target: dt.total, left: dt.left, done: dt.open === 0 },
+      { key: 'cushion', have: Math.min(cs.saved, cs.target3), target: cs.target3, done: cs.target3 > 0 && cs.saved >= cs.target3 },
+      { key: 'goals', have: sum(goals, (g) => store.goalSaved(g)), target: sum(goals, (g) => g.target || 0), done: false },
+    ].map((x, i) => ({ ...x, ...STEPS[x.key], n: i + 1 }));
+    // Долг, который окупается быстрее чем за 2 месяца (ремонт машины вместо аренды), закрываем даже раньше запаса
+    const first = dp.debts.find((d) => d.id === dp.targets[0]);
+    const quickFirst = dt.open > 0 && first?.quick ? first : null;
+    const current = quickFirst ? 'debts' : steps.find((x) => !x.done)?.key || 'goals';
+    return { steps, current, step: steps.find((x) => x.key === current), cushion: cs, plan: dp, buffer, quickFirst, debts: dt, goals };
+  });
+}
+
+/** Сколько по плану ещё отдать вручную в этом месяце: [{ loan, amount }] по очереди.
+ *  Обязательный платёж не считаем, если его добавляет автоплатёж. */
+export function debtDue(st = pathState()) {
+  return st.plan.thisMonth.map((x) => {
+    const loan = store.get('loans', x.id);
+    const auto = store.get('recurring', 'rl_' + x.id)?.active;
+    return { loan, amount: round(x.extra + (auto ? 0 : x.min)) };
+  }).filter((x) => x.loan && x.amount > 0.005);
+}
+
+/** Через сколько недель окупится закрытие долга, который держит лишнюю трату (ремонт → нет аренды). */
+export function paybackWeeks(loan) {
+  const leakPM = debtFrees(loan) - (loan.monthly || 0);
+  const left = store.loanState(loan).left;
+  return leakPM > 0 && isQuickWin(left, leakPM) ? Math.max(1, Math.round((left / leakPM) * 4.35)) : null;
+}
+
+const MONTH_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const MONTH_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const MONTH_PREP = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
+const MONTH_DAT = ['январю', 'февралю', 'марту', 'апрелю', 'маю', 'июню', 'июлю', 'августу', 'сентябрю', 'октябрю', 'ноябрю', 'декабрю'];
+const mi = (mk) => Number(mk.slice(5, 7)) - 1;
+/** «апрель 2027», «в апреле 2027», «до апреля 2027», «к апрелю 2027». */
+export const monthWhen = (mk) => `${MONTH_NOM[mi(mk)].toLowerCase()} ${mk.slice(0, 4)}`;
+export const monthIn = (mk) => `в ${MONTH_PREP[mi(mk)]} ${mk.slice(0, 4)}`;
+export const monthUntil = (mk) => `до ${MONTH_GEN[mi(mk)]} ${mk.slice(0, 4)}`;
+export const monthBy = (mk) => `к ${MONTH_DAT[mi(mk)]}${mk.slice(0, 4) === monthKey().slice(0, 4) ? '' : ` ${mk.slice(0, 4)}`}`;
+
+/** Что сделать сейчас на текущем шаге: { text, sub, action, id, btn }. */
+export function pathNow(st = pathState()) {
+  const s = store.shared();
+  const mon = MONTH_NOM[new Date().getMonth()];
+  switch (st.current) {
+    case 'buffer': {
+      const need = round(Math.max(0, st.buffer - st.cushion.saved));
+      return st.cushion.goal
+        ? { text: `Отложите ещё ${short(need)} в «${st.cushion.goal.name}»`, sub: `Цель шага — ${short(st.buffer)} на непредвиденное`, action: 'goalIn', id: st.cushion.goal.id, btn: 'Отложить' }
+        : { text: `Заведите подушку и положите туда первые ${short(st.buffer)}`, sub: 'Это и будет стартовый запас', action: 'newCushion', btn: 'Начать' };
+    }
+    case 'debts': {
+      const due = debtDue(st);
+      if (!due.length) {
+        if (!s.debtExtra) return { text: 'Решите, сколько в месяц отдавать на долги', sub: 'Тогда приложение составит план и скажет, когда вы будете свободны', action: 'debtExtra', btn: 'Указать' };
+        return { text: `${mon}: по плану всё уже отдали 👍`, sub: st.plan.end ? `Без долгов — ${monthWhen(st.plan.end)}` : '', action: 'go', to: 'money/debts', btn: 'План', done: true };
+      }
+      const d0 = due[0];
+      const wk = paybackWeeks(d0.loan);
+      return {
+        text: `${mon}: отдать ${short(d0.amount)} — «${d0.loan.name}»`,
+        sub: wk ? `⚡ Окупится за ${wk} нед.: потом не нужно платить ${short(debtFrees(d0.loan) - (d0.loan.monthly || 0))} в месяц` : st.plan.end ? `Без долгов — ${monthWhen(st.plan.end)}` : '',
+        action: 'debtPay', id: d0.loan.id, btn: 'Отдать', more: due.slice(1),
+      };
+    }
+    case 'cushion': {
+      const need = round(Math.max(0, st.cushion.target3 - st.cushion.saved));
+      const pm = s.debtExtra || roundUp10(incomePerMonth() * 0.1);
+      const months = pm > 0 ? Math.ceil(need / pm) : null;
+      const goal = st.cushion.goal;
+      return {
+        text: st.cushion.target3 > 0 ? `Откладывайте ${short(pm)} в месяц — ещё ${short(need)} до 3 месяцев запаса` : 'Записывайте траты — посчитаю, сколько нужно на 3 месяца',
+        sub: months ? `Будет ${monthBy(shiftMonth(monthKey(), months))}` : '',
+        action: goal ? 'goalIn' : 'newCushion', id: goal?.id, btn: goal ? 'Отложить' : 'Начать',
+      };
+    }
+    default: {
+      const g = st.goals.map((x) => ({ g: x, p: plan.goalPlan(x) })).find((x) => x.p.needNow > 0) || (st.goals[0] && { g: st.goals[0], p: plan.goalPlan(st.goals[0]) });
+      return g
+        ? { text: `«${g.g.name}»: ${g.p.needNow > 0 ? `в этом месяце ${short(g.p.needNow)}` : `накоплено ${short(g.p.saved)} из ${short(g.p.target)}`}`, sub: 'Копите заранее — и ничего не придётся брать в долг', action: 'goalIn', id: g.g.id, btn: 'Отложить' }
+        : { text: 'Поставьте цель: на что копим?', sub: 'Отпуск, ремонт, машина — со сроком приложение посчитает взнос в месяц', action: 'newGoal', btn: 'Цель' };
+    }
+  }
+}
+
+// ---------- Распределение зарплаты с учётом шага ----------
+
+/** План распределения зарплаты, подстроенный под текущий шаг пути:
+ *  шаг 1 — сначала стартовый запас; долги — подушку не пополняем, лишнее на долг по плану. */
+export function salaryPlanFor(person, amount) {
+  const p = plan.salaryPlan(person, amount);
+  const st = pathState();
+  const cs = st.cushion;
+  const idx = cs.goal ? p.lines.findIndex((l) => l.goalId === cs.goal.id) : -1;
+  const after = Math.max(0, p.lines.findIndex((l) => l.kind === 'pocket') + 1);
+  if (st.current === 'buffer' && cs.goal) {
+    const need = round(Math.max(0, st.buffer - cs.saved));
+    const want = Math.min(need, Math.max(roundUp10(amount * 0.25), p.lines[idx]?.amount || 0));
+    const line = { key: 'g:' + cs.goal.id, kind: 'goal', goalId: cs.goal.id, icon: cs.goal.icon || '🛟', label: cs.goal.name, amount: want, note: `шаг 1 · стартовый запас: ещё ${short(need)} до ${short(st.buffer)}` };
+    if (idx >= 0) p.lines[idx] = line; else if (want > 0) p.lines.splice(after, 0, line);
+  }
+  if (st.current === 'debts') {
+    // пока гасим долги, подушку сверх стартового запаса не пополняем — всё свободное на долг
+    if (idx >= 0) p.lines.splice(idx, 1);
+    let room = Math.max(0, amount - sum(p.lines, (l) => l.amount));
+    let due = debtDue(st).map((x) => ({ ...x, note: `по плану на ${MONTH_NOM[new Date().getMonth()].toLowerCase()}` }));
+    if (!due.length && !store.shared().debtExtra) {
+      const loan = store.get('loans', st.plan.targets[0]);
+      if (loan) due = [{ loan, amount: Math.min(store.loanState(loan).left, roundUp10(amount * 0.2)), note: '20% зарплаты · свою сумму задайте в «Долгах»' }];
+    }
+    const lines = [];
+    for (const x of due.slice(0, 2)) {
+      // целыми злотыми, но не больше остатка долга
+      const a = round(Math.min(Math.ceil(Math.min(x.amount, room)), store.loanState(x.loan).left));
+      if (a <= 0) break;
+      room -= a;
+      const wk = paybackWeeks(x.loan);
+      lines.push({ key: 'd:' + x.loan.id, kind: 'debt', loanId: x.loan.id, icon: debtIcon(x.loan), label: `Отдать: ${x.loan.name}`, amount: a, note: wk ? `${x.note} · окупится за ${wk} нед.` : x.note });
+    }
+    p.lines.splice(after, 0, ...lines);
+  }
+  p.free = round(amount - sum(p.lines, (l) => l.amount));
+  p.step = st.current;
+  return p;
+}
+
+// ---------- Хватит ли до зарплаты ----------
+
+const evScope = (e) => (e.kind === 'loan' ? 'fixed' : e.scope || store.get('categories', e.categoryId)?.scope || 'personal');
+
+/** До ближайшей зарплаты: сколько денег свободно после обязательных платежей и карманных, и сколько это в день. */
+export function untilPayday() {
+  return store.cached('untilPayday:' + today(), () => {
+    const t = today();
+    const ev = upcomingEvents(62);
+    const next = ev.find((e) => e.kind === 'salary');
+    if (!next) return null;
+    const days = Math.max(1, daysTo(t, next.date));
+    const billsList = ev.filter((e) => e.kind !== 'salary' && e.amount < 0 && e.date < next.date && evScope(e) !== 'personal');
+    const bills = round(-sum(billsList, (e) => e.amount));
+    const cash = store.potBalance();
+    const mk = monthKey();
+    // карманные: сколько каждый ещё потратит в этом месяце (до лимита), они тоже из этих денег
+    const pockets = round(sum(store.shared().people, (p) => {
+      const ps = store.pocketState(p.id, mk);
+      return Math.max(0, ps.limit > 0 ? ps.limit - ps.spent : ps.canSpend);
+    }));
+    const free = round(cash - bills - pockets);
+    const perDay = round(free / days);
+    const usual = sharedPerDay();
+    const lasts = usual > 0 ? Math.floor(Math.max(0, free) / usual) : Infinity;
+    return {
+      next, days, cash, bills, billsList, pockets, free, perDay, usual,
+      ok: free >= 0 && perDay >= usual, runsOut: free < 0 ? t : lasts < days ? addDays(t, lasts) : null,
+    };
+  });
+}
+
+// ---------- Бюджет месяца ----------
+
+/** Бюджет текущего месяца: доход (пришло и ещё придёт) и куда он должен уйти — план, факт, остаток по строкам.
+ *  «Не распределено» стремится к нулю: каждому злотому — своя работа. */
+export function monthBudget() {
+  return store.cached('monthBudget:' + today(), () => {
+    const mk = monthKey();
+    const s = store.shared();
+    const st = pathState();
+    const endM = `${mk}-${String(daysInMonth(mk)).padStart(2, '0')}`;
+    const ev = upcomingEvents(40).filter((e) => e.date <= endM);
+    const fact = { income: 0, fixed: 0, debts: 0, shared: 0, pocket: 0, save: 0 };
+    for (const x of store.txInMonth(mk)) {
+      if (x.type === 'income') { fact.income += x.amount; continue; }
+      if (x.type === 'goal') { if (x.wishId) fact.pocket += x.amount; else fact.save += x.amount; continue; }
+      if (x.type !== 'expense') continue;
+      const sc = store.scopeOf(x);
+      if (x.loanId) fact[x.recurringId ? 'fixed' : 'debts'] += x.amount;
+      else if (sc === 'fixed' || (x.recurringId && sc !== 'personal')) fact.fixed += x.amount;
+      else if (sc === 'personal') fact.pocket += x.amount;
+      else fact.shared += x.amount;
+    }
+    for (const k of Object.keys(fact)) fact[k] = round(fact[k]);
+    const incomeAhead = round(sum(ev.filter((e) => e.kind === 'salary'), (e) => e.amount));
+    const fixedAhead = round(-sum(ev.filter((e) => e.kind !== 'salary' && e.amount < 0 && evScope(e) !== 'personal'), (e) => e.amount));
+    const debtsLeft = st.debts.open ? sum(debtDue(st), (x) => x.amount) : 0;
+
+    // Запас и цели: конверты и цели со сроком — по их плану, подушка — по шагу пути
+    const cs = st.cushion;
+    const cushionIn = cs.goal ? plan.depositedIn(cs.goal.id, mk) : 0;
+    const cushionPlan = st.current === 'buffer' ? cushionIn + Math.max(0, st.buffer - cs.saved)
+      : st.current === 'cushion' ? Math.max(cushionIn, s.debtExtra || roundUp10(incomePerMonth() * 0.1)) : cushionIn;
+    const goalsPlan = sum(store.goals().filter((g) => !g.done && plan.goalKind(g) !== 'cushion'), (g) => { const gp = plan.goalPlan(g); return gp.due ? (gp.thisMonth || 0) + gp.needNow : 0; });
+
+    const lines = [
+      { key: 'fixed', icon: '📌', label: 'Обязательные платежи', hint: 'аренда, связь, кредиты', plan: round(fact.fixed + fixedAhead), fact: fact.fixed, action: 'go', to: 'settings/recurring' },
+      ...(st.debts.open || fact.debts ? [{ key: 'debts', icon: '⛓️', label: 'Долги сверх платежей', hint: s.debtExtra ? 'по плану погашения' : 'сумма не задана', plan: round(fact.debts + debtsLeft), fact: fact.debts, action: 'go', to: 'money/debts' }] : []),
+      { key: 'shared', icon: '🫙', label: 'Общие траты', hint: s.sharedLimit ? 'лимит на месяц' : 'как обычно, по прошлым месяцам', plan: s.sharedLimit || sharedPerMonth(), fact: fact.shared, estimate: !s.sharedLimit, action: 'sharedLimit' },
+      { key: 'pocket', icon: '🎈', label: 'Карманные', hint: 'лимиты обоих', plan: round(sum(s.people, (p) => store.pocketLimit(p.id))), fact: fact.pocket, action: 'go', to: 'settings/money' },
+      { key: 'save', icon: '🛟', label: 'Запас и цели', hint: 'подушка, конверты, цели', plan: round(cushionPlan + goalsPlan), fact: fact.save, action: 'go', to: 'money/path' },
+    ].map((l) => ({ ...l, left: round(l.plan - l.fact) }));
+    const income = { fact: fact.income, ahead: incomeAhead, plan: round(fact.income + incomeAhead) };
+    const planned = round(sum(lines, (l) => Math.max(l.plan, l.fact)));
+    return { mk, income, lines, planned, unassigned: round(income.plan - planned), noRecurring: !store.recurring().some((r) => r.active && r.type === 'expense' && !r.loanId) };
+  });
+}
+
+/** Для экрана долгов: сколько в месяц уходит из-за долга (аренда, пока не сделан ремонт). */
+export const debtLeak = (l) => { const r = debtStops(l); return r ? perMonth(r) : Number(l.frees) || 0; };

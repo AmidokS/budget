@@ -1,11 +1,10 @@
-// Формы денег: кошелёк, порядок кошельков, кредит, цель и откладывание в неё.
+// Формы денег: кошелёк, порядок кошельков, цель и откладывание в неё. Долги — в forms-debts.js.
 
 import * as store from './store.js';
-import { openSheet, closeSheet, confirmDialog, toast, haptic, icon } from './ui.js';
+import { openSheet, closeSheet, confirmDialog, toast, haptic } from './ui.js';
 import { celebrate } from './fx.js';
-import { payoffOptions, payoffAdvice } from './extras.js';
-import { esc, money, today, addDays, parseAmount, currencySign, inputValue, monthTitle, toBase, plural } from './utils.js';
-import { WALLET_EMOJIS, GOAL_EMOJIS, readAmount, autosize, amountField, picks, peopleOptions, walletOptions, seg, bindSeg, segValue, radioValue, actions, shake, quickSteps } from './form-kit.js';
+import { esc, money, today, parseAmount, currencySign, inputValue, toBase, plural } from './utils.js';
+import { WALLET_EMOJIS, GOAL_EMOJIS, readAmount, autosize, amountField, picks, peopleOptions, walletOptions, seg, bindSeg, radioValue, actions, shake, quickSteps } from './form-kit.js';
 import { deleteTransaction } from './forms.js';
 import { GOAL_KINDS, goalKind, cushionGoal, cushionState, monthsUntil } from './plan.js';
 
@@ -84,74 +83,6 @@ export function walletSheet(w = null) {
       body.querySelector('#wDelete')?.addEventListener('click', async () => {
         const used = store.list('transactions').some((t) => t.wallet === w.id || t.from === w.id || t.to === w.id);
         if (await confirmDialog(used ? 'По кошельку есть операции — они останутся, но кошелёк пропадёт из списка.' : `Удалить «${w.name}»?`)) store.remove('wallets', w.id);
-      });
-    },
-  });
-}
-
-// ---------- Кредит ----------
-
-/** Таблица «если доплачивать»: на сколько раньше закроется кредит и сколько процентов сэкономится. */
-function payoffTable(loan) {
-  const opts = payoffOptions(loan);
-  const adv = payoffAdvice();
-  const row = (o) => `<div class="row between small" style="padding:7px 0;border-top:1px solid var(--line);gap:8px">
-    <span style="width:34%">${o.extra ? `+${money(o.extra, { compact: true })}/мес` : 'Как сейчас'}</span>
-    <span style="width:30%">${monthTitle(o.end.slice(0, 7)).toLowerCase().replace(/ \d{4}$/, '')} ${o.end.slice(0, 4)}</span>
-    <b class="${o.extra ? 'pos' : ''}" style="text-align:right">${o.extra ? `−${o.savedMonths} мес${loan.rate ? ` · −${money(o.savedInterest, { compact: true })}` : ''}` : `${o.months} мес`}</b></div>`;
-  return `<div class="field"><div class="label">Если доплачивать</div>
-    <div class="card" style="padding:4px 14px;gap:0;background:var(--card-hi)">${opts.map(row).join('')}</div>
-    <p class="hint">${loan.rate ? 'Справа — на сколько раньше закроется кредит и сколько процентов не придётся платить.' : 'Укажите ставку — покажу ещё и экономию на процентах.'}</p>
-    ${adv ? `<p class="hint">💡 Доплачивать выгоднее всего «${esc(adv.loan.name)}»: ${esc(adv.reason)}.</p>` : ''}</div>`;
-}
-
-export function loanSheet(loan = null) {
-  const st = loan ? store.loanState(loan) : null;
-  const rec = loan && store.get('recurring', 'rl_' + loan.id);
-  openSheet({
-    title: loan ? 'Кредит' : 'Новый кредит',
-    body: `<form autocomplete="off">
-      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(loan?.name || '')}" placeholder="Машина, телефон…"></label>
-      <label class="field"><span class="label">Остаток долга, ${esc(currencySign())}</span><input class="input num" name="left" inputmode="decimal" required value="${st ? inputValue(st.left) : ''}" placeholder="0"></label>
-      <div class="row gap">
-        <label class="field grow"><span class="label">Платёж в месяц</span><input class="input num" name="monthly" inputmode="decimal" required value="${loan ? inputValue(loan.monthly) : ''}" placeholder="0"></label>
-        <label class="field" style="width:110px"><span class="label">Число</span><input class="input num" name="day" inputmode="numeric" value="${loan?.day || 15}"></label>
-      </div>
-      <label class="field"><span class="label">Процентная ставка, % годовых (если знаете)</span><input class="input num" name="rate" inputmode="decimal" value="${loan?.rate ? String(loan.rate).replace('.', ',') : ''}" placeholder="например 9,9"></label>
-      ${loan && !st.done ? payoffTable(loan) : ''}
-      <div class="field"><div class="label">Чей кредит</div>${seg('scope', [{ v: 'shared', label: '🫙 Общий' }, { v: 'personal', label: '🎈 Личный' }], loan?.scope || 'shared')}</div>
-      <div class="field"><div class="label">Кто платит</div>${picks('person', peopleOptions(), loan?.person || store.me())}</div>
-      <div class="field"><div class="label">С какого кошелька</div>${picks('wallet', walletOptions((w) => w.kind !== 'restricted'), loan?.wallet || store.defaultWallet(store.me()))}</div>
-      <div class="field"><div class="set-row"><span>Добавлять платёж автоматически</span><label class="switch"><input type="checkbox" name="auto" ${!loan || rec?.active ? 'checked' : ''}><span></span></label></div></div>
-      ${st ? `<p class="hint">Осталось ${st.payments} платежей · последний примерно: ${monthTitle(st.endMonth).toLowerCase().replace(/ \d{4}$/, '')} ${st.endMonth.slice(0, 4)}</p>` : ''}
-      ${actions(!!loan, 'Сохранить', 'lDelete')}
-    </form>`,
-    onMount(body) {
-      const form = body.querySelector('form');
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const left = readAmount(form.left, st?.left);
-        const monthly = readAmount(form.monthly, loan?.monthly);
-        const day = Math.min(31, Math.max(1, Math.round(Number(form.day.value) || 1)));
-        if (!form.name.value.trim() || !(left >= 0) || !(monthly > 0)) { toast('Заполните название, остаток и платёж', { type: 'error' }); return; }
-        const data = {
-          ...(loan || {}), name: form.name.value.trim(), monthly, day, scope: segValue(body, 'scope'),
-          person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'), rate: parseAmount(form.rate.value) || 0,
-          total: Math.round((left + (loan ? store.loanPaid(loan) : 0)) * 100) / 100, paidBefore: 0,
-        };
-        const saved = store.put('loans', data);
-        const r = {
-          id: 'rl_' + saved.id, name: saved.name, type: 'expense', amount: monthly, categoryId: store.categoryId('expense', 'Кредиты'),
-          person: data.person, scope: data.scope, wallet: data.wallet, freq: 'monthly', day, loanId: saved.id,
-          active: form.auto.checked, nextDate: store.nextOccurrence({ freq: 'monthly', day }, addDays(today(), -1)),
-        };
-        if (form.auto.checked || rec) store.put('recurring', { ...(rec || {}), ...r, nextDate: rec && rec.day === day ? rec.nextDate : r.nextDate });
-        closeSheet(); toast('Кредит сохранён', { type: 'success' });
-      });
-      body.querySelector('#lDelete')?.addEventListener('click', async () => {
-        if (!await confirmDialog(`Удалить кредит «${loan.name}»? Уже внесённые платежи останутся в истории.`)) return;
-        store.remove('loans', loan.id);
-        if (rec) store.remove('recurring', rec.id);
       });
     },
   });

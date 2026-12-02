@@ -1,0 +1,181 @@
+// Проверки долгов и «Нашего пути»: план погашения по стратегиям, освобождение денег после закрытия,
+// шаги пути, распределение зарплаты с долгом и бюджет месяца.
+import './setup.mjs';
+import test, { beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import * as store from '../js/store.js';
+import * as plan from '../js/plan.js';
+import * as debts from '../js/debts.js';
+import * as path from '../js/path.js';
+import { today, addDays, monthKey, shiftMonth } from '../js/utils.js';
+
+store.load();
+const mk = monthKey();
+
+beforeEach(() => {
+  for (const col of ['transactions', 'goals', 'loans', 'recurring']) for (const x of store.list(col)) store.remove(col, x.id);
+  store.remove('shared', 'main');
+});
+
+// Как у нас: ремонт машины 3000 (пока не сделан — аренда 1000 раз в 2 недели ≈ 2167 в месяц), папе 4500, банку 5000
+const rent = 1000 * 26 / 12;
+const family = [
+  { id: 'dad', name: 'Папе', left: 4500, min: 0, frees: 0, order: 0 },
+  { id: 'bank', name: 'Банк', left: 5000, min: 0, rate: 20, frees: 0, order: 1 },
+  { id: 'car', name: 'Ремонт машины', left: 3000, min: 0, frees: rent, order: 2 },
+];
+
+test('снежный ком: ремонт первым (окупается), потом маленькие; освободившаяся аренда идёт дальше', () => {
+  const p = debts.simulate(family, { strategy: 'snowball', extra: 1500, start: '2027-01' });
+  assert.deepEqual(p.debts.map((d) => d.id), ['car', 'dad', 'bank']);
+  assert.equal(p.debts[0].closed, 2, 'ремонт: 1500 + 1500');
+  assert.ok(p.debts[0].quick);
+  assert.equal(p.debts[1].closed, 4, 'папе — 1500 + 2167 в месяц');
+  assert.equal(p.months, 5);
+  assert.equal(p.end, '2027-05');
+  assert.deepEqual(p.thisMonth, [{ id: 'car', amount: 1500, min: 0, extra: 1500 }]);
+  assert.equal(p.series[0], 12500);
+  assert.equal(p.series.at(-1), 0);
+});
+
+test('свой порядок медленнее, если ремонт в конце; лавина ставит банк с процентами раньше папы', () => {
+  const manual = debts.simulate(family, { strategy: 'manual', extra: 1500 });
+  assert.deepEqual(manual.debts.map((d) => d.id), ['dad', 'bank', 'car']);
+  assert.ok(manual.months > 5, `свой порядок: ${manual.months} мес.`);
+  const av = debts.simulate(family, { strategy: 'avalanche', extra: 1500 });
+  assert.deepEqual(av.debts.map((d) => d.id), ['car', 'bank', 'dad']);
+  assert.ok(av.interest < manual.interest);
+});
+
+test('уже отданное в этом месяце уменьшает первый месяц, без денег план «застревает»', () => {
+  const p = debts.simulate(family, { strategy: 'snowball', extra: 1500, paidThisMonth: 1000 });
+  assert.deepEqual(p.thisMonth, [{ id: 'car', amount: 500, min: 0, extra: 500 }]);
+  const none = debts.simulate(family, { extra: 0 });
+  assert.equal(none.months, Infinity);
+  assert.equal(none.end, null);
+  // платёж меньше процентов — тоже не выбраться
+  const bad = debts.simulate([{ id: 'x', left: 10000, min: 50, rate: 12 }], { extra: 0 });
+  assert.equal(bad.months, Infinity);
+});
+
+test('обязательный платёж платится всем, закрытый долг отдаёт свой платёж следующему', () => {
+  const p = debts.simulate([
+    { id: 'a', left: 300, min: 100, order: 0 },
+    { id: 'b', left: 1000, min: 100, order: 1 },
+  ], { strategy: 'snowball', extra: 100 });
+  // м1: a 100+100, b 100 → a 100, b 900; м2: a закрыт (100+100 → 0, остаток 100 → b), b 100+100 → 700; дальше 300 в месяц
+  assert.equal(p.debts.find((d) => d.id === 'a').closed, 2);
+  assert.equal(p.months, 5);
+});
+
+test('долг в приложении: аренда как то, что перестанет списываться; отдать часть и закрыть', () => {
+  const r = store.put('recurring', { name: 'Аренда машины', type: 'expense', amount: 1000, freq: 'biweekly', start: today(), active: true, categoryId: store.categoryId('expense', 'Транспорт'), person: 'arthur', scope: 'fixed', nextDate: addDays(today(), 3) });
+  const car = store.put('loans', { name: 'Ремонт машины', kind: 'bill', total: 3000, monthly: 0, stops: r.id, scope: 'shared', person: 'arthur', order: 0 });
+  store.put('loans', { name: 'Папе', kind: 'person', total: 4500, monthly: 0, scope: 'shared', person: 'lera', order: 1 });
+  assert.equal(debts.debtFrees(car), Math.round(rent * 100) / 100);
+  const st = store.loanState(car);
+  assert.equal(st.left, 3000);
+  assert.equal(st.next, null, 'без обязательного платежа нет и даты');
+  store.setShared({ debtExtra: 1500 });
+  const p = debts.debtPlan();
+  assert.equal(p.targets[0], car.id);
+  assert.equal(p.months, 4);
+  assert.equal(debts.payDebt(car, 1000, { person: 'arthur' }), false);
+  assert.equal(debts.extraPaidIn(), 1000);
+  assert.equal(debts.debtPlan().thisMonth[0].amount, 500, 'в этом месяце осталось 1500 − 1000');
+  assert.equal(debts.payDebt(store.get('loans', car.id), 2000, { person: 'arthur' }), true, 'долг закрыт');
+  assert.equal(store.get('loans', car.id).closedAt, today());
+  const tx = store.list('transactions').find((t) => t.loanId === car.id);
+  assert.equal(tx.scope, 'shared');
+  assert.equal(store.pocketSpent('arthur', mk), 0, 'долг не из карманных');
+  assert.deepEqual(debts.debtTotals(), { total: 7500, left: 4500, paid: 3000, open: 1, all: 2 });
+});
+
+test('свой порядок: стрелки переставляют долги', () => {
+  const a = store.put('loans', { name: 'A', total: 100, order: 0 });
+  const b = store.put('loans', { name: 'B', total: 200, order: 1 });
+  debts.moveDebt(b.id, -1);
+  assert.deepEqual(debts.activeDebts().map((l) => l.name), ['B', 'A']);
+  assert.equal(store.get('loans', a.id).order, 1);
+});
+
+test('путь: стартовый запас → долги → подушка; быстрый долг (ремонт) — даже раньше запаса', () => {
+  assert.equal(path.pathState().current, 'buffer');
+  const cush = store.put('goals', { name: 'Подушка', kind: 'cushion', target: 6000, initial: 0, createdAt: Date.now() });
+  store.put('loans', { name: 'Банк', kind: 'bank', total: 5000, monthly: 0, order: 0 });
+  assert.equal(path.pathState().current, 'buffer');
+  assert.equal(path.pathNow().action, 'goalIn');
+  store.put('transactions', { type: 'goal', goalId: cush.id, amount: 1000, person: 'arthur', wallet: 'w_cash', date: today(), createdAt: Date.now() });
+  let st = path.pathState();
+  assert.equal(st.current, 'debts');
+  assert.equal(path.pathNow(st).action, 'debtExtra', 'сначала решить, сколько в месяц на долги');
+  // ремонт окупается — первым, даже если запас ещё не собран
+  store.put('transactions', { type: 'goal', goalId: cush.id, amount: -1000, person: 'arthur', wallet: 'w_cash', date: today(), createdAt: Date.now() });
+  store.put('loans', { name: 'Ремонт', kind: 'bill', total: 3000, monthly: 0, frees: 2167, order: 1 });
+  store.setShared({ debtExtra: 1000 });
+  st = path.pathState();
+  assert.equal(st.current, 'debts');
+  assert.equal(st.quickFirst?.name, 'Ремонт');
+  const now = path.pathNow(st);
+  assert.equal(now.action, 'debtPay');
+  assert.match(now.text, /Ремонт/);
+  // без долгов — подушка на 3 месяца
+  for (const l of store.list('loans')) store.remove('loans', l.id);
+  assert.equal(path.pathState().current, 'buffer');
+  store.setShared({ starterBuffer: 0 });
+  assert.equal(path.pathState().current, 'cushion');
+});
+
+test('зарплата на шаге «долги»: подушку не пополняем, долг по плану — строкой; распределение отдаёт долг', () => {
+  for (let i = 1; i <= 3; i++) store.put('transactions', { type: 'expense', categoryId: store.categoryId('expense', 'Жильё и коммуналка'), person: 'arthur', amount: 2000, date: `${shiftMonth(mk, -i)}-05`, createdAt: Date.now() });
+  store.put('goals', { name: 'Подушка', kind: 'cushion', target: 6000, initial: 1000, createdAt: Date.now() });
+  const loan = store.put('loans', { name: 'Папе', kind: 'person', total: 800, monthly: 0, order: 0 });
+  store.setShared({ debtExtra: 1500 });
+  const p = path.salaryPlanFor('arthur', 4000);
+  assert.equal(p.step, 'debts');
+  assert.ok(!p.lines.some((l) => l.kind === 'goal' && l.label === 'Подушка'), 'подушку пока не пополняем');
+  const line = p.lines.find((l) => l.kind === 'debt');
+  assert.equal(line.amount, 800, 'не больше остатка долга');
+  const closed = [];
+  plan.applySalaryPlan('arthur', [line], { closed });
+  assert.deepEqual(closed, [loan.id]);
+  assert.ok(store.loanState(store.get('loans', loan.id)).done);
+  // без суммы в месяц — 20% зарплаты на первый долг
+  store.put('loans', { name: 'Банк', kind: 'bank', total: 5000, monthly: 0, order: 1 });
+  store.setShared({ debtExtra: 0 });
+  assert.equal(path.salaryPlanFor('arthur', 4000).lines.find((l) => l.kind === 'debt').amount, 800);
+});
+
+test('бюджет месяца: доход, обязательные, долги, общие, карманные — план и факт', () => {
+  const cat = (n, t = 'expense') => store.categoryId(t, n);
+  const day = (n) => `${mk}-${String(n).padStart(2, '0')}`;
+  const loan = store.put('loans', { name: 'Папе', kind: 'person', total: 4500, monthly: 0, order: 0 });
+  store.setShared({ debtExtra: 1000, sharedLimit: 1500, pocket: { arthur: 400, lera: 300 } });
+  const put = (t) => store.put('transactions', { createdAt: Date.now(), person: 'arthur', date: day(1), ...t });
+  put({ type: 'income', categoryId: cat('Зарплата', 'income'), amount: 6000 });
+  put({ type: 'expense', categoryId: cat('Продукты'), amount: 200 });
+  put({ type: 'expense', categoryId: cat('Кафе и рестораны'), amount: 50 });
+  put({ type: 'expense', categoryId: cat('Транспорт'), scope: 'fixed', amount: 1000, recurringId: 'r1' });
+  debts.payDebt(loan, 300, { date: day(1) });
+  const b = path.monthBudget();
+  const L = Object.fromEntries(b.lines.map((l) => [l.key, l]));
+  assert.equal(b.income.fact, 6000);
+  assert.equal(L.fixed.fact, 1000);
+  assert.equal(L.debts.fact, 300);
+  assert.equal(L.debts.plan, 1000, 'по плану 1000 в месяц, из них 300 уже отдали');
+  assert.equal(L.shared.fact, 200);
+  assert.equal(L.shared.plan, 1500);
+  assert.equal(L.pocket.fact, 50);
+  assert.equal(L.pocket.plan, 700);
+  assert.ok(Number.isFinite(b.unassigned));
+});
+
+test('до зарплаты: деньги минус платежи до неё и карманные — сколько в день', () => {
+  store.setShared({ paydays: [{ person: 'arthur', from: 1, to: 31 }], pocket: { arthur: 0, lera: 0 } });
+  store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 3000, person: 'arthur', wallet: 'w_cash', date: addDays(today(), -40), createdAt: Date.now() });
+  const u = path.untilPayday();
+  assert.ok(u, 'есть ближайшая зарплата');
+  assert.equal(u.cash, store.potBalance());
+  assert.equal(u.free, Math.round((u.cash - u.bills - u.pockets) * 100) / 100);
+  assert.ok(u.days >= 1);
+});

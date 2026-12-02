@@ -7,6 +7,8 @@ import { ui, openSheet, closeSheet, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
 import { card, bar, heroNum } from './view-kit.js';
 import * as plan from './plan.js';
+import { salaryPlanFor } from './path.js';
+import { debtClosedFx } from './forms-debts.js';
 import { upcomingEvents } from './extras.js';
 import { savedWeekReview } from './ai.js';
 import { amountField, seg, bindSeg, autosize, readAmount, shake, picks, radioValue, peopleOptions } from './form-kit.js';
@@ -34,13 +36,13 @@ export function thinkLater({ name, price = 0, until = Date.now() + 48 * 3600e3 }
 export function salaryPlanSheet(txOrId) {
   const tx = typeof txOrId === 'string' ? store.get('transactions', txOrId) : txOrId;
   if (!tx) return;
-  const p = plan.salaryPlan(tx.person, tx.amount);
+  const p = salaryPlanFor(tx.person, tx.amount);
   const lines = p.lines;
   const name = store.personName(tx.person);
   openSheet({
     title: '💼 Распределить зарплату',
     body: `<form autocomplete="off" novalidate>
-      <p class="lead">${esc(name)}: пришло <b class="num">${money(tx.amount)}</b>. Сначала отложим на важное — так деньги не «растворятся» за месяц. Остальное останется в общем котле на общие и обязательные траты.</p>
+      <p class="lead">${esc(name)}: пришло <b class="num">${money(tx.amount)}</b>. ${p.step === 'debts' ? 'Сначала — долг по плану и карманные: так деньги не «растворятся» за месяц.' : 'Сначала отложим на важное — так деньги не «растворятся» за месяц.'} Остальное останется в общем котле на общие и обязательные траты.</p>
       ${lines.length ? `<div class="plan-lines">${lines.map((l, i) => `
         <label class="plan-line">
           <input type="checkbox" name="on" value="${i}" ${l.amount > 0 ? 'checked' : ''}>
@@ -68,14 +70,14 @@ export function salaryPlanSheet(txOrId) {
       const update = () => {
         const cur = read();
         const planned = cur.reduce((s, l) => s + l.amount, 0);
-        const saved = cur.filter((l) => l.kind === 'goal').reduce((s, l) => s + l.amount, 0);
+        const saved = cur.filter((l) => l.kind === 'goal' || l.kind === 'debt').reduce((s, l) => s + l.amount, 0);
         const free = tx.amount - planned;
         const f = body.querySelector('#planFree');
         f.textContent = money(free);
         f.classList.toggle('neg', free < 0);
         const share = Math.round((saved / tx.amount) * 100);
         body.querySelector('#planRule').innerHTML = `Правило 50/30/20: ≈ ${short(p.rule.needs)} на необходимое, ${short(p.rule.wants)} на желания, <b>${short(p.rule.savings)}</b> отложить. `
-          + (saved ? `Сейчас откладываете ${short(saved)} — ${share}%${share >= 20 ? ' 👍' : ''}.` : 'Сейчас ничего не откладывается.');
+          + (saved ? `Сейчас ${cur.some((l) => l.kind === 'debt' && l.amount > 0) ? 'на долги и в запас' : 'откладываете'} ${short(saved)} — ${share}%${share >= 20 ? ' 👍' : ''}.` : 'Сейчас ничего не откладывается.');
       };
       form.addEventListener('input', update);
       form.addEventListener('change', update);
@@ -94,9 +96,11 @@ export function salaryPlanSheet(txOrId) {
         e.preventDefault();
         const cur = store.get('transactions', tx.id) || tx;
         const chosen = read().filter((l) => l.amount > 0);
-        const n = plan.applySalaryPlan(tx.person, chosen, { salaryTx: cur, wallet: cur.wallet || store.defaultWallet(tx.person) });
+        const closed = [];
+        const n = plan.applySalaryPlan(tx.person, chosen, { salaryTx: cur, wallet: cur.wallet || store.defaultWallet(tx.person), closed });
         closeSheet();
-        if (n) { celebrate(); toast(`Распределено: ${chosen.map((l) => `${l.icon} ${short(l.amount)}`).join(' · ')}`, { type: 'success', timeout: 5000 }); } else haptic();
+        if (closed.length) closed.forEach((id) => debtClosedFx(store.get('loans', id)));
+        else if (n) { celebrate(); toast(`Распределено: ${chosen.map((l) => `${l.icon} ${short(l.amount)}`).join(' · ')}`, { type: 'success', timeout: 5000 }); } else haptic();
       });
     },
   });
@@ -108,7 +112,7 @@ export function salaryPlanCard(meId) {
   if (!tx) return '';
   return `<button class="insight info plan-cta" data-action="salaryPlan" data-id="${esc(tx.id)}">
     <span class="spark">💼</span>
-    <p>Пришла зарплата ${short(tx.amount)} — распределим?<small>Карманные, подушка, конверты на редкие траты — за минуту</small></p>
+    <p>Пришла зарплата ${short(tx.amount)} — распределим?<small>Карманные, долги по плану, запас и конверты — за минуту</small></p>
   </button>`;
 }
 
