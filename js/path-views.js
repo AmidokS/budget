@@ -10,6 +10,8 @@ import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, until
 import { esc, money, plural, shortDate, monthShort } from './utils.js';
 
 const short = (n) => money(n, { compact: true });
+/** «1–9 декабря» или «30 декабря – 2 января». */
+const dayRange = (a, b) => (a === b ? shortDate(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${shortDate(b)}` : `${shortDate(a)} – ${shortDate(b)}`);
 const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 const actionAttrs = (a) => `data-action="${a.action}"${a.id ? ` data-id="${esc(a.id)}"` : ''}${a.to ? ` data-to="${esc(a.to)}"` : ''}`;
 const nowBlock = (now) => `<div class="path-now"><div class="t"><b>${esc(now.text)}</b>${now.sub ? `<small>${esc(now.sub)}</small>` : ''}</div>
@@ -171,6 +173,7 @@ export function budgetView() {
       <div class="bud-calc small dim">${short(u.cash)} на счетах − ${short(u.bills)} платежи до зарплаты − ${short(u.pockets)} карманные = <b>${short(u.free)}</b></div>
     </div>` : `<div class="pay-block"><b>Когда зарплата?</b><span class="small dim">Укажите дни зарплат в настройках — и бюджет покажет, хватит ли денег до неё.</span><button class="btn ghost sm" data-action="go" data-to="settings/money">Настроить</button></div>`}
     ${card('Доход месяца', '', `<div class="row between"><span class="small muted">пришло ${short(b.income.fact)}${b.income.ahead ? ` · ещё ожидается ≈ ${short(b.income.ahead)}` : ''}</span><b class="mid-num">${short(b.income.plan)}</b></div>
+      ${b.income.carried ? `<div class="row between small bud-inc"><span class="muted">С прошлого месяца — на ${dayRange(b.income.carried.from, b.income.carried.to)}, до первой зарплаты${b.income.carried.lateSalary ? ` (в том числе зарплата за прошлый месяц ${short(b.income.carried.lateSalary)})` : ''}</span><span>≈ ${short(b.income.carried.amount)}</span></div>` : ''}
       ${b.income.salaries.map((e) => `<div class="row between small bud-inc"><span class="muted">${esc(e.label.replace(/^Зарплата · /, ''))}, ${shortDate(e.date)}</span>${e.unknown
         ? '<button class="link small" data-action="go" data-to="settings/money">сумма? указать</button>'
         : `<span>${e.estimate ? '≈ ' : ''}${short(e.amount)}</span>`}</div>`).join('')}
@@ -178,8 +181,8 @@ export function budgetView() {
     ${card('Куда должен уйти', '', b.lines.map((l) => `
       <button class="item bud-line" ${actionAttrs(l)}>
         <span class="em sm">${l.icon}</span>
-        <span class="t"><b>${l.label}</b>${bar(l.fact, l.plan || 1, { thin: true })}<small>${esc(l.hint)} · ${short(l.fact)} из ${l.estimate ? '≈' : ''}${short(l.plan)}</small></span>
-        <span class="v num ${l.left < 0 ? 'neg' : ''}">${l.left >= 0 ? short(l.left) : `−${short(-l.left)}`}<small>${l.left >= 0 ? 'осталось' : 'сверх плана'}</small></span>
+        <span class="t"><b>${l.label}</b>${l.keep ? '' : bar(l.fact, l.plan || 1, { thin: true })}<small>${esc(l.hint)}${l.keep ? '' : ` · ${short(l.fact)} из ${l.estimate ? '≈' : ''}${short(l.plan)}`}</small></span>
+        <span class="v num ${l.left < 0 ? 'neg' : ''}">${l.left >= 0 ? short(l.left) : `−${short(-l.left)}`}<small>${l.keep ? 'оставить' : l.left >= 0 ? 'осталось' : 'сверх плана'}</small></span>
       </button>`).join(''), { tight: true })}
     ${b.unassigned > 1 ? `<div class="pay-block"><b>Не распределено: ${short(b.unassigned)}</b>
         <span class="small dim">У каждого злотого должна быть работа — иначе он «растворится». Направьте их на долги или в запас.</span>

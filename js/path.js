@@ -5,7 +5,7 @@ import * as store from './store.js';
 import * as plan from './plan.js';
 import { debtPlan, debtTotals, debtIcon, isQuickWin, debtFrees, debtStops, perMonth } from './debts.js';
 import { upcomingEvents } from './extras.js';
-import { today, addDays, parseDate, monthKey, shiftMonth, daysInMonth, money } from './utils.js';
+import { today, addDays, parseDate, monthKey, shiftMonth, daysInMonth, money, plural } from './utils.js';
 
 const round = (n) => Math.round(n * 100) / 100;
 const sum = (xs, f = (x) => x) => xs.reduce((s, x) => s + f(x), 0);
@@ -230,6 +230,17 @@ export function untilPayday() {
 
 // ---------- Бюджет месяца ----------
 
+/** Первая зарплата месяца по расписанию (выходной — пятница перед числом): кто и когда. */
+export function firstPayday(mk) {
+  const y = Number(mk.slice(0, 4)), mo = Number(mk.slice(5, 7)) - 1;
+  return store.shared().paydays.map((w) => ({ date: store.payWindow(w, y, mo).date, person: w.person }))
+    .filter((x) => x.date.startsWith(mk)).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+}
+
+/** Платёж не из карманных и не досрочный по долгу: обязательный или общий. */
+const commonSpend = (x) => x.type === 'expense' && store.scopeOf(x) !== 'personal' && !(x.loanId && !x.recurringId);
+const commonBill = (e) => e.kind !== 'salary' && e.amount < 0 && evScope(e) !== 'personal';
+
 /** Бюджет текущего месяца: доход (пришло и ещё придёт) и куда он должен уйти — план, факт, остаток по строкам.
  *  «Не распределено» стремится к нулю: каждому злотому — своя работа. */
 export function monthBudget() {
@@ -240,8 +251,14 @@ export function monthBudget() {
     const endM = `${mk}-${String(daysInMonth(mk)).padStart(2, '0')}`;
     const ev = upcomingEvents(40).filter((e) => e.date <= endM);
     const fact = { income: 0, fixed: 0, debts: 0, shared: 0, pocket: 0, save: 0 };
+    const salaryCat = store.categoryId('income', 'Зарплата');
+    let lateSalary = 0;
     for (const x of store.txInMonth(mk)) {
-      if (x.type === 'income') { fact.income += x.amount; continue; }
+      if (x.type === 'income') {
+        // зарплата за прошлый месяц, пришедшая в первые дни этого, — это деньги на его начало («с прошлого месяца»)
+        if (x.categoryId === salaryCat && store.salaryMonth(x) < mk) { lateSalary += x.amount; continue; }
+        fact.income += x.amount; continue;
+      }
       if (x.type === 'goal') { if (x.wishId) fact.pocket += x.amount; else fact.save += x.amount; continue; }
       if (x.type !== 'expense') continue;
       const sc = store.scopeOf(x);
@@ -270,7 +287,27 @@ export function monthBudget() {
       { key: 'pocket', icon: '🎈', label: 'Карманные', hint: 'лимиты обоих', plan: round(sum(s.people, (p) => store.pocketLimit(p.id))), fact: fact.pocket, action: 'go', to: 'settings/money' },
       { key: 'save', icon: '🛟', label: 'Запас и цели', hint: 'подушка, конверты, цели', plan: round(cushionPlan + goalsPlan), fact: fact.save, action: 'go', to: 'money/path' },
     ].map((l) => ({ ...l, left: round(l.plan - l.fact) }));
-    const income = { fact: fact.income, ahead: incomeAhead, plan: round(fact.income + incomeAhead), salaries, unknown: salaries.filter((e) => e.unknown) };
+    // Дни от 1-го числа до первой зарплаты месяц живёт на деньги прошлого месяца, а зарплаты в конце месяца —
+    // это деньги и на начало следующего. Поэтому: в доход — «с прошлого месяца» на свои первые дни,
+    // в расходы — «начало следующего месяца» до его первой зарплаты.
+    const t = today();
+    const sharedDaily = (s.sharedLimit || sharedPerMonth()) / daysInMonth(mk);
+    let carried = null, reserve = null;
+    const fp = firstPayday(mk), start = `${mk}-01`;
+    if (fp && fp.date > start) {
+      let amount = sum(store.txInMonth(mk).filter((x) => commonSpend(x) && x.date < fp.date && x.date <= t), (x) => x.amount);
+      if (t < fp.date) amount += -sum(ev.filter((e) => commonBill(e) && e.date < fp.date), (e) => e.amount) + sharedDaily * daysTo(t, fp.date);
+      carried = { amount: round(amount), from: start, to: addDays(fp.date, -1), person: fp.person, lateSalary: round(lateSalary) };
+    }
+    if (!carried && lateSalary) fact.income = round(fact.income + lateSalary);
+    const nextMk = shiftMonth(mk, 1), fpNext = firstPayday(nextMk), nextStart = `${nextMk}-01`;
+    if (fpNext && fpNext.date > nextStart) {
+      const days = daysTo(nextStart, fpNext.date);
+      const bills = -sum(upcomingEvents(75).filter((e) => commonBill(e) && e.date >= nextStart && e.date < fpNext.date), (e) => e.amount);
+      reserve = { amount: round(bills + sharedDaily * days), bills: round(bills), days, from: nextStart, to: addDays(fpNext.date, -1), payday: fpNext.date, person: fpNext.person };
+    }
+    if (reserve) lines.push({ key: 'next', icon: '🗓️', label: `Начало ${MONTH_GEN[mi(nextMk)]}`, hint: `${reserve.days} ${plural(reserve.days, 'день', 'дня', 'дней')} до первой зарплаты, ${Number(reserve.payday.slice(8))}-го`, plan: reserve.amount, fact: 0, left: reserve.amount, keep: true, action: 'go', to: 'settings/money' });
+    const income = { fact: fact.income, ahead: incomeAhead, carried, reserve, plan: round(fact.income + incomeAhead + (carried?.amount || 0)), salaries, unknown: salaries.filter((e) => e.unknown) };
     const planned = round(sum(lines, (l) => Math.max(l.plan, l.fact)));
     return { mk, income, lines, planned, unassigned: round(income.plan - planned), noRecurring: !store.recurring().some((r) => r.active && r.type === 'expense' && !r.loanId) };
   });

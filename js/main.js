@@ -153,8 +153,10 @@ function bindViewInputs(view) {
     const v = Math.round(Number(inp.value));
     if (!(v >= 1 && v <= 31)) { toast('Число от 1 до 31', { type: 'error' }); return; }
     const paydays = store.shared().paydays.map((w) => ({ ...w }));
-    paydays[Number(inp.dataset.payday)][inp.dataset.k] = v;
+    // старые версии приложения читают окно «с … по …» — держим его на том же числе
+    Object.assign(paydays[Number(inp.dataset.payday)], { day: v, from: v, to: v });
     store.setShared({ paydays });
+    toast('Сохранено', { type: 'success' });
   }));
   view.querySelectorAll('[data-smoke]').forEach((inp) => inp.addEventListener('change', () => {
     const k = inp.dataset.smoke;
@@ -312,7 +314,7 @@ registerActions({
   debtExtra: () => forms.debtExtraSheet(),
   starterBuffer: () => forms.starterBufferSheet(),
   sharedLimit: () => forms.sharedLimitSheet(),
-  addPayday: () => store.setShared({ paydays: [...store.shared().paydays, { person: store.me(), from: 1, to: 5 }] }),
+  addPayday: () => store.setShared({ paydays: [...store.shared().paydays, { person: store.me(), day: 10, from: 10, to: 10 }] }),
   delPayday: ({ i }) => store.setShared({ paydays: store.shared().paydays.filter((_, k) => k !== Number(i)) }),
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },
   copyFamily: async () => {

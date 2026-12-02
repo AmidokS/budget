@@ -86,7 +86,7 @@ export function insights(person = store.me()) {
 
   // 5. Зарплата
   const pd = store.payday(person);
-  if (pd?.now) out.push({ tone: 'info', icon: '💼', text: `Зарплата ожидается ${pd.from.slice(8)}–${pd.to.slice(8)}. Когда придёт — добавьте её, чтобы план месяца сошёлся.`, sub: 'Зарплата' });
+  if (pd?.now) out.push({ tone: 'info', icon: '💼', text: `Зарплата ожидается с ${Number(pd.from.slice(8))}-го. Когда придёт — добавьте её, чтобы план месяца сошёлся.`, sub: 'Зарплата' });
 
   // 6. Кредиты: платёж в ближайшие 3 дня
   for (const l of store.loans()) {

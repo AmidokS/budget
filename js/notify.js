@@ -52,14 +52,11 @@ export function buildReminders({ days = 35, now = Date.now(), types = notifySett
     }
   }
 
-  // Зарплата: в первый день окна, если в этом окне ещё не внесена
+  // Зарплата: утром в день выплаты, если за это окно ещё не внесена
   for (const w of store.shared().paydays.filter((x) => x.person === person)) {
     for (let m = 0; m <= 2; m++) {
       const base = parseDate(t);
-      const y = base.getFullYear(), mo = base.getMonth() + m;
-      const dim = new Date(y, mo + 1, 0).getDate();
-      const from = toISODate(new Date(y, mo, Math.min(w.from, dim)));
-      const to = toISODate(new Date(y, mo, Math.min(w.to, dim)));
+      const { from, to } = store.payWindow(w, base.getFullYear(), base.getMonth() + m);
       if (from > end || to < t || store.windowReceived(person, from, to)) continue;
       add('salary', from, at(from < t ? t : from, 10), '💼 Скоро зарплата', 'Когда придёт — внесите её, и приложение предложит, как распределить.', '#/home');
     }

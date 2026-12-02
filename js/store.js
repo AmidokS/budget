@@ -251,11 +251,12 @@ export function shared() {
     pocket: { arthur: 600, lera: 600, ...(s.pocket || {}) },
     // Сколько каждый вносит в общий котёл за месяц
     potTarget: { arthur: 2000, lera: 2000, ...(s.potTarget || {}) },
-    // Окна зарплат: с какого по какое число месяца
+    // Зарплаты: число месяца (если выходной — в пятницу перед ним) и обычная сумма.
+    // from/to — то же число, для старых версий приложения, которые знали только окна «с … по …».
     paydays: s.paydays?.length ? s.paydays : [
-      { person: 'arthur', from: 11, to: 15 },
-      { person: 'arthur', from: 27, to: 31 },
-      { person: 'lera', from: 1, to: 10 },
+      { person: 'arthur', day: 15, from: 15, to: 15 },
+      { person: 'arthur', day: 30, from: 30, to: 30 },
+      { person: 'lera', day: 10, from: 10, to: 10 },
     ],
     // Бросили курить: с какой даты и сколько уходило на сигареты в день (на двоих)
     smoke: { since: '', perDay: 0, ...(s.smoke || {}) },
@@ -497,14 +498,39 @@ export const salaries = (person) => cached('salaries:' + person, () => {
 /** Пришла ли зарплата человека между датами (включительно). */
 export const salaryReceived = (person, from, to) => salaries(person).some((x) => x.date >= from && x.date <= to);
 
+/** Зарплата в месяце (mo — с нуля, может выходить за 0–11): число выплаты, а если это суббота или воскресенье —
+ *  пятница перед ним; 30-е в феврале — последний день месяца. Ждём с дня выплаты до двух дней после числа. */
+export function payWindow(w, y, mo) {
+  const dim = new Date(y, mo + 1, 0).getDate();
+  const day = Math.min(Number(w.day || w.to) || 1, dim);
+  const nominal = new Date(y, mo, day);
+  const dow = nominal.getDay();
+  const date = toISODate(new Date(y, mo, day - (dow === 6 ? 1 : dow === 0 ? 2 : 0)));
+  return { date, from: date, to: addDays(toISODate(nominal), 2) };
+}
+
+/** За какой месяц эта зарплата: по ближайшему дню выплаты человека. Зарплата за 30-е, пришедшая 1-го, — за прошлый месяц. */
+export function salaryMonth(t) {
+  const d = parseDate(t.date);
+  let best = null;
+  for (let m = -1; m <= 1; m++) {
+    for (const w of shared().paydays.filter((p) => p.person === t.person)) {
+      const pw = payWindow(w, d.getFullYear(), d.getMonth() + m);
+      if (t.date > pw.to || t.date < addDays(pw.from, -7)) continue;
+      const dist = Math.abs(parseDate(pw.date) - d);
+      if (!best || dist < best.dist) best = { dist, mk: monthKey(new Date(d.getFullYear(), d.getMonth() + m, 1)) };
+    }
+  }
+  return best ? best.mk : t.date.slice(0, 7);
+}
+
 /** Пришла ли зарплата за окно: бывает, приходит на несколько дней раньше — смотрим до 7 дней назад, но не дальше конца предыдущего окна. */
 export function windowReceived(person, from, to) {
   const d = parseDate(from);
   let start = addDays(from, -7);
   for (let m = -2; m <= 0; m++) {
     for (const w of shared().paydays.filter((p) => p.person === person)) {
-      const y = d.getFullYear(), mo = d.getMonth() + m;
-      const end = toISODate(new Date(y, mo, Math.min(w.to, new Date(y, mo + 1, 0).getDate())));
+      const end = payWindow(w, d.getFullYear(), d.getMonth() + m).to;
       if (end < from && addDays(end, 1) > start) start = addDays(end, 1);
     }
   }
@@ -524,10 +550,7 @@ export function payday(person) {
   let best = null;
   for (let m = -1; m <= 2; m++) {
     for (const w of windows) {
-      const y = d0.getFullYear(), mo = d0.getMonth() + m;
-      const dim = new Date(y, mo + 1, 0).getDate();
-      const from = toISODate(new Date(y, mo, Math.min(w.from, dim)));
-      const to = toISODate(new Date(y, mo, Math.min(w.to, dim)));
+      const { from, to } = payWindow(w, d0.getFullYear(), d0.getMonth() + m);
       if (from <= t && t <= to && !received(from, to)) return { from, to, now: true, daysLeft: 0 };
       if (from > t && (!best || from < best.from)) best = { from, to, now: false, daysLeft: Math.round((parseDate(from) - d0) / 864e5) };
     }

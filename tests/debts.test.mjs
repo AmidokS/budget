@@ -152,7 +152,9 @@ test('бюджет месяца: доход, обязательные, долг�
   const loan = store.put('loans', { name: 'Папе', kind: 'person', total: 4500, monthly: 0, order: 0 });
   store.setShared({ debtExtra: 1000, sharedLimit: 1500, pocket: { arthur: 400, lera: 300 } });
   const put = (t) => store.put('transactions', { createdAt: Date.now(), person: 'arthur', date: day(1), ...t });
-  put({ type: 'income', categoryId: cat('Зарплата', 'income'), amount: 6000 });
+  put({ type: 'income', categoryId: cat('Зарплата', 'income'), amount: 6000, date: day(16) });
+  // зарплата за 30-е прошлого месяца, пришедшая 1-го, — не доход этого месяца, а деньги на его начало
+  put({ type: 'income', categoryId: cat('Зарплата', 'income'), amount: 1000 });
   put({ type: 'expense', categoryId: cat('Продукты'), amount: 200 });
   put({ type: 'expense', categoryId: cat('Кафе и рестораны'), amount: 50 });
   put({ type: 'expense', categoryId: cat('Транспорт'), scope: 'fixed', amount: 1000, recurringId: 'r1' });
@@ -160,6 +162,7 @@ test('бюджет месяца: доход, обязательные, долг�
   const b = path.monthBudget();
   const L = Object.fromEntries(b.lines.map((l) => [l.key, l]));
   assert.equal(b.income.fact, 6000);
+  assert.equal(b.income.carried.lateSalary, 1000);
   assert.equal(L.fixed.fact, 1000);
   assert.equal(L.debts.fact, 300);
   assert.equal(L.debts.plan, 1000, 'по плану 1000 в месяц, из них 300 уже отдали');
@@ -202,4 +205,43 @@ test('«общие траты как обычно»: месяц, в которо
   assert.ok(path.sharedPerMonth() > 300, 'не 300 за неделю учёта');
   put(day(-2, 1), 100);
   assert.equal(path.sharedPerMonth(), 200, 'с начала позапрошлого месяца оба месяца полные: (300 + 100) / 2');
+});
+
+test('день зарплаты: своё число, если выходной — пятница перед ним; 30-е в феврале — конец месяца', () => {
+  const at = (day, y, m) => store.payWindow({ day }, y, m - 1).date;
+  assert.equal(at(15, 2026, 12), '2026-12-15', 'вторник');
+  assert.equal(at(10, 2026, 10), '2026-10-09', 'суббота → пятница');
+  assert.equal(at(10, 2027, 1), '2027-01-08', 'воскресенье → пятница');
+  assert.equal(at(30, 2027, 2), '2027-02-26', '28 февраля — воскресенье → пятница 26-го');
+  assert.equal(store.payWindow({ day: 30 }, 2026, 11).to, '2027-01-01', 'ждём до двух дней после числа');
+  // старое окно «с … по …» без числа — по последнему дню окна
+  assert.equal(store.payWindow({ from: 1, to: 10 }, 2026, 11).date, '2026-12-10');
+});
+
+test('бюджет по периодам: начало месяца — на прошлый месяц, начало следующего — откладываем до первой зарплаты', () => {
+  store.setShared({ paydays: [{ person: 'arthur', day: 15 }, { person: 'arthur', day: 30 }, { person: 'lera', day: 10 }], sharedLimit: 3100 });
+  assert.deepEqual(path.firstPayday('2027-01'), { date: '2027-01-08', person: 'lera' });
+  assert.deepEqual(path.firstPayday('2026-12'), { date: '2026-12-10', person: 'lera' });
+  const b = path.monthBudget();
+  const next = b.lines.find((l) => l.key === 'next');
+  const fpNext = path.firstPayday(shiftMonth(mk, 1));
+  const days = Math.round((new Date(fpNext.date) - new Date(`${shiftMonth(mk, 1)}-01`)) / 864e5);
+  assert.ok(next, 'есть строка «Начало следующего месяца»');
+  assert.equal(b.income.reserve.days, days);
+  const daily = 3100 / new Date(+mk.slice(0, 4), +mk.slice(5), 0).getDate();
+  assert.equal(next.plan, Math.round((b.income.reserve.bills + daily * days) * 100) / 100);
+  assert.equal(next.left, next.plan);
+  // свои первые дни месяц живёт на прошлый: в доходе — «с прошлого месяца»
+  assert.ok(b.income.carried, 'первая зарплата не 1-го числа');
+  assert.equal(b.income.plan, Math.round((b.income.fact + b.income.ahead + b.income.carried.amount) * 100) / 100);
+});
+
+test('зарплата за 30-е, пришедшая 1-го, — за прошлый месяц; пришедшая в пятницу раньше числа — за этот', () => {
+  store.setShared({ paydays: [{ person: 'arthur', day: 15 }, { person: 'arthur', day: 30 }, { person: 'lera', day: 10 }] });
+  const sm = (person, date) => store.salaryMonth({ person, date });
+  assert.equal(sm('arthur', '2026-12-01'), '2026-11');
+  assert.equal(sm('arthur', '2027-01-01'), '2026-12');
+  assert.equal(sm('arthur', '2026-12-14'), '2026-12');
+  assert.equal(sm('lera', '2027-01-08'), '2027-01');
+  assert.equal(sm('lera', '2026-12-20'), '2026-12', 'не в окне — по своей дате');
 });

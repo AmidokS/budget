@@ -85,10 +85,10 @@ function moneySettingsView() {
     ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
       ${s.paydays.map((w, i) => {
         const avg = avgSalary(w.person);
-        return `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>
+        return `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">число <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="day" value="${w.day || w.to}" aria-label="Число зарплаты"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>
         <div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${w.amount ? Math.round(toDisplay(w.amount) * 100) / 100 : ''}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>`;
       }).join('')}
-      <p class="small dim">Числа месяца, когда обычно приходит зарплата, и примерная сумма — для бюджета месяца, прогноза и напоминаний. Без суммы берётся среднее по внесённым зарплатам${s.paydays.some((w) => !w.amount && !avgSalary(w.person)) ? ' — а их пока нет, поэтому такая зарплата в бюджете не учитывается' : ''}.</p>`)}
+      <p class="small dim">Число, когда приходит зарплата: если это суббота или воскресенье — ждём в пятницу перед ним. Сумма — для бюджета месяца, прогноза и напоминаний; без неё берётся среднее по внесённым зарплатам${s.paydays.some((w) => !w.amount && !avgSalary(w.person)) ? ' — а их пока нет, поэтому такая зарплата в бюджете не учитывается' : ''}.</p>`)}
     ${planCard(s)}
     ${workCard()}
   </div>`;
