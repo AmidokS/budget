@@ -35,7 +35,7 @@ function upcomingRaw(days) {
         const from = toISODate(new Date(y, mo, Math.min(w.from, dim)));
         const to = toISODate(new Date(y, mo, Math.min(w.to, dim)));
         if (to < t || from > end) continue;
-        if (store.salaryReceived(p.id, from, to)) continue;
+        if (store.windowReceived(p.id, from, to)) continue;
         const mid = toISODate(new Date(y, mo, Math.min(Math.round((w.from + w.to) / 2), dim)));
         const fromWork = expectedForWindow(p.id, from);
         events.push({ date: mid < t ? t : mid, amount: fromWork ? fromWork.amount : amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}${fromWork ? ' (Учёт работы)' : ''}`, estimate: !fromWork || fromWork.estimate });

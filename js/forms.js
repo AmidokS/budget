@@ -80,6 +80,7 @@ export function transactionSheet(tx = null, preset = {}) {
       <div class="tx-hints" id="txHints"><span class="work-hint" id="workHint"></span>${!editing ? '<button type="button" class="chip sm" id="thinkChip" hidden>⏳ Подумать 48 часов</button>' : ''}</div>
       ${!editing ? `<div class="chips scroll recents" id="recents">${recentsHtml(type)}</div>` : ''}
       <div class="field"><div class="label">Категория</div><div class="cat-grid" id="catGrid">${grid(type, catId)}</div></div>
+      <div class="field" id="salaryWho" hidden><div class="label">Чья зарплата</div>${seg('salaryWho', peopleOptions(), person)}</div>
       <div class="field" id="scopeField" ${type === 'expense' ? '' : 'hidden'}>
         ${seg('scope', SCOPES, scope)}
         <p class="hint" id="scopeHint"></p></div>
@@ -138,6 +139,25 @@ export function transactionSheet(tx = null, preset = {}) {
         body.querySelector('#detailsToggle').classList.toggle('open', !d.hidden);
       });
 
+      // --- зарплата: чья — видно сразу (иначе со второго телефона она запишется на его владельца)
+      const salCat = store.categoryId('income', 'Зарплата');
+      let personTouched = editing || !!preset.person;
+      const setPerson = (v) => {
+        form.querySelectorAll('input[name=person]').forEach((r) => { r.checked = r.value === v; });
+        if (!editing) { const w = store.defaultWallet(v); form.querySelectorAll('input[name=wallet]').forEach((r) => { r.checked = r.value === w; }); }
+        body.querySelectorAll('[data-seg="salaryWho"] button').forEach((x) => x.classList.toggle('on', x.dataset.v === v));
+        scopeHint(); summary();
+      };
+      const salaryUi = () => {
+        const isSalary = type === 'income' && radioValue(form, 'categoryId') === salCat;
+        body.querySelector('#salaryWho').hidden = !isSalary;
+        if (!isSalary || personTouched) return;
+        // зарплату ждёт сейчас только второй человек — значит, вносят его зарплату
+        const waiting = store.salaryExpected();
+        if (waiting.length === 1 && waiting[0] !== radioValue(form, 'person')) setPerson(waiting[0]);
+      };
+      bindSeg(body, 'salaryWho', (v) => { personTouched = true; setPerson(v); });
+
       // --- тип операции
       bindSeg(body, 'type', (v) => {
         if (v === 'transfer') { closeSheet(true); transferSheet(null, { amount: amount.value }); return; }
@@ -147,6 +167,7 @@ export function transactionSheet(tx = null, preset = {}) {
         const rc = body.querySelector('#recents'); if (rc) rc.innerHTML = recentsHtml(type);
         body.querySelector('#scopeField').hidden = type !== 'expense';
         catTouched = false;
+        salaryUi();
       });
 
       // --- категории
@@ -157,6 +178,7 @@ export function transactionSheet(tx = null, preset = {}) {
         r.checked = true;
         const c = store.get('categories', id);
         if (c && type === 'expense' && !scopeTouched && c.scope) setScope(c.scope);
+        salaryUi();
       };
       const catGrid = body.querySelector('#catGrid');
       catGrid.addEventListener('change', (e) => {
@@ -245,16 +267,21 @@ export function transactionSheet(tx = null, preset = {}) {
       if (preset.voice) setTimeout(listenVoice, 350);
 
       form.addEventListener('change', (e) => {
-        if (e.target.name === 'person' && !editing) {
-          const w = store.defaultWallet(e.target.value);
-          form.querySelectorAll('input[name=wallet]').forEach((r) => { r.checked = r.value === w; });
+        if (e.target.name === 'person') {
+          personTouched = true;
+          body.querySelectorAll('[data-seg="salaryWho"] button').forEach((x) => x.classList.toggle('on', x.dataset.v === e.target.value));
+          if (!editing) {
+            const w = store.defaultWallet(e.target.value);
+            form.querySelectorAll('input[name=wallet]').forEach((r) => { r.checked = r.value === w; });
+          }
         }
+        if (e.target.name === 'categoryId') salaryUi();
         scopeHint(); summary();
       });
       bindDate(form);
       form.date.addEventListener('change', summary);
       form.querySelectorAll('input[name=dateQuick]').forEach((r) => r.addEventListener('change', summary));
-      scopeHint(); summary();
+      scopeHint(); summary(); salaryUi();
 
       form.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -282,6 +309,42 @@ export function transactionSheet(tx = null, preset = {}) {
       });
       body.querySelector('#txDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
       if (editing) bindReactions(body, tx);
+    },
+  });
+}
+
+// ---------- Зарплата пришла: может, её уже внесли? ----------
+
+/** Кнопка «Зарплата ожидается»: сначала недавние доходы — вдруг её уже внесли со второго телефона на другое имя или в другую категорию. */
+export function salaryArrivedSheet(amount = '') {
+  const me = store.me();
+  const salCat = store.categoryId('income', 'Зарплата');
+  const newOne = () => transactionSheet(null, { type: 'income', categoryId: salCat, person: me, amount });
+  const from = addDays(today(), -14);
+  const cands = store.transactions().filter((t) => t.type === 'income' && t.date >= from && !(t.person === me && t.categoryId === salCat)).slice(0, 6);
+  if (!cands.length) { newOne(); return; }
+  openSheet({
+    title: '💼 Зарплата пришла?',
+    body: `<p class="small dim">Если её уже внесли (например, со второго телефона на другое имя или в другую категорию), нажмите «Это моя». Переписывать не нужно.</p>
+      <div class="card tight">${cands.map((t) => { const c = store.categoryOf(t); return `<div class="item">
+        <span class="em sm">${esc(c.icon)}</span>
+        <span class="t"><b>${money(t.amount)}</b><small>${esc(store.personName(t.person))} · ${shortDate(t.date)} · ${esc(c.name)}${t.note ? ` · ${esc(t.note)}` : ''}</small></span>
+        <button type="button" class="btn ghost sm" data-mine="${esc(t.id)}">Это моя</button></div>`; }).join('')}</div>
+      <div class="form-actions"><button type="button" class="btn primary grow" id="salaryNew">Нет, внести новую</button></div>`,
+    onMount(body) {
+      body.querySelector('#salaryNew').addEventListener('click', () => { closeSheet(true); newOne(); });
+      body.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mine]');
+        const t = b && store.get('transactions', b.dataset.mine);
+        if (!t) return;
+        // своя зарплата — на свою карту, если записали на карту второго человека
+        const w = store.get('wallets', t.wallet);
+        const wallet = w && w.owner && w.owner !== 'common' && w.owner !== me ? store.defaultWallet(me) : t.wallet;
+        const rec = store.put('transactions', { ...t, person: me, categoryId: salCat, wallet });
+        closeSheet(true); haptic();
+        toast(`Записано: зарплата · ${store.personName(me)}${rec.planned ? '. Её уже распределили' : ''}`, { type: 'success' });
+        if (!rec.planned) salaryPlanSheet(rec);
+      });
     },
   });
 }

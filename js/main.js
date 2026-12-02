@@ -273,7 +273,7 @@ registerActions({
     try { await requestReview(k); } catch (e) { toast('Не получилось: ' + e.message, { type: 'error' }); }
     ui.aiLoading = false; render();
   },
-  addSalary: ({ amount }) => forms.transactionSheet(null, { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: amount ? inputValue(Number(amount)) : '' }),
+  addSalary: ({ amount }) => forms.salaryArrivedSheet(amount ? inputValue(Number(amount)) : ''),
   workRefresh: async () => {
     try { await fetchPayout(); toast('Обновлено', { type: 'success' }); } catch (e) { toast(e.message, { type: 'error' }); }
   },

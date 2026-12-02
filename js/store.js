@@ -2,7 +2,7 @@
 // Каждая запись имеет id и updatedAt. Удаление = «надгробие» { id, deleted: true }.
 // Слияние с сервером — по правилу «последняя запись побеждает» (по updatedAt).
 
-import { uid, hash, today, parseDate, toISODate, monthKey, shiftMonth } from './utils.js';
+import { uid, hash, today, addDays, parseDate, toISODate, monthKey, shiftMonth } from './utils.js';
 
 export const COLLECTIONS = ['transactions', 'categories', 'goals', 'budgets', 'recurring', 'shared', 'wallets', 'loans', 'wishes', 'reactions'];
 const KEY = 'budget.v2';
@@ -489,13 +489,30 @@ export const salaries = (person) => cached('salaries:' + person, () => {
 /** Пришла ли зарплата человека между датами (включительно). */
 export const salaryReceived = (person, from, to) => salaries(person).some((x) => x.date >= from && x.date <= to);
 
+/** Пришла ли зарплата за окно: бывает, приходит на несколько дней раньше — смотрим до 7 дней назад, но не дальше конца предыдущего окна. */
+export function windowReceived(person, from, to) {
+  const d = parseDate(from);
+  let start = addDays(from, -7);
+  for (let m = -2; m <= 0; m++) {
+    for (const w of shared().paydays.filter((p) => p.person === person)) {
+      const y = d.getFullYear(), mo = d.getMonth() + m;
+      const end = toISODate(new Date(y, mo, Math.min(w.to, new Date(y, mo + 1, 0).getDate())));
+      if (end < from && addDays(end, 1) > start) start = addDays(end, 1);
+    }
+  }
+  return salaryReceived(person, start, to);
+}
+
+/** Кто сейчас ждёт зарплату (окно открыто, зарплата не внесена). */
+export const salaryExpected = () => shared().people.map((p) => p.id).filter((id) => payday(id)?.now);
+
 /** Ближайшее окно зарплаты человека и пришла ли зарплата в текущем окне. */
 export function payday(person) {
   const windows = shared().paydays.filter((p) => p.person === person);
   if (!windows.length) return null;
   const t = today();
   const d0 = parseDate(t);
-  const received = (from, to) => salaryReceived(person, from, to);
+  const received = (from, to) => windowReceived(person, from, to);
   let best = null;
   for (let m = -1; m <= 2; m++) {
     for (const w of windows) {

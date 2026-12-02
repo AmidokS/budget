@@ -60,7 +60,7 @@ export function buildReminders({ days = 35, now = Date.now(), types = notifySett
       const dim = new Date(y, mo + 1, 0).getDate();
       const from = toISODate(new Date(y, mo, Math.min(w.from, dim)));
       const to = toISODate(new Date(y, mo, Math.min(w.to, dim)));
-      if (from > end || to < t || store.salaryReceived(person, from, to)) continue;
+      if (from > end || to < t || store.windowReceived(person, from, to)) continue;
       add('salary', from, at(from < t ? t : from, 10), '💼 Скоро зарплата', 'Когда придёт — внесите её, и приложение предложит, как распределить.', '#/home');
     }
   }

@@ -166,7 +166,7 @@ function homeMe(meId) {
     <div class="chips scroll">
       <button class="chip ${ps.balance <= 0 ? 'warn' : ''}" data-action="pocketTopup"><span class="dot"></span>🎈 Пополнить из котла</button>
       ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
-      ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — внести</button>` : ''}
+      ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button>` : ''}
       <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
@@ -201,11 +201,13 @@ function upcomingCard(meId) {
   };
   return card('Ближайшее', '<button class="link" data-action="analyticsModeGo" data-v="calendar">Календарь</button>', ev.slice(0, 4).map((e) => {
     const dt = parseDate(e.date);
-    return `<div class="item up-row${e.gift ? ' gift' : ''}">
+    // ожидаемая зарплата — по касанию «пришла?»: внести или отметить уже внесённую
+    const tag = e.kind === 'salary' ? `button data-action="addSalary" data-amount="${e.amount || ''}"` : 'div';
+    return `<${tag} class="item up-row${e.gift ? ' gift' : ''}">
       <span class="up-date"><b>${dt.getDate()}</b><small>${WEEKDAYS_SHORT[dt.getDay()]}</small></span>
       <span class="t"><b>${e.icon} ${esc(e.label)}</b><small>${e.gift ? 'повод · ' : ''}${when(e.date)}${e.estimate ? ' · примерно' : ''}</small></span>
       ${e.amount ? `<span class="v num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, { sign: e.amount > 0, compact: true })}</span>` : ''}
-    </div>`;
+    </${tag.split(' ')[0]}>`;
   }).join(''), { tight: true });
 }
 

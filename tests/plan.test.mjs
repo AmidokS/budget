@@ -247,3 +247,25 @@ test('импорт: много операций записываются раз�
   assert.equal(store.list('transactions').filter((t) => t.id.startsWith('imp_t')).length, 300);
   assert.equal(plan.moneySplit(mk).needs, rows.reduce((s, r) => s + r.amount, 0), 'кэш расчётов сброшен');
 });
+
+test('зарплата: пришла на пару дней раньше окна — окно считается закрытым, но не раньше конца прошлого окна', () => {
+  store.setShared({ paydays: [{ person: 'arthur', from: 11, to: 15 }, { person: 'arthur', from: 27, to: 31 }] });
+  const sal = cat('Зарплата', 'income');
+  tx({ type: 'income', categoryId: sal, person: 'arthur', amount: 5000, date: '2027-03-08' });
+  assert.equal(store.windowReceived('arthur', '2027-03-11', '2027-03-15'), true); // пришла 8-го, окно 11–15
+  assert.equal(store.windowReceived('arthur', '2027-03-27', '2027-03-31'), false); // следующее окно её не «съедает»
+  // зарплата 28 февраля относится к февральскому окну 27–28
+  tx({ type: 'income', categoryId: sal, person: 'arthur', amount: 5000, date: '2027-02-28' });
+  assert.equal(store.windowReceived('arthur', '2027-02-27', '2027-02-28'), true);
+  // на другое имя или в другую категорию — не считается
+  tx({ type: 'income', categoryId: sal, person: 'lera', amount: 4000, date: '2027-04-12' });
+  tx({ type: 'income', categoryId: cat('Другой доход', 'income'), person: 'arthur', amount: 4000, date: '2027-04-13' });
+  assert.equal(store.windowReceived('arthur', '2027-04-11', '2027-04-15'), false);
+});
+
+test('зарплата: окно сразу после прошлого — смотрим назад только до его конца', () => {
+  store.setShared({ paydays: [{ person: 'lera', from: 1, to: 3 }, { person: 'lera', from: 6, to: 8 }] });
+  tx({ type: 'income', categoryId: cat('Зарплата', 'income'), person: 'lera', amount: 3000, date: '2027-05-02' });
+  assert.equal(store.windowReceived('lera', '2027-05-01', '2027-05-03'), true);
+  assert.equal(store.windowReceived('lera', '2027-05-06', '2027-05-08'), false); // 2-е — это первое окно, не второе
+});
