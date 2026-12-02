@@ -67,6 +67,7 @@ export function load() {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw) {
       for (const c of COLLECTIONS) data[c] = raw.data?.[c] || {};
+      touch();
       dirty = new Set(raw.dirty || []);
     }
   } catch (e) { console.warn('Не удалось прочитать данные', e); }
@@ -84,10 +85,25 @@ export function load() {
 }
 
 const persist = () => {
+  const json = JSON.stringify({ data, dirty: [...dirty] });
   try {
-    localStorage.setItem(KEY, JSON.stringify({ data, dirty: [...dirty] }));
-  } catch (e) { console.error('Хранилище переполнено?', e); }
+    localStorage.setItem(KEY, json);
+    storageFull = false;
+  } catch (e) {
+    // Места нет: освободим то, что можно восстановить (старый кэш фото и курсов), и попробуем ещё раз
+    for (const k of Object.keys(localStorage)) {
+      if ((k.startsWith('budget.photo.') && k !== 'budget.photo.pending') || k === 'budget.v2.rates') localStorage.removeItem(k);
+    }
+    try { localStorage.setItem(KEY, json); storageFull = false; return; } catch { /* всё ещё нет места */ }
+    console.error('Хранилище переполнено', e);
+    if (!storageFull) {
+      storageFull = true;
+      // Покажем предупреждение (main.js): изменения живут только в памяти, пока не уйдут на сервер
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('budget:storage-full'));
+    }
+  }
 };
+let storageFull = false;
 const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
 let notifyQueued = false;
@@ -111,12 +127,17 @@ export function setClockOffset(ms) {
 
 // ---------- Базовые операции ----------
 
-export const list = (col) => Object.values(data[col]).filter((x) => x && !x.deleted);
+// Кэш живых записей по коллекциям: расчёты вызывают list() десятки раз за одну перерисовку,
+// а удалённые записи («надгробия») копятся — не будем каждый раз фильтровать всё заново.
+let listCache = {};
+const touch = (col) => { if (col) delete listCache[col]; else listCache = {}; };
+export const list = (col) => (listCache[col] ||= Object.values(data[col]).filter((x) => x && !x.deleted)).slice();
 export const get = (col, id) => { const x = data[col][id]; return x && !x.deleted ? x : null; };
 
 export function put(col, item, { silent = false, ts } = {}) {
   const rec = { ...item, id: item.id || uid(), updatedAt: ts ?? now(), by: local.deviceId };
   data[col][rec.id] = rec;
+  touch(col);
   dirty.add(`${col}/${rec.id}`);
   persist();
   if (!silent) notify();
@@ -126,6 +147,7 @@ export function put(col, item, { silent = false, ts } = {}) {
 export function remove(col, id) {
   if (!data[col][id]) return;
   data[col][id] = { id, deleted: true, updatedAt: now(), by: local.deviceId };
+  touch(col);
   dirty.add(`${col}/${id}`);
   persist();
   notify();
@@ -141,6 +163,7 @@ export function applyRemote(remote) {
       const l = data[col][id];
       if (!l || (r.updatedAt || 0) > (l.updatedAt || 0)) {
         data[col][id] = { ...r, id };
+        touch(col);
         dirty.delete(`${col}/${id}`);
         changed = true;
       } else if ((l.updatedAt || 0) > (r.updatedAt || 0)) {
@@ -595,6 +618,7 @@ export function importJSON(text) {
 
 export function wipeLocal() {
   data = Object.fromEntries(COLLECTIONS.map((c) => [c, {}]));
+  touch();
   dirty = new Set();
   persist();
   notify();

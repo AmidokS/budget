@@ -31,6 +31,12 @@ function inHScroll(el) {
 
 // ---------- Меню ----------
 
+// Вид траты из меню операции: предлагаем все виды, кроме текущего (в т.ч. «обязательную» не теряем)
+const SCOPE_MENU = [
+  { v: 'personal', label: '🎈 Сделать личной', done: 'Теперь личная' },
+  { v: 'shared', label: '🫙 Сделать общей', done: 'Теперь общая' },
+  { v: 'fixed', label: '📌 Сделать обязательной', done: 'Теперь обязательная' },
+];
 const menuBtn = (id, label, extra = '') => `<button type="button" class="menu-btn ${extra}" data-m="${id}">${label}</button>`;
 
 function txMenu(tx) {
@@ -42,7 +48,7 @@ function txMenu(tx) {
     body: `<div class="menu-list">
       ${menuBtn('edit', '✏️ Изменить')}
       ${tx.type !== 'goal' ? menuBtn('repeat', '🔁 Повторить сегодня') : ''}
-      ${isExp ? menuBtn('scope', scope === 'shared' ? '🎈 Сделать личной' : '🫙 Сделать общей') : ''}
+      ${isExp ? SCOPE_MENU.filter((x) => x.v !== scope).map((x) => menuBtn(`scope:${x.v}`, x.label)).join('') : ''}
       ${menuBtn('delete', '🗑 Удалить', 'danger')}
     </div>`,
     onMount(body) {
@@ -53,7 +59,11 @@ function txMenu(tx) {
         if (m === 'edit') forms.transactionSheet(tx);
         if (m === 'repeat') repeatTx(tx);
         if (m === 'delete') forms.deleteTransaction(tx);
-        if (m === 'scope') { store.put('transactions', { ...tx, scope: scope === 'shared' ? 'personal' : 'shared' }); toast(scope === 'shared' ? 'Теперь личная' : 'Теперь общая', { type: 'success' }); }
+        if (m.startsWith('scope:')) {
+          const to = SCOPE_MENU.find((x) => x.v === m.slice(6));
+          store.put('transactions', { ...tx, scope: to.v });
+          toast(to.done, { type: 'success' });
+        }
       });
     },
   });

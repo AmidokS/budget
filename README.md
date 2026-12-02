@@ -17,17 +17,25 @@
 - Иностранной картой можно только платить — переводы с неё запрещены.
 
 ## Android и iPhone
-- **Android**: APK — https://amidoks.github.io/budget/nash-budget.apk (или Настройки → «Приложение для Android»). Это приложение со встроенным окном (WebView): внутри тот же сайт, обновления приходят сами, от браузера телефона не зависит. Проект — папка `android/`, сборка: `android\gradlew.bat assembleRelease`. Ключ подписи лежит вне проекта: `%USERPROFILE%\.budget\` (без него обновить APK нельзя — не терять!). Подтверждение домена — репозиторий `AmidokS/amidoks.github.io` (`.well-known/assetlinks.json`).
+- **Android**: APK — https://amidoks.github.io/budget/nash-budget.apk (или Настройки → «Приложение для Android»). Это приложение со встроенным окном (WebView): внутри тот же сайт, обновления приходят сами, от браузера телефона не зависит. Проект — папка `android/`, сборка: `android\gradlew.bat assembleRelease`. Новую сборку выкладывать в GitHub Releases (файл `nash-budget.apk`), а не коммитить: сайт сам берёт APK из последнего релиза, адрес для скачивания тот же. Ключ подписи лежит вне проекта: `%USERPROFILE%\.budget\` (без него обновить APK нельзя — не терять!). Подтверждение домена — репозиторий `AmidokS/amidoks.github.io` (`.well-known/assetlinks.json`).
 - **iPhone**: Safari → «Поделиться» → «На экран Домой».
 
 ## Разбор месяца от ИИ
-Кнопка в «Анализе». Сервер — папка `ai-server/` (Cloudflare Worker `budget-ai` + бесплатный Workers AI, модель Llama 3.3 70B). На сервер уходит только сводка сумм, без комментариев к операциям. Выкладка: `cd ai-server; npx wrangler deploy`.
+Кнопка в «Анализе». Сервер — папка `ai-server/` (Cloudflare Worker `budget-ai` + бесплатный Workers AI, модель Llama 3.3 70B). На сервер уходит только сводка сумм, без комментариев к операциям. Выкладка: `cd ai-server; npx wrangler deploy`. Сервер принимает только сводку бюджета с сайта приложения и ограничивает частоту запросов (4 в минуту с одного адреса и от одной семьи, 20 в минуту всего).
 
 ## Устройство
 - Чистый HTML/CSS/JS без сборки: `index.html`, `css/app.css`, `js/*.js`, `sw.js` (офлайн-режим).
 - Данные хранятся на телефоне и синхронизируются через Firebase Realtime Database (проект `budget-ami`) в `families/<код семьи>/v2` (операции, категории, кошельки, кредиты, цели, лимиты, регулярные, общие настройки).
 - Правила базы — в [`firebase-rules.json`](firebase-rules.json), опубликованы в Firebase Console → Realtime Database → Rules.
 - Публикация: пуш в ветку `main` → GitHub Actions выкладывает сайт на GitHub Pages.
+
+Перед выкладкой GitHub Actions запускает тесты расчётов (`tests/`). Локально:
+
+```powershell
+node --test tests/store.test.mjs
+```
+
+Новый файл в `js/` нужно добавить в `APP_SHELL` в `sw.js` (тест это проверяет), а при каждом изменении — поднять `VERSION` там же.
 
 Запустить на компьютере:
 

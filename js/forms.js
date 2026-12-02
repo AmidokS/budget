@@ -660,13 +660,18 @@ export function categorySheet(cat = null, type = 'expense', after) {
         if (store.categories(type).some((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== cat?.id)) { toast('Такая категория уже есть', { type: 'error' }); return; }
         // поменяли «Обычно это» — предложим переписать уже внесённые траты этой категории
         const newScope = type === 'expense' ? segValue(body, 'scope') : null;
-        if (cat && newScope && newScope !== (cat.scope || 'personal')) {
+        const oldScope = cat?.scope || 'personal';
+        if (cat && newScope && newScope !== oldScope) {
           const old = store.list('transactions').filter((t) => t.type === 'expense' && t.categoryId === cat.id && store.scopeOf(t) !== newScope);
           const one = old.length % 10 === 1 && old.length % 100 !== 11;
           const label = { shared: one ? '🫙 общей' : '🫙 общими', personal: `${one ? '🎈 личной' : '🎈 личными'} — из карманных`, fixed: one ? '📌 обязательной' : '📌 обязательными' }[newScope];
           if (old.length && await confirmDialog(`В «${cat.name}» уже ${plural(old.length, 'есть', 'есть', 'есть')} ${old.length} ${plural(old.length, 'трата', 'траты', 'трат')}. Сделать ${plural(old.length, 'её', 'их', 'их')} тоже ${label}?`,
             { ok: 'Да, переделать', danger: false, title: 'Старые траты' })) {
             old.forEach((t) => store.put('transactions', { ...t, scope: newScope }));
+          } else {
+            // «Нет»: у старых трат без своей отметки вид брался из категории — закрепим прежний,
+            // иначе они всё равно сменились бы вместе с категорией и пересчитались бы прошлые месяцы
+            old.filter((t) => !t.scope).forEach((t) => store.put('transactions', { ...t, scope: oldScope }));
           }
         }
         const rec = store.put('categories', {

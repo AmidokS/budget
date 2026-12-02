@@ -16,7 +16,15 @@ import { requestReview } from './ai.js';
 import { fetchPayout, refreshWork } from './work.js';
 import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase, inputValue } from './utils.js';
 
+// Память телефона переполнена — изменения не сохраняются локально, только уходят на сервер.
+// Слушатель ставим до загрузки, чтобы не пропустить ошибку при первом сохранении.
+window.addEventListener('budget:storage-full', () => setTimeout(() => toast(
+  sync.familyId() ? 'Память приложения заполнена: новые изменения сохраняются только на сервере. Не закрывайте приложение без интернета.'
+    : 'Память приложения заполнена — изменения могут потеряться. Сохраните резервную копию в настройках.',
+  { type: 'error', timeout: 10000 })));
 store.load();
+// Попросить браузер не очищать данные приложения при нехватке места на телефоне
+navigator.storage?.persist?.().catch(() => {});
 setCurrency(store.getLocal('currency') || 'PLN');
 
 let syncState = { status: 'off', pending: 0 };

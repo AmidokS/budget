@@ -15,7 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        run: node --test tests/*.test.mjs
+
   deploy:
+    needs: test
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -26,9 +37,19 @@ jobs:
 
       - name: Collect site files
         # Публикуем только само приложение (без _legacy, документации и служебных файлов)
+        # APK берём из последнего GitHub Release (так сборки не раздувают репозиторий),
+        # а если релиза ещё нет — из файла в репозитории. Адрес для скачивания не меняется.
         run: |
           mkdir site
-          cp -r index.html manifest.json sw.js css js icons nash-budget.apk site/
+          cp -r index.html manifest.json sw.js css js icons site/
+          if curl -fsSL -o site/nash-budget.apk "https://github.com/${{ github.repository }}/releases/latest/download/nash-budget.apk"; then
+            echo "APK из последнего релиза"
+          elif [ -f nash-budget.apk ]; then
+            cp nash-budget.apk site/
+            echo "APK из репозитория"
+          else
+            echo "::warning::APK не найден ни в релизах, ни в репозитории"
+          fi
           touch site/.nojekyll
 
       - name: Setup Pages

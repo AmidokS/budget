@@ -117,28 +117,75 @@ export async function flush() {
 }
 
 // ---------- Фото желаний ----------
-// Лежат отдельно от данных (families/{fid}/photos/{id}), грузятся только когда нужны и кэшируются на телефоне.
+// Лежат отдельно от данных (families/{fid}/photos/{id}), грузятся только когда нужны.
+// На телефоне кэшируются в IndexedDB, а не в localStorage: там мало места (5–10 МБ),
+// и десяток фото вытеснил бы сами данные бюджета.
 
-const PHOTO_KEY = (id) => `budget.photo.${id}`;
 const PENDING_KEY = 'budget.photo.pending';
 const photoMem = new Map();
 const pendingPhotos = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); } catch { return []; } };
 const setPending = (ids) => localStorage.setItem(PENDING_KEY, JSON.stringify([...new Set(ids)]));
 
-function cachePhoto(id, at, d) {
+let idbPromise = null;
+function idb() {
+  if (!idbPromise) {
+    idbPromise = new Promise((resolve) => {
+      if (!('indexedDB' in self)) { resolve(null); return; }
+      const req = indexedDB.open('budget', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('photos');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { console.warn('IndexedDB недоступна', req.error); resolve(null); };
+    }).then(migrateLocalPhotos);
+  }
+  return idbPromise;
+}
+function idbDo(db, mode, fn) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', mode);
+    const req = fn(tx.objectStore('photos'));
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+/** Один раз: перенести фото, которые раньше кэшировались в localStorage. */
+async function migrateLocalPhotos(db) {
+  if (!db) return db;
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith('budget.photo.') && k !== PENDING_KEY) keys.push(k);
+  }
+  for (const k of keys) {
+    try {
+      const x = JSON.parse(localStorage.getItem(k) || 'null');
+      if (x?.d) await idbDo(db, 'readwrite', (os) => os.put(x, k.slice('budget.photo.'.length)));
+      localStorage.removeItem(k);
+    } catch (e) { console.warn('Фото не перенеслось', k, e); }
+  }
+  return db;
+}
+
+async function cachePhoto(id, at, d) {
   photoMem.set(id, { at, d });
   try {
-    if (d) localStorage.setItem(PHOTO_KEY(id), JSON.stringify({ at, d })); else localStorage.removeItem(PHOTO_KEY(id));
-  } catch { /* память телефона заполнена — останется только в базе */ }
+    const db = await idb();
+    if (!db) return; // нет IndexedDB — фото останется только в памяти и в базе
+    await idbDo(db, 'readwrite', (os) => (d ? os.put({ at, d }, id) : os.delete(id)));
+  } catch (e) { console.warn('Фото не сохранилось на телефоне — останется в базе', e); }
 }
-function cachedPhoto(id) {
+async function cachedPhoto(id) {
   if (photoMem.has(id)) return photoMem.get(id);
-  try { const x = JSON.parse(localStorage.getItem(PHOTO_KEY(id)) || 'null'); if (x) photoMem.set(id, x); return x; } catch { return null; }
+  try {
+    const db = await idb();
+    const x = db ? await idbDo(db, 'readonly', (os) => os.get(id)) : null;
+    if (x) photoMem.set(id, x);
+    return x || null;
+  } catch { return null; }
 }
 
 /** Сохранить (d — dataURL) или удалить (d = null) фото желания. Без сети — отправится позже. */
 export async function savePhoto(id, at, d) {
-  cachePhoto(id, at, d);
+  await cachePhoto(id, at, d);
   if (!familyId()) return;
   setPending([...pendingPhotos(), id]);
   await uploadPendingPhotos();
@@ -150,7 +197,7 @@ async function uploadPendingPhotos() {
     await loadSdk();
     const { db, ref, set } = fb;
     for (const id of ids) {
-      const c = cachedPhoto(id);
+      const c = await cachedPhoto(id);
       await set(ref(db, `families/${familyId()}/photos/${id}`), c?.d ? { d: c.d, at: c.at } : null);
       setPending(pendingPhotos().filter((x) => x !== id));
     }
@@ -159,7 +206,7 @@ async function uploadPendingPhotos() {
 
 /** Фото желания: из кэша, если версия та же, иначе из базы. */
 export async function loadPhoto(id, at) {
-  const c = cachedPhoto(id);
+  const c = await cachedPhoto(id);
   if (c?.d && (!at || c.at === at)) return c.d;
   if (!familyId() || !navigator.onLine) return c?.d || null;
   try {
@@ -167,7 +214,7 @@ export async function loadPhoto(id, at) {
     const { db, ref, get } = fb;
     const snap = await get(ref(db, `families/${familyId()}/photos/${id}`));
     const v = snap.val();
-    if (v?.d) { cachePhoto(id, v.at, v.d); return v.d; }
+    if (v?.d) { await cachePhoto(id, v.at, v.d); return v.d; }
   } catch (e) { console.warn('Фото не загрузилось', e); }
   return c?.d || null;
 }

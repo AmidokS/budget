@@ -31,6 +31,24 @@ function cors(origin) {
   };
 }
 
+/** Только сводка бюджета из приложения: иначе сервер можно использовать как бесплатный ИИ для чего угодно. */
+function looksLikeSummary(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+  const allowed = new Set(['today', 'dayOfMonth', 'daysInMonth', 'people', 'months', 'pocket', 'pot', 'loans', 'goals', 'smokeFree']);
+  if (Object.keys(x).some((k) => !allowed.has(k))) return false;
+  if (!Array.isArray(x.people) || x.people.length > 4 || !Array.isArray(x.months) || x.months.length > 3) return false;
+  // Ни одной длинной строки: в сводке только имена, названия категорий и числа
+  let ok = true;
+  const walk = (v, depth) => {
+    if (!ok) return;
+    if (depth > 6) { ok = false; return; }
+    if (typeof v === 'string') { if (v.length > 60) ok = false; return; }
+    if (v && typeof v === 'object') for (const [k, y] of Object.entries(v)) { if (k.length > 60) { ok = false; return; } walk(y, depth + 1); }
+  };
+  walk(x, 0);
+  return ok;
+}
+
 const json = (data, status, headers) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
 
 export default {
@@ -44,10 +62,18 @@ export default {
 
     let body;
     try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400, h); }
-    // Простая защита от посторонних запросов: нужен код семьи из приложения
-    if (typeof body?.family !== 'string' || body.family.length < 12 || typeof body.summary !== 'object') return json({ error: 'bad request' }, 400, h);
+    // Отпечаток кода семьи из приложения (сам код сюда не приходит)
+    if (typeof body?.family !== 'string' || !/^h_[a-z0-9]{6,40}$/.test(body.family)) return json({ error: 'bad request' }, 400, h);
+    if (!looksLikeSummary(body.summary)) return json({ error: 'bad request' }, 400, h);
     const summary = JSON.stringify(body.summary);
     if (summary.length > 12000) return json({ error: 'too large' }, 413, h);
+
+    // Ограничение частоты: Origin легко подделать, поэтому бесплатный лимит Workers AI бережём так.
+    // Привязки описаны в wrangler.toml; без них (локальный запуск) проверка пропускается.
+    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    for (const [limiter, key] of [[env.PER_IP, ip], [env.PER_FAMILY, body.family], [env.GLOBAL, 'all']]) {
+      if (limiter && !(await limiter.limit({ key })).success) return json({ error: 'Слишком много запросов, попробуйте через минуту' }, 429, h);
+    }
 
     const messages = [
       { role: 'system', content: SYSTEM },

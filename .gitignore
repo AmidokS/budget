@@ -64,3 +64,6 @@ test-data/
 
 # Макеты дизайна
 design/
+
+# Служебные файлы Cloudflare wrangler (ID аккаунта, кэш)
+.wrangler/
