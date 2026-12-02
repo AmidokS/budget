@@ -586,6 +586,15 @@ export function loanState(loan) {
   // долг без обязательного платежа (человеку, неоплаченный ремонт): ни даты платежа, ни срока
   if (!(loan.monthly > 0)) return { left, payments: null, endMonth: null, next: null, done: left <= 0 };
   const d = parseDate(today());
+  // начнём отдавать позже: первый платёж — в том месяце, последний — через payments − 1 месяцев
+  if (loan.payFrom && loan.payFrom > toISODate(d).slice(0, 7)) {
+    const py = Number(loan.payFrom.slice(0, 4)), pm = Number(loan.payFrom.slice(5, 7)) - 1, day = loan.day || 1;
+    const e = new Date(py, pm + Math.max(0, payments - 1), 1);
+    return {
+      left, payments, endMonth: `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}`,
+      next: toISODate(new Date(py, pm, Math.min(day, new Date(py, pm + 1, 0).getDate()))), done: left <= 0,
+    };
+  }
   const end = new Date(d.getFullYear(), d.getMonth() + payments, loan.day || 1);
   const next = (() => {
     const day = loan.day || 1;

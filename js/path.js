@@ -3,7 +3,7 @@
 
 import * as store from './store.js';
 import * as plan from './plan.js';
-import { debtPlan, debtTotals, debtIcon, isQuickWin, debtFrees, debtStops, perMonth } from './debts.js';
+import { debtPlan, debtTotals, debtIcon, isQuickWin, debtFrees, debtStops, perMonth, activeDebts, payFromOf } from './debts.js';
 import { upcomingEvents } from './extras.js';
 import { today, addDays, parseDate, monthKey, shiftMonth, daysInMonth, money, plural } from './utils.js';
 
@@ -108,6 +108,8 @@ const mi = (mk) => Number(mk.slice(5, 7)) - 1;
 export const monthWhen = (mk) => `${MONTH_NOM[mi(mk)].toLowerCase()} ${mk.slice(0, 4)}`;
 export const monthIn = (mk) => `в ${MONTH_PREP[mi(mk)]} ${mk.slice(0, 4)}`;
 export const monthUntil = (mk) => `до ${MONTH_GEN[mi(mk)]} ${mk.slice(0, 4)}`;
+/** «с января», «с марта 2028» (год — если не текущий). */
+export const monthFrom = (mk) => `с ${MONTH_GEN[mi(mk)]}${mk.slice(0, 4) === monthKey().slice(0, 4) || mk <= shiftMonth(monthKey(), 3) ? '' : ` ${mk.slice(0, 4)}`}`;
 export const monthBy = (mk) => `к ${MONTH_DAT[mi(mk)]}${mk.slice(0, 4) === monthKey().slice(0, 4) ? '' : ` ${mk.slice(0, 4)}`}`;
 
 /** Что сделать сейчас на текущем шаге: { text, sub, action, id, btn }. */
@@ -124,6 +126,12 @@ export function pathNow(st = pathState()) {
     case 'debts': {
       const due = debtDue(st);
       if (!due.length) {
+        // все долги начнём отдавать позже — в этом месяце по ним ничего
+        const waiting = activeDebts().filter((l) => payFromOf(l));
+        if (waiting.length && waiting.length === st.debts.open) {
+          const w = waiting.slice().sort((a, b) => a.payFrom.localeCompare(b.payFrom))[0];
+          return { text: `${mon}: по долгам пока платить нечего`, sub: `«${w.name}» — отдавать ${monthFrom(w.payFrom)}`, action: 'go', to: 'money/debts', btn: 'План', done: true };
+        }
         if (!s.debtExtra) return { text: 'Решите, сколько в месяц отдавать на долги', sub: 'Тогда приложение составит план и скажет, когда вы будете свободны', action: 'debtExtra', btn: 'Указать' };
         return { text: `${mon}: по плану всё уже отдали 👍`, sub: st.plan.end ? `Без долгов — ${monthWhen(st.plan.end)}` : '', action: 'go', to: 'money/debts', btn: 'План', done: true };
       }
@@ -177,7 +185,7 @@ export function salaryPlanFor(person, amount) {
     let room = Math.max(0, amount - sum(p.lines, (l) => l.amount));
     let due = debtDue(st).map((x) => ({ ...x, note: `по плану на ${MONTH_NOM[new Date().getMonth()].toLowerCase()}` }));
     if (!due.length && !store.shared().debtExtra) {
-      const loan = store.get('loans', st.plan.targets[0]);
+      const loan = st.plan.targets.map((id) => store.get('loans', id)).find((l) => l && !payFromOf(l));
       if (loan) due = [{ loan, amount: Math.min(store.loanState(loan).left, roundUp10(amount * 0.2)), note: '20% зарплаты · свою сумму задайте в «Долгах»' }];
     }
     const lines = [];

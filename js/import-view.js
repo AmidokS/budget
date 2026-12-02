@@ -16,7 +16,7 @@ let st = null; // { name, text, parsed, rows, person, wallet, filter }
 const rerender = () => window.dispatchEvent(new Event('budget:rerender'));
 const KNOWN = new Set(CURRENCIES.map((c) => c.code));
 
-const back = `<div class="row gap"><button class="icon-btn" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">Импорт выписки</h2></div>`;
+const back = `<div class="row gap"><button class="icon-btn" data-action="back" data-to="settings" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">Импорт выписки</h2></div>`;
 
 /** Строки выписки → черновики операций: сумма в злотых, категория, дубль ли. */
 function prepare(parsed, person) {

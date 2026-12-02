@@ -8,7 +8,7 @@ import * as x from './extras.js';
 import { hasYearRecap } from './recap.js';
 import { esc, money, currencySign, monthTitle, shortDate, plural, monthGen, inputValue } from './utils.js';
 
-const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
+const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 const monthName = (iso) => `${monthTitle(iso.slice(0, 7)).toLowerCase()}${monthTitle(iso.slice(0, 7)).includes(' ') ? '' : ' ' + iso.slice(0, 4)}`;
 
 // ---------- Прогноз ----------

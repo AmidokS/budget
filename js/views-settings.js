@@ -195,7 +195,7 @@ function workCard() {
     <div class="row gap"><button class="btn ghost grow sm" data-action="workRefresh">Обновить</button><button class="btn danger sm" data-action="workDisconnect">Отключить</button></div>`);
 }
 
-const backBar = (title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="settings" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
+const backBar = (title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="settings" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 
 const joinForm = () => `<form id="joinForm" class="row gap"><input class="input grow" name="code" placeholder="Код семьи" autocapitalize="off" autocomplete="off" spellcheck="false" required><button class="btn primary sm">Подключить</button></form>`;
 

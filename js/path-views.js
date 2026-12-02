@@ -5,16 +5,16 @@ import * as store from './store.js';
 import { icon } from './ui.js';
 import { card, bar, heroNum, empty } from './view-kit.js';
 import { lineChart } from './charts.js';
-import { debts, debtPlan, debtTotals, compareStrategies, debtIcon, debtFrees } from './debts.js';
+import { debts, debtPlan, debtTotals, compareStrategies, debtIcon, debtFrees, payFromOf } from './debts.js';
 import { fixedReview, freqText } from './flow.js';
 import { subscriptionsCard } from './views-more.js';
-import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, untilPayday, monthBudget, debtLeak } from './path.js';
+import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, monthFrom, untilPayday, monthBudget, debtLeak } from './path.js';
 import { esc, money, plural, shortDate, monthShort } from './utils.js';
 
 const short = (n) => money(n, { compact: true });
 /** «1–9 декабря» или «30 декабря – 2 января». */
 const dayRange = (a, b) => (a === b ? shortDate(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${shortDate(b)}` : `${shortDate(a)} – ${shortDate(b)}`);
-const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
+const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 const actionAttrs = (a) => `data-action="${a.action}"${a.id ? ` data-id="${esc(a.id)}"` : ''}${a.to ? ` data-to="${esc(a.to)}"` : ''}`;
 const nowBlock = (now) => `<div class="path-now"><div class="t"><b>${esc(now.text)}</b>${now.sub ? `<small>${esc(now.sub)}</small>` : ''}</div>
   ${now.btn ? `<button class="btn ${now.done ? 'ghost' : 'primary'} sm" ${actionAttrs(now)}>${esc(now.btn)}</button>` : ''}</div>`;
@@ -27,6 +27,7 @@ export function debtRow(l, { n = 0, end = null, arrows = null } = {}) {
   const wk = !st.done && paybackWeeks(l);
   const leakPM = debtLeak(l);
   const parts = st.done ? [`закрыт${l.closedAt ? ` ${shortDate(l.closedAt)}` : ''} 🎉`] : [
+    payFromOf(l) ? `⏳ отдавать ${monthFrom(l.payFrom)}` : '',
     wk ? `⚡ окупится за ${wk} нед.` : '',
     l.monthly > 0 ? `${short(l.monthly)}/мес${st.next ? ` · ${shortDate(st.next)}` : ''}` : '',
     leakPM > 0 && !wk ? `освободит ${short(debtFrees(l))}/мес` : '',

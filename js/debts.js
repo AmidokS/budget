@@ -37,6 +37,11 @@ export function debtFrees(l) {
   return round((l.monthly || 0) + (r ? perMonth(r) : Number(l.frees) || 0));
 }
 
+/** С какого месяца начинаем отдавать долг ('YYYY-MM'), если это ещё впереди; иначе '' — отдаём уже сейчас.
+ *  Например, заняли у папы в этом месяце, а отдавать начнём со следующего. */
+export const payFromOf = (l) => (l?.payFrom && l.payFrom > monthKey() ? l.payFrom : '');
+const monthsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+
 /** Все долги в порядке, который выбрали сами (новые — в конце). */
 export const debts = () => store.loans().slice()
   .sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
@@ -59,11 +64,12 @@ function orderFor(strategy) {
 
 /** План погашения, месяц за месяцем. Месяц 1 — текущий: из него вычитается то, что уже отдали сверх автоплатежей.
  *  list — [{ id, name, left, min, rate, frees, order, minPaid }]: min — обязательный платёж в месяц (может быть 0),
- *  frees — сколько освободится после закрытия, minPaid — автоплатёж в этом месяце уже прошёл.
+ *  frees — сколько освободится после закрытия, minPaid — автоплатёж в этом месяце уже прошёл,
+ *  wait — сколько месяцев ещё не отдаём (начнём позже): деньги этих месяцев идут на другие долги.
  *  extra — сколько в месяц отдаём сверх обязательных платежей. */
 export function simulate(list, { strategy = 'snowball', extra = 0, paidThisMonth = 0, start = monthKey(), max = 360 } = {}) {
   const ds = list.filter((d) => d.left > 0.005).map((d, i) => ({
-    ...d, bal: d.left, min: d.min || 0, rate: d.rate || 0, frees: d.frees ?? d.min ?? 0, order: d.order ?? i, closed: 0, quick: false,
+    ...d, bal: d.left, min: d.min || 0, rate: d.rate || 0, frees: d.frees ?? d.min ?? 0, order: d.order ?? i, wait: d.wait || 0, closed: 0, quick: false,
   }));
   const cmp = orderFor(strategy);
   const targets = ds.slice().sort(cmp);
@@ -73,10 +79,12 @@ export function simulate(list, { strategy = 'snowball', extra = 0, paidThisMonth
   let freed = 0, interest = 0, m = 0, stuck = false;
   while (ds.some((d) => !d.closed) && m < max) {
     m++;
-    const open = ds.filter((d) => !d.closed).sort(cmp);
+    const all = ds.filter((d) => !d.closed).sort(cmp);
+    // долги, которые ещё рано отдавать, в этом месяце не платим (проценты на них всё равно идут)
+    const open = all.filter((d) => m > d.wait);
     const mins = sum(open, (d) => (m === 1 && d.minPaid ? 0 : d.min));
     let pool = mins + Math.max(0, extra + freed - (m === 1 ? paidThisMonth : 0));
-    for (const d of open) { const i = (d.bal * d.rate) / 1200; d.bal += i; interest += i; }
+    for (const d of all) { const i = (d.bal * d.rate) / 1200; d.bal += i; interest += i; }
     const paid = new Map();
     const pay = (d, p, part) => { d.bal -= p; pool -= p; const x = paid.get(d.id) || { min: 0, extra: 0 }; x[part] += p; paid.set(d.id, x); };
     // сначала обязательные платежи по всем, потом всё остальное — первому по очереди, остаток — следующему
@@ -86,7 +94,7 @@ export function simulate(list, { strategy = 'snowball', extra = 0, paidThisMonth
     if (m === 1) for (const [id, x] of paid) if (x.min + x.extra > 0.005) thisMonth.set(id, { amount: round(x.min + x.extra), min: round(x.min), extra: round(x.extra) });
     const total = round(sum(ds, (d) => d.bal));
     // денег на долги нет или они не покрывают проценты — так из долгов не выбраться
-    if (m > 1 && total >= series[series.length - 1] - 0.005) { stuck = true; series.push(total); break; }
+    if (m > 1 && open.length && total >= series[series.length - 1] - 0.005) { stuck = true; series.push(total); break; }
     series.push(total);
   }
   const done = !stuck && ds.every((d) => d.closed);
@@ -106,6 +114,7 @@ export function debtInputs() {
   const pays = store.loanPayments();
   return activeDebts().map((l, i) => ({
     id: l.id, name: l.name, left: store.loanState(l).left, min: l.monthly || 0, rate: l.rate || 0, frees: debtFrees(l), order: i,
+    wait: payFromOf(l) ? monthsBetween(mk, payFromOf(l)) : 0,
     minPaid: (pays.get(l.id) || []).some((t) => t.recurringId && t.date?.startsWith(mk)),
   }));
 }

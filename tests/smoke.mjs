@@ -133,6 +133,23 @@ await visit('#/money/debts', 'Долги');
 for (const v of ['avalanche', 'manual', 'snowball']) await visit('#/money/debts', `Долги · стратегия ${v}`, () => click(`[data-action="debtStrategy"][data-v="${v}"]`));
 await visit('#/money/budget', 'Бюджет месяца');
 await visit('#/money/fixed', 'Обязательные платежи');
+step = 'кнопка «Назад»';
+ok('«Назад» возвращает туда, откуда пришли: бюджет → карманные → назад = бюджет', await page.evaluate(async () => {
+  const wait = () => new Promise((r) => setTimeout(r, 300));
+  location.hash = '#/money/budget'; await wait();
+  document.querySelector('#view [data-action="go"][data-to="settings/money"]')?.click(); await wait();
+  const there = location.hash;
+  document.querySelector('#view [data-action="back"]')?.click(); await wait();
+  return there === '#/settings/money' && location.hash === '#/money/budget';
+}));
+step = 'долг: когда начать отдавать';
+ok('долг: можно выбрать, с какого месяца начать отдавать', await page.evaluate(async () => {
+  location.hash = '#/money/debts'; await new Promise((r) => setTimeout(r, 300));
+  document.querySelector('#view [data-action="newLoan"]')?.click(); await new Promise((r) => setTimeout(r, 400));
+  const n = document.querySelectorAll('dialog[open] input[name="payFrom"]').length;
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  return n === 4;
+}));
 ok('Анализ: «Куда утекло» с частыми местами (прошлый месяц)', await page.evaluate(async () => { location.hash = '#/analytics'; await new Promise((r) => setTimeout(r, 300));
   document.querySelector('[data-action="analyticsType"][data-type="expense"]')?.click(); await new Promise((r) => setTimeout(r, 300));
   document.querySelector('[data-action="month"][data-d="-1"]')?.click(); await new Promise((r) => setTimeout(r, 300));

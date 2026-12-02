@@ -245,3 +245,38 @@ test('зарплата за 30-е, пришедшая 1-го, — за прош�
   assert.equal(sm('lera', '2027-01-08'), '2027-01');
   assert.equal(sm('lera', '2026-12-20'), '2026-12', 'не в окне — по своей дате');
 });
+
+test('отдавать со следующего месяца: в этом месяце деньги идут на другие долги, потом — по очереди', () => {
+  const list = [
+    { id: 'dad', name: 'Папе', left: 4000, min: 0, frees: 0, order: 0, wait: 1 },
+    { id: 'bank', name: 'Банк', left: 5000, min: 0, frees: 0, order: 1 },
+  ];
+  const p = debts.simulate(list, { strategy: 'snowball', extra: 1000, start: '2027-01' });
+  assert.deepEqual(p.thisMonth, [{ id: 'bank', amount: 1000, min: 0, extra: 1000 }], 'папе в первом месяце не отдаём');
+  assert.equal(p.debts.find((d) => d.id === 'dad').closed, 5, 'папе — со 2-го месяца по 1000');
+  assert.equal(p.months, 9);
+  // все долги — позже: месяц без платежей — не «застряли»
+  const later = debts.simulate([{ id: 'dad', left: 2000, min: 0, frees: 0, wait: 2 }], { extra: 1000, start: '2027-01' });
+  assert.equal(later.thisMonth.length, 0);
+  assert.equal(later.end, '2027-04');
+});
+
+test('долг в приложении с датой начала: план, «Наш путь», распределение зарплаты и дата первого платежа', () => {
+  const next = shiftMonth(mk, 1);
+  store.setShared({ debtExtra: 1000, starterBuffer: 0 });
+  const dad = store.put('loans', { name: 'Папе', kind: 'person', total: 4000, monthly: 0, scope: 'shared', person: 'lera', order: 0, payFrom: next });
+  assert.equal(debts.payFromOf(dad), next);
+  assert.equal(debts.debtPlan().thisMonth.length, 0, 'в этом месяце не отдаём');
+  assert.equal(path.debtDue().length, 0);
+  assert.match(path.pathNow().text, /пока платить нечего/);
+  assert.equal(path.monthBudget().lines.find((l) => l.key === 'debts')?.plan || 0, 0, 'в бюджете месяца на долг 0');
+  // банк с платежом — тоже со следующего месяца: первый платёж там, последний через 3 месяца
+  const bank = store.put('loans', { name: 'Банк', kind: 'bank', total: 1200, monthly: 300, day: 5, payFrom: next, scope: 'shared', person: 'arthur', order: 1 });
+  const st = store.loanState(bank);
+  assert.equal(st.next.slice(0, 7), next);
+  assert.equal(st.endMonth, shiftMonth(mk, 4));
+  // месяц начала уже наступил (или прошёл) — отдаём как обычно
+  store.put('loans', { ...dad, payFrom: mk });
+  assert.equal(debts.payFromOf(store.get('loans', dad.id)), '');
+  assert.ok(debts.debtPlan().thisMonth.some((x) => x.id === dad.id));
+});

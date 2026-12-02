@@ -17,7 +17,7 @@ import { esc, money, inputValue, parseAmount, toBase, today, addDays, parseDate,
 
 const short = (n) => money(n, { compact: true });
 const num1 = (x) => String(x).replace('.', ',');
-const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
+const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 
 // ---------- Отложить «подумать» (правило 48 часов) ----------
 

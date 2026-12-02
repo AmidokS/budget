@@ -5,9 +5,9 @@ import * as store from './store.js';
 import { openSheet, closeSheet, confirmDialog, toast, haptic } from './ui.js';
 import { celebrate } from './fx.js';
 import { payoffOptions } from './extras.js';
-import { DEBT_KINDS, debtIcon, debtFrees, debtStops, perMonth, payDebt, debtPlan, activeDebts } from './debts.js';
-import { debtDue, monthWhen, monthIn, incomePerMonth, monthBudget, sharedPerMonth } from './path.js';
-import { esc, money, today, addDays, parseAmount, currencySign, inputValue, monthTitle } from './utils.js';
+import { DEBT_KINDS, debtIcon, debtFrees, debtStops, perMonth, payDebt, debtPlan, activeDebts, payFromOf } from './debts.js';
+import { debtDue, monthWhen, monthIn, monthFrom, incomePerMonth, monthBudget, sharedPerMonth } from './path.js';
+import { esc, money, today, addDays, parseAmount, currencySign, inputValue, monthTitle, monthKey, shiftMonth } from './utils.js';
 import { readAmount, autosize, amountField, picks, peopleOptions, walletOptions, seg, segValue, radioValue, actions, shake } from './form-kit.js';
 import { deleteTransaction } from './forms.js';
 
@@ -37,6 +37,10 @@ export function debtSheet(loan = null, { kind: presetKind } = {}) {
   const paid = loan ? store.loanPaid(loan) : 0;
   const stops = stopOptions();
   const stopSel = loan?.stops && stops.some((r) => r.id === loan.stops) ? loan.stops : loan?.frees > 0 ? '_own' : '';
+  // Когда начать отдавать: сейчас или с одного из ближайших месяцев (заняли в этом месяце — отдаём со следующего)
+  const pf = payFromOf(loan);
+  const fromOpts = [{ v: '', label: 'Уже сейчас' }, ...[1, 2, 3].map((k) => shiftMonth(monthKey(), k)), ...(pf && pf > shiftMonth(monthKey(), 3) ? [pf] : [])]
+    .map((x) => (typeof x === 'string' ? { v: x, label: monthFrom(x)[0].toUpperCase() + monthFrom(x).slice(1) } : x));
   openSheet({
     title: loan ? `${debtIcon(loan)} ${loan.name}` : 'Новый долг',
     body: `<form autocomplete="off" novalidate>
@@ -50,6 +54,8 @@ export function debtSheet(loan = null, { kind: presetKind } = {}) {
         <label class="field" style="width:96px" id="dDayF"><span class="label">Число</span><input class="input num" name="day" inputmode="numeric" value="${loan?.day || 15}"></label>
       </div>
       <p class="hint">Если платить нужно когда сможете (родным, неоплаченный ремонт) — оставьте пустым. Сумму в месяц на все долги вы зададите в плане.</p>
+      ${loan && store.loanState(loan).done ? '' : `<div class="field"><div class="label">Когда начать отдавать</div>${picks('payFrom', fromOpts, pf)}
+        <p class="hint">Например, заняли в этом месяце, а отдавать начнёте со следующего: до тех пор план погашения и бюджет этот долг не трогают, деньги идут на другие долги.</p></div>`}
       <label class="field" id="dRateF"><span class="label">Процентная ставка, % годовых (если знаете)</span><input class="input num" name="rate" inputmode="decimal" value="${loan?.rate ? String(loan.rate).replace('.', ',') : ''}" placeholder="например 9,9"></label>
       ${loan && !st.done && loan.monthly > 0 ? payoffTable(loan) : ''}
       <div class="field"><div class="label">Что освободится, когда закроете</div>
@@ -90,10 +96,11 @@ export function debtSheet(loan = null, { kind: presetKind } = {}) {
         if (!form.name.value.trim()) { form.name.focus(); shake(form.name); return; }
         if (!(left >= 0) || form.left.value.trim() === '') { form.left.focus(); shake(form.left); return; }
         const stop = radioValue(form, 'stops') || '';
+        const payFrom = radioValue(form, 'payFrom') || '';
         const scope = segValue(body, 'scope');
         const orders = store.loans().map((l) => l.order ?? -1);
         const data = {
-          ...(loan || {}), kind, name: form.name.value.trim(), monthly, day, scope,
+          ...(loan || {}), kind, name: form.name.value.trim(), monthly, day, scope, payFrom,
           person: radioValue(form, 'person'), wallet: radioValue(form, 'wallet'),
           rate: kind === 'person' || kind === 'bill' ? 0 : parseAmount(form.rate.value) || 0,
           stops: stop && stop !== '_own' ? stop : '', frees: stop === '_own' ? readAmount(form.frees, loan?.frees) || 0 : 0,
@@ -107,9 +114,11 @@ export function debtSheet(loan = null, { kind: presetKind } = {}) {
           const r = {
             id: 'rl_' + saved.id, name: saved.name, type: 'expense', amount: monthly, categoryId: store.categoryId('expense', 'Кредиты'),
             person: data.person, scope: scope === 'personal' ? 'fixed' : 'shared', wallet: data.wallet, freq: 'monthly', day, loanId: saved.id,
-            active: form.auto.checked, nextDate: store.nextOccurrence({ freq: 'monthly', day }, addDays(today(), -1)),
+            active: form.auto.checked, nextDate: store.nextOccurrence({ freq: 'monthly', day }, addDays(payFrom ? `${payFrom}-01` : today(), -1)),
           };
-          if (form.auto.checked || rec) store.put('recurring', { ...(rec || {}), ...r, nextDate: rec && rec.day === day ? rec.nextDate : r.nextDate });
+          // прежнюю дату оставляем, только если не меняли ни число, ни месяц начала
+          const keep = rec && rec.day === day && (payFromOf(loan) || '') === payFrom;
+          if (form.auto.checked || rec) store.put('recurring', { ...(rec || {}), ...r, nextDate: keep ? rec.nextDate : r.nextDate });
         } else if (rec?.active) store.put('recurring', { ...rec, active: false });
         closeSheet(); toast(loan ? 'Долг сохранён' : 'Долг добавлен — он уже в плане', { type: 'success' });
       });

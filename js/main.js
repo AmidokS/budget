@@ -231,6 +231,8 @@ function handleJoinLink() {
 
 registerActions({
   go: ({ to }) => { location.hash = '#/' + to; },
+  // На предыдущий экран; если пришли не из приложения (открыли ссылку, обновили страницу) — в раздел по умолчанию
+  back: ({ to }) => { if (nav.stack.length && nav.stack[nav.stack.length - 1]) history.back(); else location.hash = '#/' + to; },
   tab: ({ tab }, el) => { location.hash = '#/' + tab; fx.bounceTab(el); },
   month: ({ d }) => { const next = shiftMonth(ui.month, Number(d)); if (next <= monthKey()) { ui.month = next; render(); } },
   monthNow: () => { ui.month = monthKey(); render(); },
@@ -412,7 +414,17 @@ sync.onStatus((s) => {
   if (route().page === 'settings' && prev !== s.status + s.pending) render();
 });
 
-window.addEventListener('hashchange', () => { closeSheet(true); handleJoinLink(); render(); window.scrollTo(0, 0); });
+// Откуда пришли: «Назад» возвращает на предыдущий экран (бюджет → карманные → назад = бюджет), а не в раздел по умолчанию.
+// Стек повторяет историю браузера: переход на экран с вершины стека — это шаг назад (кнопкой или системной «Назад»).
+const nav = { stack: [], last: location.hash };
+function trackNav() {
+  const h = location.hash;
+  if (h === nav.last) return;
+  if (nav.stack[nav.stack.length - 1] === h) nav.stack.pop();
+  else { nav.stack.push(nav.last); if (nav.stack.length > 40) nav.stack.shift(); }
+  nav.last = h;
+}
+window.addEventListener('hashchange', () => { closeSheet(true); handleJoinLink(); trackNav(); render(); window.scrollTo(0, 0); });
 
 document.addEventListener('keydown', (e) => {
   // N — новая операция (в русской раскладке та же клавиша — «т»)
