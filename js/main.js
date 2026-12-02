@@ -67,7 +67,7 @@ function render() {
   view.dataset.page = page;
   hydratePhotos(view);
   shop.bindShop(view);
-  fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
+  fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.moneyTab || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
 
@@ -248,6 +248,7 @@ registerActions({
   currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
   setMe: ({ id }) => { store.setLocal('me', id); toast(`Этот телефон — ${store.personName(id)}`, { type: 'success' }); },
   homeScope: ({ v }) => { ui.homeScope = v; render(); },
+  moneyTab: ({ v }) => { ui.moneyTab = v; render(); window.scrollTo(0, 0); },
   analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
   noop: () => {},
   analyticsMode: ({ v }) => { ui.analyticsMode = v; render(); },

@@ -7,11 +7,10 @@ import { ui, openSheet, closeSheet, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
 import { card, bar, heroNum } from './views.js';
 import * as plan from './plan.js';
-import { lineChart } from './charts.js';
 import { upcomingEvents } from './extras.js';
 import { savedWeekReview } from './ai.js';
 import { amountField, seg, bindSeg, autosize, readAmount, shake, picks, radioValue, peopleOptions } from './form-kit.js';
-import { esc, money, inputValue, parseAmount, toBase, today, addDays, parseDate, shortDate, plural, monthShort, monthKey, monthTitle, toISODate } from './utils.js';
+import { esc, money, inputValue, parseAmount, toBase, today, addDays, parseDate, shortDate, plural, monthKey, monthTitle, toISODate } from './utils.js';
 
 const short = (n) => money(n, { compact: true });
 const num1 = (x) => String(x).replace('.', ',');
@@ -306,21 +305,6 @@ export function goalHint(g) {
   return `по ${short(p.perMonth)} в месяц до ${shortDate(p.due)}`;
 }
 
-// ---------- Капитал ----------
-
-export function netWorthCard() {
-  const s = plan.netWorthSeries(12);
-  if (s.length < 2) return '';
-  const last = s[s.length - 1], first = s[0], prev = s[s.length - 2];
-  const d = last.value - prev.value;
-  const dYear = last.value - first.value;
-  return card('📈 Капитал', '', `
-    <div class="row between"><span class="mid-num ${last.value < 0 ? 'neg' : ''}">${short(last.value)}</span>
-      <span class="small ${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? '+' : '−'}${short(Math.abs(d))} за месяц</span></div>
-    ${lineChart(s.map((x) => ({ date: x.mk + '-01', value: x.value })), { height: 110, label: (pt) => monthShort(pt.date.slice(0, 7)) })}
-    <p class="small dim">Деньги во всех кошельках + отложенное в цели − долг по кредитам. За ${s.length} ${plural(s.length, 'месяц', 'месяца', 'месяцев')}: <span class="${dYear >= 0 ? 'pos' : 'neg'}">${dYear >= 0 ? '+' : '−'}${short(Math.abs(dYear))}</span>${last.debt ? ` · долг ${short(last.debt)}` : ''}.</p>`);
-}
-
 // ---------- Кто сколько вносит в общее ----------
 
 export function fairShareCard(mk = monthKey()) {
@@ -410,7 +394,7 @@ export function weekView() {
     <div class="hero">
       <div class="hero-lbl">Потратили за неделю</div>
       ${heroNum(s.expense)}
-      <div class="hero-sub">${diff == null ? `${s.count} ${plural(s.count, 'трата', 'траты', 'трат')}` : `${diff > 0 ? '↑' : '↓'} ${Math.abs(diff)}% к прошлой неделе (${short(s.prevExpense)})`}${s.income ? ` · доходы ${short(s.income)}` : ''}</div>
+      <div class="hero-sub">${diff == null ? `${s.count} ${plural(s.count, 'трата', 'траты', 'трат')}` : `${diff > 0 ? '↑' : '↓'} ${Math.abs(diff)}% к ${s.partial ? 'тем же дням прошлой недели' : 'прошлой неделе'} (${short(s.prevExpense)})`}${s.income ? ` · доходы ${short(s.income)}` : ''}</div>
       ${done ? `<div class="small pos" style="margin-top:6px">✓ Провели ${new Date(done.at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}${streak > 1 ? ` · ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд 🔥` : ''}</div>` : streak ? `<div class="small dim" style="margin-top:6px">🔥 ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд — не прерывайте серию</div>` : ''}
     </div>
 

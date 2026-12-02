@@ -294,10 +294,13 @@ export function weekSummary(start = weekStart()) {
   const range = (a, b) => store.list('transactions').filter((t) => t.date >= a && t.date <= b);
   const txs = range(start, end);
   const exp = txs.filter((t) => t.type === 'expense');
-  const prevExp = range(prevStart, addDays(start, -1)).filter((t) => t.type === 'expense');
+  // неделя ещё идёт — сравниваем с теми же днями прошлой (пн–ср с пн–ср), а не со всей неделей
+  const partial = end > today();
+  const prevEnd = partial ? addDays(today(), -7) : addDays(start, -1);
+  const prevExp = range(prevStart, prevEnd).filter((t) => t.type === 'expense');
   const { people } = store.shared();
   return {
-    start, end,
+    start, end, partial,
     expense: round(sum(exp, (t) => t.amount)),
     prevExpense: round(sum(prevExp, (t) => t.amount)),
     income: round(sum(txs.filter((t) => t.type === 'income'), (t) => t.amount)),

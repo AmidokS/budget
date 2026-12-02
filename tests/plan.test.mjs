@@ -144,10 +144,13 @@ test('неделя: понедельник и итоги', () => {
   assert.equal(plan.weekStart('2026-11-30'), '2026-11-30');
   const ws = plan.weekStart();
   tx({ type: 'expense', categoryId: cat('Продукты'), person: 'arthur', amount: 80, date: ws });
-  tx({ type: 'expense', categoryId: cat('Продукты'), person: 'arthur', amount: 50, date: addDays(ws, -3) });
+  tx({ type: 'expense', categoryId: cat('Продукты'), person: 'arthur', amount: 50, date: addDays(ws, -7) }); // понедельник прошлой недели
+  tx({ type: 'expense', categoryId: cat('Продукты'), person: 'arthur', amount: 30, date: addDays(ws, -1) }); // воскресенье прошлой недели
   const w = plan.weekSummary(ws);
   assert.equal(w.expense, 80);
-  assert.equal(w.prevExpense, 50);
+  // неделя ещё идёт — сравнение с теми же днями прошлой недели (её воскресенье не считается)
+  assert.equal(w.prevExpense, w.partial ? 50 : 80);
+  assert.equal(plan.weekSummary(addDays(ws, -7)).partial, false);
   store.put('shared', { id: 'week_' + addDays(ws, -7), kind: 'week', doneAt: Date.now() });
   assert.equal(plan.weekStreak(ws), 1);
   store.remove('shared', 'week_' + addDays(ws, -7));

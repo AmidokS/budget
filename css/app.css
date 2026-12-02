@@ -8,7 +8,7 @@
   --line: #26262a;
   --text: #f3f3f1;
   --text2: #a5a49f;
-  --text3: #75746e;
+  --text3: #8b8a84;
   --accent: #c7e85a;
   --on-accent: #111;
   --accent-soft: rgba(199, 232, 90, .14);
@@ -62,7 +62,7 @@ h1, h2, h3, h4, p { margin: 0; }
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
 }
-.tab { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--text3); font-size: 11px; font-weight: 600; transition: color .2s; }
+.tab { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--text3); font-size: 12px; font-weight: 600; transition: color .2s; }
 .tab .ib { display: grid; place-items: center; height: 26px; }
 .tab.on { color: var(--text); }
 .tab-add { justify-self: center; width: 50px; height: 50px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; transition: transform .15s var(--ease); }
@@ -76,6 +76,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .card.tight > .card-head { padding: 10px 18px 6px; }
 .card-head h4 { font-size: 13px; color: var(--text2); font-weight: 650; text-transform: uppercase; letter-spacing: .07em; }
 .card-head .link { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--text2); font-weight: 650; }
+.card-head .link, .section-title .link { padding: 13px 12px; margin: -13px -12px; border-radius: 12px; flex: none; }
+.card-head .link:active, .section-title .link:active { background: var(--card-hi); }
 .link { color: var(--accent); font-weight: 650; }
 .muted { color: var(--text2); }
 .dim { color: var(--text3); }
@@ -98,7 +100,7 @@ h1, h2, h3, h4, p { margin: 0; }
 
 /* Переключатель «Я / Общее» и сегменты */
 .seg { display: flex; background: var(--card-hi); border-radius: 99px; padding: 3px; font-size: 14px; font-weight: 650; flex: none; }
-.seg button { padding: 8px 15px; border-radius: 99px; color: var(--text2); transition: background .2s, color .2s; white-space: nowrap; }
+.seg button { padding: 10px 15px; border-radius: 99px; color: var(--text2); transition: background .2s, color .2s; white-space: nowrap; }
 .seg button.on { background: var(--accent); color: var(--on-accent); }
 .seg.full { display: flex; width: 100%; }
 .seg.full button { flex: 1; text-align: center; }
@@ -212,6 +214,18 @@ h1, h2, h3, h4, p { margin: 0; }
 .bars .axis.on { fill: var(--text); font-weight: 700; }
 .bars.grow .bv { transform-box: fill-box; transform-origin: bottom; animation: grow .7s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 16ms); }
 @keyframes grow { from { transform: scaleY(0); } }
+/* Живые графики: касание показывает сумму */
+.chart-i { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.donut circle.arc { transition: opacity .15s; cursor: pointer; }
+.donut.inspect circle.arc:not(.hl) { opacity: .28; }
+.bars .bv { transition: opacity .12s; }
+.bars.inspect .bv:not(.hl) { opacity: .3; }
+.bars.inspect .bv.hl { opacity: 1; }
+.line-chart .lc-cur { stroke: var(--text2); stroke-width: 1; stroke-dasharray: 3 3; }
+.line-chart .lc-dot { fill: var(--text); stroke: var(--card); stroke-width: 2; }
+.chart-tip { position: fixed; z-index: 60; left: 0; top: 0; transform: translate(-50%, -100%); background: var(--text); color: var(--bg); font-size: 13px; font-weight: 650; padding: 6px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; box-shadow: var(--shadow); }
+.chart-tip.on { opacity: 1; }
+.hero-chart { margin-top: 10px; }
 .legend-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); }
 .split-bar { display: flex; height: 12px; border-radius: 99px; overflow: hidden; gap: 3px; }
 .split-bar span { min-width: 4px; }
@@ -250,6 +264,26 @@ form > .field:first-child { margin-top: 0; }
   margin: 24px -22px calc(-18px - var(--safe-b)); padding: 12px 22px calc(14px + var(--safe-b));
   background: var(--card); border-top: 1px solid var(--line);
 }
+
+/* Своя цифровая клавиатура суммы (телефон): внизу шторки вместо системной */
+.form-actions { flex-wrap: wrap; }
+.keypad { display: none; width: 100%; grid-template-columns: repeat(4, 1fr); gap: 6px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.form-actions.kp-on { padding-top: 10px; }
+.form-actions.kp-on .keypad { display: grid; }
+.form-actions.kp-on > :not(.keypad) { display: none; }
+.form-actions.kp-only:not(.kp-on) { display: none; }
+.keypad button { height: 44px; border-radius: 14px; background: var(--card-hi); font-size: 23px; font-weight: 620; display: grid; place-items: center; font-variant-numeric: tabular-nums; transition: transform .08s, background-color .08s; }
+.keypad button:active { transform: scale(.94); background: var(--line); }
+.keypad .op { color: var(--accent); font-size: 26px; }
+.keypad .fn { background: transparent; color: var(--text2); }
+.keypad .ok { background: var(--accent); color: var(--on-accent); }
+.keypad .ok:active { background: var(--accent); }
+/* пока открыта клавиатура — сумма и категории компактнее, чтобы два ряда категорий были видны */
+.sheet-body:has(.kp-on) .amount-field { margin-top: 6px; padding-top: 2px; }
+.sheet-body:has(.kp-on) .amount-field input { font-size: 50px; }
+.sheet-body:has(.kp-on) .cat-pick { padding: 5px 2px; gap: 4px; }
+.sheet-body:has(.kp-on) .cat-pick .em { width: 46px; height: 46px; }
+.sheet-body:has(.kp-on) .field { margin-top: 12px; }
 
 .amount-field { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-top: 16px; cursor: text; padding: 8px 0 4px; }
 .amount-field input { width: 2ch; min-width: 1.2ch; max-width: 85%; border: 0; background: none; outline: none; text-align: center; padding: 0; font-size: 60px; font-weight: 750; letter-spacing: -.045em; font-variant-numeric: tabular-nums; color: var(--text); caret-color: var(--accent); }

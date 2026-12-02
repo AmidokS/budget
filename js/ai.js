@@ -79,7 +79,7 @@ export function buildWeekSummary(start) {
     today: t,
     people: people.map((p) => p.name),
     week: {
-      from: s.start, to: s.end, expense: round(s.expense), previousWeekExpense: round(s.prevExpense), income: round(s.income),
+      from: s.start, to: s.end, expense: round(s.expense), previousWeekExpense: round(s.prevExpense), ...(s.partial ? { weekNotFinished: true } : {}), income: round(s.income),
       sharedExpense: round(s.shared), operations: s.count,
       personal: Object.fromEntries(s.personal.map((p) => [p.name, round(p.amount)])),
       byCategory: Object.fromEntries(s.byCategory.map((c) => [c.cat.name, round(c.total)])),

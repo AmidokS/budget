@@ -25,6 +25,9 @@ document.addEventListener('click', (e) => {
 
 const sheet = () => document.getElementById('sheet');
 let onCloseCb = null;
+// Что делать с каждой открытой шторкой (например, своя клавиатура для поля суммы) — регистрируют другие модули
+const mountHooks = [];
+export const onSheetMount = (fn) => { mountHooks.push(fn); };
 
 export function openSheet({ title, body, onMount, onClose, wide = false }) {
   const dlg = sheet();
@@ -43,6 +46,7 @@ export function openSheet({ title, body, onMount, onClose, wide = false }) {
   dlg.showModal();
   requestAnimationFrame(() => dlg.classList.add('in'));
   onMount?.(dlg.querySelector('.sheet-body'), dlg);
+  for (const h of mountHooks) { try { h(dlg.querySelector('.sheet-body'), dlg); } catch (e) { console.error(e); } }
   return dlg;
 }
 
@@ -154,6 +158,8 @@ const ICONS = {
   arrowUp: '<path d="M7 17 17 7M8 7h9v9"/>',
   arrowDown: '<path d="M17 7 7 17M16 17H7V8"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  backspace: '<path d="M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m17 9-6 6M11 9l6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
   table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
   share: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',

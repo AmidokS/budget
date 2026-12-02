@@ -10,10 +10,10 @@ import { forecastCard, subscriptionsCard, calendarView, yearView } from './views
 import { recapCard, hasRecap } from './recap.js';
 import { upcomingEvents } from './extras.js';
 import { shopCard } from './shop.js';
-import { donut, bars, dayBars } from './charts.js';
+import { donut, bars, dayBars, lineChart } from './charts.js';
 import { rate, ratesInfo } from './rates.js';
-import { salaryPlanCard, moneyDateCard, splitCard, cushionCard, envelopesCard, netWorthCard, fairShareCard, goalHint, weekView } from './plan-views.js';
-import { goalKind, hourlyRate, categoryKind } from './plan.js';
+import { salaryPlanCard, moneyDateCard, splitCard, cushionCard, envelopesCard, fairShareCard, goalHint, weekView } from './plan-views.js';
+import { goalKind, hourlyRate, categoryKind, netWorthSeries } from './plan.js';
 import { importView } from './import-view.js';
 import { backupsList, REASONS } from './backup.js';
 import { NOTIFY_TYPES, notifyAvailable, notifySettings, nextReminderText, notificationsAllowed } from './notify.js';
@@ -215,7 +215,11 @@ function homeCommon() {
   const mk = monthKey();
   const potBal = store.potBalance();
   const spentShared = store.sharedSpent(mk);
-  const prevShared = store.sharedSpent(shiftMonth(mk, -1));
+  // к этому же дню прошлого месяца — честное сравнение, пока месяц не закончился
+  const prevK = shiftMonth(mk, -1);
+  const upTo = Math.min(Number(today().slice(8, 10)), daysInMonth(prevK));
+  const prevShared = store.inMonth(store.transactions(), prevK)
+    .filter((t) => t.type === 'expense' && store.scopeOf(t) === 'shared' && Number(t.date.slice(8, 10)) <= upTo).reduce((x, t) => x + t.amount, 0);
   // Подсказку «в котле минус» не дублируем — это и так видно крупно сверху
   const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon) && !x.text.startsWith('В общем котле минус')) || null;
   const loans = store.loans().filter((l) => !store.loanState(l).done);
@@ -234,8 +238,7 @@ function homeCommon() {
       <div class="hero-sub">${potBal < 0
         ? 'на всех кошельках вместе меньше нуля'
         : potDays != null ? `при таком темпе хватит примерно на ${potDays} ${plural(potDays, 'день', 'дня', 'дней')}` : 'общих трат в этом месяце пока нет'}</div>
-      <div class="hero-sub small">${store.wallets().filter((w) => Math.abs(store.walletBalance(w.id)) >= 0.01).map((w) => `${esc(w.icon)} ${esc(w.name)} ${money(store.walletBalance(w.id), { compact: true })}`).join(' · ')}</div>
-      <div class="hero-sub small">потрачено на общее в ${MONTH_PREP[new Date().getMonth()]}: ${money(spentShared, { compact: true })}${prevShared ? ` · в прошлом месяце ${money(prevShared, { compact: true })}` : ''}</div>
+      <div class="hero-sub small">потрачено на общее в ${MONTH_PREP[new Date().getMonth()]}: ${money(spentShared, { compact: true })}${prevShared ? ` · к ${upTo} ${monthGen(new Date().getMonth() ? new Date().getMonth() - 1 : 11)} было ${money(prevShared, { compact: true })}` : ''}</div>
     </div>
     <div class="chips">
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
@@ -311,41 +314,63 @@ export function opsView() {
 export { weekView };
 
 export function moneyView() {
+  const tab = ui.moneyTab || 'accounts';
+  const seg = `<div class="seg full" role="tablist">
+    <button data-action="moneyTab" data-v="accounts" class="${tab === 'accounts' ? 'on' : ''}">Счета</button>
+    <button data-action="moneyTab" data-v="plans" class="${tab === 'plans' ? 'on' : ''}">Планы</button></div>`;
+  return `<div class="view">${seg}${tab === 'plans' ? moneyPlans() : moneyAccounts()}</div>`;
+}
+
+/** «Счета»: капитал, кошельки, карманные, кредиты, подписки. */
+function moneyAccounts() {
   const ws = store.wallets();
   const total = ws.reduce((s, w) => s + store.walletBalance(w.id), 0);
   const loans = store.loans();
-  const goals = store.goals().filter((g) => goalKind(g) === 'goal');
-  const debt = loans.reduce((s, l) => s + store.loanState(l).left, 0);
-  return `<div class="view">
+  // Капитал — не то же, что «котёл» на главной: плюс отложенное в цели, минус долги
+  const nw = netWorthSeries(12);
+  const last = nw[nw.length - 1];
+  const capital = last ? last.value : total;
+  const debt = last ? last.debt : 0;
+  const saved = Math.max(0, Math.round((capital - total + debt) * 100) / 100);
+  const parts = [`в кошельках ${money(total, { compact: true })}`, saved ? `в целях ${money(saved, { compact: true })}` : '', debt ? `долг −${money(debt, { compact: true })}` : ''].filter(Boolean);
+  const d = nw.length >= 2 ? capital - nw[nw.length - 2].value : null;
+  return `
     <div class="hero">
-      <div class="hero-lbl">Всего денег · общий котёл</div>
-      ${heroNum(total, total < 0 ? 'neg' : '')}
-      <div class="hero-sub">${debt ? `долг по кредитам ${money(debt, { compact: true })}` : 'во всех кошельках'}</div>
+      <div class="hero-lbl">Капитал · всё, что у вас есть</div>
+      ${heroNum(capital, capital < 0 ? 'neg' : '')}
+      <div class="hero-sub">${parts.join(' · ')}${d != null && Math.abs(d) >= 1 ? ` · <span class="${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? '+' : '−'}${money(Math.abs(d), { compact: true })} за месяц</span>` : ''}</div>
+      ${nw.length >= 3 ? `<div class="hero-chart">${lineChart(nw.map((x) => ({ date: x.mk + '-01', value: x.value })), { height: 70, label: (pt) => monthShort(pt.date.slice(0, 7)), tip: (pt) => monthTitle(pt.date.slice(0, 7)) })}</div>` : ''}
     </div>
     <div class="chips scroll">
       <button class="chip" data-action="transfer">↔️ Перевод</button>
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
-      <button class="chip" data-action="go" data-to="money/week">☕ Денежное свидание</button>
-      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
     </div>
-    ${card('🎈 Карманные', '<button class="link" data-action="pocketTopup">Пополнить</button>', store.shared().people.map((p) => {
-      const ps = store.pocketState(p.id, monthKey());
-      return `<button class="item" data-action="pocketTopup" data-person="${p.id}"><span class="em sm">🎈</span>
-        <span class="t"><b>${esc(p.name)}</b><small>потрачено ${money(ps.spent, { compact: true })}${ps.limit ? ` из лимита ${money(ps.limit, { compact: true })}` : ''}</small></span>
-        <span class="v num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance)}</span></button>`;
-    }).join('') + '<p class="small dim" style="padding:2px 18px 12px">Нажмите на человека — откроется пополнение из общего котла и его лимит.</p>', { tight: true })}
-    ${forecastCard()}
-    ${cushionCard()}
-    ${envelopesCard()}
     ${card('Кошельки', `<span class="row gap"><button class="link" data-action="walletOrder">Порядок</button><button class="link" data-action="newWallet">+ Добавить</button></span>`, ws.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span>
         <span class="t"><b>${esc(w.name)}</b><small>${w.owner === 'common' ? 'общий' : esc(store.personName(w.owner))}${w.kind === 'restricted' ? ' · только покупки' : ''}</small></span>
         <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true })}
+    ${card('🎈 Карманные', '<button class="link" data-action="pocketTopup">Пополнить</button>', store.shared().people.map((p) => {
+      const ps = store.pocketState(p.id, monthKey());
+      return `<button class="item" data-action="pocketTopup" data-person="${p.id}"><span class="em sm">🎈</span>
+        <span class="t"><b>${esc(p.name)}</b><small>потрачено ${money(ps.spent, { compact: true })}${ps.limit ? ` из ${money(ps.limit, { compact: true })}` : ''}</small></span>
+        <span class="v num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance)}</span></button>`;
+    }).join(''), { tight: true })}
     ${card('Кредиты', `<button class="link" data-action="newLoan">+ Добавить</button>`, loans.length ? loans.map(loanRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Добавьте кредит — приложение будет помнить о платежах и покажет, когда он закончится.</p>`, { tight: true })}
-    ${card('Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, ноутбук, ремонт — укажите срок, и приложение посчитает, сколько откладывать в месяц.</p>`, { tight: true })}
-    ${netWorthCard()}
-    ${subscriptionsCard()}
-  </div>`;
+    ${subscriptionsCard()}`;
+}
+
+/** «Планы»: прогноз, подушка, редкие траты, цели — то, что про будущее. */
+function moneyPlans() {
+  const goals = store.goals().filter((g) => goalKind(g) === 'goal');
+  return `
+    <div class="chips scroll">
+      <button class="chip" data-action="go" data-to="money/week">☕ Денежное свидание</button>
+      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
+    </div>
+    ${forecastCard()}
+    ${cushionCard()}
+    ${envelopesCard()}
+    ${card('🎯 Цели', `<button class="link" data-action="newGoal">+ Добавить</button>`, goals.length ? goals.map(goalRow).join('') : `<p class="lead" style="padding:4px 18px 12px">Отпуск, ноутбук, ремонт — укажите срок, и приложение посчитает, сколько откладывать в месяц.</p>`, { tight: true })}`;
 }
 
 // ---------- Анализ ----------
@@ -368,20 +393,24 @@ function analyticsMonth(modeChips) {
     || (scopeF === 'shared' ? store.scopeOf(t) === 'shared' : t.person === meId && (type === 'income' || store.scopeOf(t) !== 'shared'))));
   const month = filt(store.inMonth(all, ui.month));
   const prevKey = shiftMonth(ui.month, -1);
+  const isCurrent = ui.month === monthKey();
+  // Текущий месяц ещё не закончился — сравниваем с теми же днями прошлого, иначе 2 декабря «−70% к ноябрю»
+  const upTo = isCurrent ? Math.min(Number(today().slice(8, 10)), daysInMonth(prevKey)) : 31;
+  const prevMonth = store.inMonth(all, prevKey).filter((t) => Number(t.date.slice(8, 10)) <= upTo);
+  const prevLabel = isCurrent ? `${upTo === 1 ? '1' : `1–${upTo}`} ${monthShort(prevKey)}` : monthShort(prevKey);
   const cats = store.byCategory(month, type);
-  const prevCats = new Map(store.byCategory(filt(store.inMonth(all, prevKey)), type).map((c) => [c.id, c.total]));
+  const prevCats = new Map(store.byCategory(filt(prevMonth), type).map((c) => [c.id, c.total]));
   const total = cats.reduce((s, c) => s + c.total, 0);
   const prevTotal = [...prevCats.values()].reduce((s, v) => s + v, 0);
   const diff = prevTotal ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
   const bad = (x) => (type === 'expense' ? x > 0 : x < 0);
-  const isCurrent = ui.month === monthKey();
   const series = Array.from({ length: 6 }, (_, i) => shiftMonth(ui.month, i - 5)).map((k) => ({ k, ...store.totals(store.inMonth(all, k)) }));
   const dim = daysInMonth(ui.month);
   const days = Array(dim).fill(0);
   for (const t of month) days[parseDate(t.date).getDate() - 1] += t.amount;
   const ins = isCurrent ? insights(meId) : [];
   const chip = (v, label) => `<button class="chip ${scopeF === v ? 'on' : ''}" data-action="analyticsScope" data-v="${v}">${label}</button>`;
-  const center = `<span class="small muted">${type === 'expense' ? 'расходы' : 'доходы'}</span><b data-count="${total}" data-compact="1">${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${bad(diff) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${monthShort(prevKey)}</span>` : ''}`;
+  const center = `<span class="small muted">${type === 'expense' ? 'расходы' : 'доходы'}</span><b data-count="${total}" data-compact="1">${money(total, { compact: true })}</b>${diff !== null ? `<span class="small ${bad(diff) ? 'neg' : 'pos'}">${diff > 0 ? '+' : ''}${diff}% к ${prevLabel}</span>` : ''}`;
 
   const recapBtn = hasRecap(ui.month) ? `<button class="recap-card" data-action="openRecap" data-mk="${ui.month}"><span class="rc-ring"><span>✨</span></span><span class="t"><b>${isCurrent ? 'Месяц пока что' : `Итоги: ${monthTitle(ui.month).toLowerCase()}`}</b><small>в стиле сторис — для двоих</small></span><span class="rc-go">›</span></button>` : '';
   const typeChip = (v, l) => `<button class="chip ${type === v ? 'on' : ''}" data-action="analyticsType" data-type="${v}">${l}</button>`;
@@ -404,7 +433,7 @@ function analyticsMonth(modeChips) {
     ${recapBtn}
     ${aiCard()}
     ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
-    ${cats.length ? card('По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1 })) : ''}
+    ${cats.length ? card('По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1, mk: ui.month })) : ''}
     ${card('Полгода', '', `
       ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--accent)', name: 'Расходы' }], { active: 5 })}
       <div class="row gap" style="justify-content:center"><span class="legend-dot"><i class="dot" style="background:var(--income)"></i>доходы</span><span class="legend-dot"><i class="dot" style="background:var(--accent)"></i>расходы</span></div>`)}
@@ -454,45 +483,62 @@ export function settingsView(sub, syncState) {
   if (sub === 'import') return importView();
   if (sub === 'backups') return backupsView();
   if (sub === 'notify') return notifyView();
+  if (sub === 'money') return moneySettingsView();
+  if (sub === 'general') return generalSettingsView();
 
+  // Главная страница настроек — короткий список, подробности на своих страницах
   const s = store.shared();
   const st = syncStatusText(syncState);
   const meId = store.me();
-  const cur = getCurrency();
   const n = store.list('transactions').length;
-  const numIn = (key, pid, val) => `<input class="mini-input num" inputmode="decimal" data-setting="${key}" data-person="${pid}" value="${Math.round(toDisplay(val) * 100) / 100}">`;
+  const limits = s.people.map((p) => `${esc(p.name)} ${s.pocket[p.id] ? money(s.pocket[p.id], { compact: true }) : 'без лимита'}`).join(' · ');
   return `<div class="view">
     ${card('Этот телефон', '', `<div class="seg full">${s.people.map((p) => `<button data-action="setMe" data-id="${p.id}" class="${p.id === meId ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
-      <p class="small dim">От этого зависит, чьи карманные показываются на главной и чьи траты добавляются по умолчанию.</p>`)}
-    ${card('', '', navRow('settings/family', '🔗', 'Семья и синхронизация', esc(st.text)), { tight: true })}
-    ${card(`Деньги на месяц, ${currencySign()}`, '', `
-      <div class="set-row"><span></span><div class="row gap small muted"><span style="width:110px;text-align:right">лимит карманных</span></div></div>
-      ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span><div class="row gap">${numIn('pocket', p.id, s.pocket[p.id] || 0)}</div></div>`).join('')}
-      <p class="small dim">Карманные пополняются переводом из общего котла (кнопка «🎈 Пополнить из котла» на главной). Лимит — сколько максимум можно потратить из карманных за месяц; 0 — без лимита. Что не потратили — остаётся на карманных. Общий котёл — это сумма всех ваших кошельков.</p>`)}
-    ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
-      ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:34px;height:34px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
-      <p class="small dim">Числа месяца, когда обычно приходит зарплата. Приложение покажет, сколько дней до неё, и напомнит внести.</p>`)}
-    ${planCard(s)}
-    ${workCard()}
-    ${card('🚭 Без сигарет', '', `
-      <div class="set-row"><span>Бросили</span><input class="mini-input" type="date" style="width:160px;color-scheme:dark" data-smoke="since" value="${s.smoke.since || ''}"></div>
-      <div class="set-row"><span>Уходило в день, ${currencySign()}</span><input class="mini-input num" inputmode="decimal" data-smoke="perDay" value="${s.smoke.perDay ? Math.round(toDisplay(s.smoke.perDay) * 100) / 100 : ''}" placeholder="0"></div>`)}
-    ${card('Валюта', '', `<div class="seg full">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === cur ? 'on' : ''}">${c.sign}</button>`).join('')}</div><p class="small dim">${ratesLine()}</p>`)}
+      <p class="small dim">Чьи карманные на главной и чьи траты по умолчанию.</p>`)}
     ${card('', '', `
+      ${navRow('settings/family', '🔗', 'Семья и синхронизация', esc(st.text))}
+      ${notifyAvailable() ? navRow('settings/notify', '🔔', 'Напоминания', notifySettings().on ? 'включены' : 'выключены') : ''}`, { tight: true })}
+    ${card('', '', `
+      ${navRow('settings/money', '💰', 'Деньги и зарплата', `карманные: ${limits}`)}
       ${navRow('settings/categories', '🏷️', 'Категории', `${store.categories().length} шт.`)}
-      ${navRow('settings/budgets', '📏', 'Лимиты', store.budgets().length ? `${store.budgets().length} шт.` : 'не заданы')}
+      ${navRow('settings/budgets', '📏', 'Лимиты по категориям', store.budgets().length ? `${store.budgets().length} шт.` : 'не заданы')}
       ${navRow('settings/recurring', '🔁', 'Регулярные операции', `${store.recurring().length} шт.`)}`, { tight: true })}
     ${card('', '', `
       ${navRow('settings/import', '📥', 'Импорт выписки из банка', 'CSV из mBank, PKO, ING, Revolut…')}
-      ${navRow('settings/backups', '🗂️', 'Резервные копии', backupSub())}
-      ${notifyAvailable() ? navRow('settings/notify', '🔔', 'Напоминания', notifySettings().on ? 'включены' : 'выключены') : ''}`, { tight: true })}
+      ${navRow('settings/backups', '🗂️', 'Резервные копии и файлы', backupSub())}
+      ${navRow('settings/general', '🌐', 'Валюта, имена, «без сигарет»', `${esc(currencySign())} · ${s.people.map((p) => esc(p.name)).join(' и ')}`)}`, { tight: true })}
     ${window.AndroidApp && !window.AndroidApp.version ? card('', '', `<a class="item" href="${APK_URL}"><span class="em sm">🤖</span><span class="t"><b>Обновите приложение для Android</b><small>Появятся напоминания и ввод голосом</small></span><span class="chev">${icon('download', 18)}</span></a>`, { tight: true }) : ''}
-    ${card('Участники', '', s.people.map((p, i) => `<input class="input" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">`).join(''))}
-    ${card('', '', `
-      <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Скачать все данные</b><small>Файл резервной копии</small></span></button>
-      <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из резервной копии</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
     ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=4" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
-    <div class="footer">Наш бюджет 3.12 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+    <div class="footer">Наш бюджет 3.13 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+  </div>`;
+}
+
+/** Карманные, окна зарплат, планирование, «Учёт работы». */
+function moneySettingsView() {
+  const s = store.shared();
+  const numIn = (key, pid, val) => `<input class="mini-input num" inputmode="decimal" data-setting="${key}" data-person="${pid}" value="${Math.round(toDisplay(val) * 100) / 100}">`;
+  return `<div class="view">${backBar('Деньги и зарплата')}
+    ${card(`Лимит карманных в месяц, ${currencySign()}`, '', `
+      ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span>${numIn('pocket', p.id, s.pocket[p.id] || 0)}</div>`).join('')}
+      <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. Карманные пополняются из котла (🎈 на главной), остаток переходит на следующий месяц.</p>`)}
+    ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
+      ${s.paydays.map((w, i) => `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">с <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="from" value="${w.from}"> по <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="to" value="${w.to}"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`).join('')}
+      <p class="small dim">Числа месяца, когда обычно приходит зарплата: для прогноза и напоминаний.</p>`)}
+    ${planCard(s)}
+    ${workCard()}
+  </div>`;
+}
+
+/** Валюта, имена участников, «без сигарет». */
+function generalSettingsView() {
+  const s = store.shared();
+  const cur = getCurrency();
+  return `<div class="view">${backBar('Валюта, имена, «без сигарет»')}
+    ${card('Валюта', '', `<div class="seg full">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === cur ? 'on' : ''}">${c.sign}</button>`).join('')}</div><p class="small dim">${ratesLine()}</p>`)}
+    ${card('Участники', '', s.people.map((p, i) => `<input class="input" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">`).join(''))}
+    ${card('🚭 Без сигарет', '', `
+      <div class="set-row"><span>Бросили</span><input class="mini-input" type="date" style="width:160px;color-scheme:dark" data-smoke="since" value="${s.smoke.since || ''}"></div>
+      <div class="set-row"><span>Уходило в день, ${currencySign()}</span><input class="mini-input num" inputmode="decimal" data-smoke="perDay" value="${s.smoke.perDay ? Math.round(toDisplay(s.smoke.perDay) * 100) / 100 : ''}" placeholder="0"></div>`)}
   </div>`;
 }
 
@@ -508,7 +554,7 @@ function planCard(s) {
       const auto = hourlyRate(p.id);
       return `<div class="set-row"><span>Час работы · ${esc(p.name)}, ${esc(currencySign())}</span><input class="mini-input num" inputmode="decimal" data-hourly="${p.id}" value="${num(s.hourly[p.id])}" placeholder="${auto?.auto ? `≈ ${num(auto.rate)}` : 'авто'}"></div>`;
     }).join('')}
-    <p class="small dim">«По доходу» — честная доля в общих тратах пропорционально заработку. Крупную личную покупку от указанной суммы приложение предложит сначала отложить на 48 часов (0 — не предлагать). Час работы нужен, чтобы показывать цену в часах; пусто — посчитается по доходам.</p>`);
+    <p class="small dim">«По доходу» — доля в общих тратах пропорционально заработку. «Подумать 48 ч»: 0 — не предлагать. Час работы пустой — посчитается по доходам.</p>`);
 }
 
 function backupSub() {
@@ -530,7 +576,10 @@ function backupsView() {
       </div>`).join(''), { tight: true })
       : '<p class="lead center" style="padding:18px">Копий пока нет — первая появится автоматически.</p>'}
     <button class="btn primary full" data-action="backupNow">Сделать копию сейчас</button>
-    <p class="small dim">Копии хранятся только на этом телефоне. Чтобы сохранить данные вне телефона — скачайте копию файлом.</p>
+    <p class="small dim">Копии хранятся только на этом телефоне. Чтобы сохранить данные вне телефона — скачайте файл.</p>
+    ${card('Файлом', '', `
+      <button class="item" data-action="exportJson"><span class="em sm">💾</span><span class="t"><b>Скачать все данные</b><small>Файл .json — можно хранить где угодно</small></span></button>
+      <label class="item" style="cursor:pointer"><span class="em sm">📂</span><span class="t"><b>Восстановить из файла</b><small>Из скачанного раньше .json</small></span><input type="file" accept=".json,application/json" id="importFile" hidden></label>`, { tight: true })}
   </div>`;
 }
 

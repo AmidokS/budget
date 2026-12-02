@@ -63,7 +63,7 @@ export function insights(person = store.me()) {
     const cat = store.get('categories', c.cid);
     if (!cat) continue;
     if (c.ch >= 25) out.push({ tone: 'warn', icon: cat.icon, text: `${cat.name}: на ${c.ch}% больше, чем к этому же дню прошлого месяца.`, sub: `${money(c.cur, { compact: true })} против ${money(c.prev, { compact: true })}` });
-    else if (c.ch <= -15) out.push({ tone: 'good', icon: cat.icon, text: `${cat.name}: на ${-c.ch}% меньше, чем в прошлом месяце. Так держать!`, sub: `${money(c.cur, { compact: true })} против ${money(c.prev, { compact: true })}` });
+    else if (c.ch <= -15) out.push({ tone: 'good', icon: cat.icon, text: `${cat.name}: на ${-c.ch}% меньше, чем к этому же дню прошлого месяца. Так держать!`, sub: `${money(c.cur, { compact: true })} против ${money(c.prev, { compact: true })}` });
   }
 
   // 3. Итог прошлого месяца — первые дни нового месяца
