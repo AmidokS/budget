@@ -24,6 +24,12 @@ jobs:
           node-version: 22
       - name: Tests
         run: node --test tests/*.test.mjs
+      - name: Browser smoke test
+        # Все экраны и главные окна в Chrome (он уже есть на машине GitHub), как на телефоне.
+        # Любая ошибка JavaScript — сайт не обновляется.
+        run: |
+          npm i --no-save --no-package-lock --no-audit --no-fund playwright-core@1
+          node tests/smoke.mjs
 
   deploy:
     needs: test

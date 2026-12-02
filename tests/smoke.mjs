@@ -1,0 +1,219 @@
+// Проверка в настоящем браузере перед выкладкой: приложение открывается как на телефоне с тестовыми данными,
+// проходим все экраны и главные окна, вносим трату через свою клавиатуру суммы.
+// Любая ошибка JavaScript или пустой экран — провал, и сайт не обновится.
+//
+// Запуск: node tests/smoke.mjs  — нужен пакет playwright-core и установленный Chrome или Edge
+// (в GitHub Actions Chrome уже есть). Путь к пакету можно передать в PW_PATH.
+// Интернет не нужен: все запросы не к локальному серверу отклоняются (Firebase, курсы валют, ИИ).
+
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const { chromium } = await import(process.env.PW_PATH ? pathToFileURL(process.env.PW_PATH).href : 'playwright-core');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+// ---------- Свой маленький сервер для файлов приложения ----------
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^[\\/]+/, '') || 'index.html';
+  const file = join(ROOT, path);
+  if (!file.startsWith(ROOT) || path.split(sep).includes('..')) { res.writeHead(403).end(); return; }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+// ---------- Браузер «как телефон» ----------
+
+async function launch() {
+  const channels = process.env.SMOKE_BROWSER ? [process.env.SMOKE_BROWSER] : ['chrome', 'msedge'];
+  for (const channel of channels) {
+    try { return await chromium.launch({ channel }); } catch { /* попробуем следующий */ }
+  }
+  throw new Error(`Не нашёлся браузер: ${channels.join(', ')}`);
+}
+const browser = await launch();
+const context = await browser.newContext({
+  viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true,
+  locale: 'ru-RU', timezoneId: 'Europe/Warsaw', serviceWorkers: 'block',
+});
+await context.route('**/*', (r) => (new URL(r.request().url()).host === new URL(BASE).host ? r.continue() : r.abort()));
+const page = await context.newPage();
+
+const errors = [];
+let step = 'загрузка';
+page.on('pageerror', (e) => errors.push(`[${step}] ${e.message}`));
+page.on('console', (m) => {
+  // отклонённые нами внешние запросы и запреты браузера на вибрацию без касания — не ошибки приложения
+  if (m.type() === 'error' && !/Failed to load resource|net::ERR_|navigator\.vibrate/.test(m.text())) errors.push(`[${step}] ${m.text()}`);
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const checks = [];
+const ok = (name, cond, extra = '') => { checks.push({ name, ok: !!cond, extra }); };
+
+// ---------- Тестовые данные: 4 месяца жизни семьи ----------
+
+await page.goto(BASE);
+await page.waitForSelector('#view');
+await page.evaluate(async () => {
+  const store = await import('/js/store.js');
+  const { today, addDays } = await import('/js/utils.js');
+  const cat = (type, name) => store.categoryId(type, name);
+  const t0 = today();
+  const day = (n) => addDays(t0, -n);
+  let k = 0;
+  const tx = (t) => store.put('transactions', { id: `s_${k++}`, note: '', createdAt: Date.now() - k * 1000, ...t });
+  const spend = [['Продукты', 'shared', 'w_pot', 86.4, 'Lidl'], ['Кафе и рестораны', 'personal', 'w_arthur', 45, 'KFC'],
+    ['Транспорт', 'personal', 'w_lera', 120, 'Orlen'], ['Развлечения', 'personal', 'w_arthur', 60, 'Kino'], ['Дом и быт', 'shared', 'w_pot', 35, 'Rossmann']];
+  for (let n = 0; n < 120; n += 2) {
+    const [c, scope, wallet, amount, note] = spend[(n / 2) % spend.length];
+    tx({ type: 'expense', categoryId: cat('expense', c), scope, wallet, person: wallet === 'w_lera' ? 'lera' : 'arthur', amount: amount + (n % 7), date: day(n), note });
+  }
+  for (let m = 0; m < 4; m++) {
+    tx({ type: 'income', categoryId: cat('income', 'Зарплата'), person: 'arthur', wallet: 'w_arthur', amount: 7200, date: day(m * 30 + 5) });
+    tx({ type: 'income', categoryId: cat('income', 'Зарплата'), person: 'lera', wallet: 'w_lera', amount: 5400, date: day(m * 30 + 12) });
+    tx({ type: 'expense', categoryId: cat('expense', 'Жильё и коммуналка'), scope: 'shared', person: 'arthur', wallet: 'w_pot', amount: 2800, date: day(m * 30 + 3), note: 'Аренда' });
+    tx({ type: 'transfer', from: 'w_arthur', to: 'w_pot', person: 'arthur', amount: 3000, date: day(m * 30 + 4), note: 'В котёл' });
+  }
+  tx({ type: 'transfer', from: 'w_pot', to: 'w_arthur', person: 'arthur', pocket: true, amount: 600, date: day(1), note: '🎈 На карманные' });
+  store.put('goals', { id: 'g_trip', kind: 'goal', name: 'Отпуск', target: 6000, icon: '🏖️', deadline: addDays(t0, 200), initial: 800, createdAt: Date.now() });
+  store.put('goals', { id: 'g_cush', kind: 'cushion', name: 'Подушка', target: 15000, icon: '🛟', initial: 4000, createdAt: Date.now() });
+  store.put('goals', { id: 'g_car', kind: 'sinking', name: 'Страховка авто', target: 1800, icon: '🚗', due: addDays(t0, 60), repeat: 'yearly', categoryId: cat('expense', 'Транспорт'), initial: 300, createdAt: Date.now() });
+  tx({ type: 'goal', goalId: 'g_trip', amount: 400, wallet: 'w_pot', person: 'arthur', date: day(10) });
+  store.put('loans', { id: 'l_car', name: 'Авто', monthly: 900, day: 10, scope: 'shared', person: 'arthur', wallet: 'w_pot', rate: 7, total: 30000, paidBefore: 0 });
+  store.put('recurring', { id: 'r_nf', name: 'Netflix', type: 'expense', amount: 43, categoryId: cat('expense', 'Подписки'), person: 'arthur', scope: 'shared',
+    wallet: 'w_pot', freq: 'monthly', day: 20, active: true, nextDate: store.nextOccurrence({ freq: 'monthly', day: 20 }, addDays(t0, -1)) });
+  store.put('budgets', { id: 'b_cafe', categoryId: cat('expense', 'Кафе и рестораны'), limit: 400 });
+  store.put('wishes', { id: 'wi_1', person: 'lera', name: 'Наушники', price: 600, priority: 2, link: '', shop: '', size: '', color: '', note: '',
+    occasion: 'birthday', occasionDate: '1995-12-20', createdAt: Date.now() });
+  store.setShared({ pocket: { arthur: 600, lera: 600 } });
+  store.setLocal('me', 'arthur');
+});
+await page.reload();
+await page.waitForSelector('#view .view, #view > *');
+
+// ---------- Все экраны ----------
+
+const textLen = () => page.evaluate(() => document.getElementById('view').innerText.trim().length);
+async function visit(hash, name, before) {
+  step = name;
+  await page.evaluate((h) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = h; }, hash);
+  await sleep(250);
+  if (before) { await before(); await sleep(250); }
+  ok(`экран: ${name}`, (await textLen()) > 40);
+}
+const click = (sel) => page.evaluate((s) => { const el = document.querySelector(s); el?.click(); return !!el; }, sel);
+
+await visit('#/home', 'Главная · Я');
+await visit('#/home', 'Главная · Общее', () => click('[data-action="homeScope"][data-v="common"], [data-action="homeScope"]:not(.on)'));
+await visit('#/money', 'Деньги · Счета');
+await visit('#/money', 'Деньги · Планы', () => click('[data-action="moneyTab"][data-v="plans"]'));
+await visit('#/money/week', 'Денежное свидание');
+await visit('#/money/forecast', 'Прогноз');
+await visit('#/ops', 'История');
+await visit('#/analytics', 'Анализ · месяц');
+await visit('#/analytics', 'Анализ · доходы', () => click('[data-action="analyticsType"][data-type="income"]'));
+await visit('#/analytics', 'Анализ · календарь', () => click('[data-action="analyticsMode"][data-v="calendar"]'));
+await visit('#/analytics', 'Анализ · год', () => page.evaluate(() => { document.querySelector('[data-action="analyticsMode"][data-v="month"]')?.click(); document.querySelector('[data-action="analyticsMode"][data-v="year"]')?.click(); }));
+await page.evaluate(() => document.querySelector('[data-action="analyticsMode"][data-v="month"]')?.click());
+await visit('#/wishes', 'Желания');
+await visit('#/shop', 'Покупки');
+for (const sub of ['', 'family', 'money', 'categories', 'budgets', 'recurring', 'import', 'backups', 'general']) {
+  await visit(`#/settings${sub ? '/' + sub : ''}`, `Настройки${sub ? ' · ' + sub : ''}`);
+}
+
+// ---------- Трата через свою клавиатуру суммы ----------
+
+step = 'новая трата';
+await visit('#/home', 'Главная перед тратой');
+const before = await page.evaluate(async () => (await import('/js/store.js')).list('transactions').length);
+await click('.tabbar [data-action="addTx"]');
+await page.waitForSelector('dialog[open] .keypad', { timeout: 3000 }).catch(() => {});
+ok('клавиатура суммы открылась', await page.evaluate(() => !!document.querySelector('dialog[open] .form-actions.kp-on')));
+for (const k of ['4', '5', '+', '5']) await page.tap(`dialog[open] .keypad [data-k="${k}"]`);
+ok('сумма набрана', (await page.inputValue('dialog[open] input[name=amount]')) === '45+5');
+await page.evaluate(() => {
+  const d = document.querySelector('dialog[open]');
+  d.querySelector('[data-seg="type"] button[data-v="expense"]')?.click();
+  d.querySelector('input[name=categoryId]').click();
+});
+await page.tap('dialog[open] .keypad [data-k="ok"]');
+await sleep(500);
+const added = await page.evaluate(async (n) => {
+  const list = (await import('/js/store.js')).transactions();
+  return { count: list.length - n, amount: list[0]?.amount, open: !!document.querySelector('dialog[open]') };
+}, before);
+ok('трата сохранилась (45+5 = 50)', added.count === 1 && added.amount === 50 && !added.open, JSON.stringify(added));
+
+// ---------- Доход «Зарплата»: видно, чья ----------
+
+step = 'доход зарплата';
+await click('.tabbar [data-action="addTx"]');
+await sleep(400);
+const salary = await page.evaluate(async () => {
+  const store = await import('/js/store.js');
+  const d = document.querySelector('dialog[open]');
+  d.querySelector('[data-seg="type"] button[data-v="income"]').click();
+  const r = d.querySelector(`input[name=categoryId][value="${store.categoryId('income', 'Зарплата')}"]`);
+  r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true }));
+  return !d.querySelector('#salaryWho').hidden;
+});
+ok('у зарплаты видно «Чья зарплата»', salary);
+
+// ---------- Окна с главной, «Денег» и желаний ----------
+
+async function sheets(hash, name, before) {
+  await visit(hash, name, before);
+  const actions = await page.evaluate(() => [...new Set([...document.querySelectorAll('#view [data-action]')].map((b) => b.dataset.action))]);
+  // открывают окна, ничего не меняя в данных
+  const SHEETS = ['pocketTopup', 'transfer', 'canBuy', 'addSalary', 'salaryPlan', 'newGoal', 'editGoal', 'goalIn', 'envelopePay', 'newEnvelope',
+    'editWallet', 'editLoan', 'newLoan', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
+  for (const a of actions.filter((x) => SHEETS.includes(x))) {
+    step = `${name} → ${a}`;
+    await click(`#view [data-action="${a}"]`);
+    await sleep(350);
+    ok(`окно: ${name} → ${a}`, await page.evaluate(() => document.querySelector('dialog[open] .sheet-body')?.innerText.trim().length > 10));
+    await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+    await sleep(150);
+  }
+}
+await sheets('#/home', 'Главная');
+await sheets('#/money', 'Деньги · Счета');
+await sheets('#/money', 'Деньги · Планы', () => click('[data-action="moneyTab"][data-v="plans"]'));
+await sheets('#/wishes', 'Желания');
+await sheets('#/ops', 'История');
+await sheets('#/settings/recurring', 'Регулярные');
+await sheets('#/settings/categories', 'Категории');
+
+// ---------- Касание графика ----------
+
+step = 'график';
+await visit('#/analytics', 'Анализ для графика');
+const tip = await page.evaluate(() => {
+  const el = document.querySelector('svg.chart-i[data-kind="cols"]');
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.left + r.width * 0.9, clientY: r.top + r.height / 2, pointerType: 'touch' }));
+  const t = document.querySelector('.chart-tip');
+  return t?.classList.contains('on') ? t.textContent : null;
+});
+ok('касание графика показывает сумму', tip && /\d/.test(tip), tip || '');
+
+// ---------- Итог ----------
+
+await browser.close();
+server.close();
+const failed = checks.filter((c) => !c.ok);
+console.log(`Проверок: ${checks.length}, не прошло: ${failed.length}, ошибок JavaScript: ${errors.length}`);
+for (const c of failed) console.log(`  ✗ ${c.name}${c.extra ? ` — ${c.extra}` : ''}`);
+for (const e of errors) console.log(`  ! ${e}`);
+if (failed.length || errors.length) process.exit(1);
+console.log('Всё открывается, ошибок нет');

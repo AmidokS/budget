@@ -29,11 +29,17 @@
 - Правила базы — в [`firebase-rules.json`](firebase-rules.json), опубликованы в Firebase Console → Realtime Database → Rules.
 - Публикация: пуш в ветку `main` → GitHub Actions выкладывает сайт на GitHub Pages.
 
-Перед выкладкой GitHub Actions запускает тесты расчётов (`tests/`). Локально:
+Перед выкладкой GitHub Actions запускает тесты расчётов (`tests/*.test.mjs`) и проверку в браузере (`tests/smoke.mjs`): приложение открывается как на телефоне с тестовыми данными, проходит все экраны и главные окна, вносит трату через клавиатуру суммы. Любая ошибка JavaScript — сайт не обновляется. Локально:
 
 ```powershell
 node --test tests/*.test.mjs
 ```
+
+```powershell
+npm i --no-save playwright-core@1; node tests/smoke.mjs
+```
+
+Проверке в браузере нужен Chrome или Edge (`SMOKE_BROWSER=msedge`, по умолчанию сначала пробует Chrome), интернет она не трогает.
 
 Новый файл в `js/` нужно добавить в `APP_SHELL` в `sw.js` (тест это проверяет), а при каждом изменении — поднять `VERSION` там же.
 
