@@ -282,6 +282,8 @@ export function shared() {
     starterBuffer: s.starterBuffer ?? 1000,
     // Бюджет месяца: сколько в месяц на общие траты (продукты, дом…); 0 — считать по прошлым месяцам
     sharedLimit: s.sharedLimit || 0,
+    // Где лежат сбережения (название счёта или копилки) — для списка переводов после зарплаты
+    saveAccount: s.saveAccount || '',
   };
 }
 
@@ -362,6 +364,8 @@ export function goalSaved(goal) {
 export const goals = () => list('goals').sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
 export const budgets = () => list('budgets');
 export const recurring = () => list('recurring').sort((a, b) => (a.nextDate || '').localeCompare(b.nextDate || ''));
+/** Название регулярного платежа: имя, а у старых записей — заметка или категория. */
+export const recName = (r) => r.name || r.note || get('categories', r.categoryId)?.name || 'Платёж';
 
 // ---------- Кошельки, котёл, карманные ----------
 

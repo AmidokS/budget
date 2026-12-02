@@ -14,7 +14,7 @@ import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
 import { requestReview, requestWeekReview } from './ai.js';
 import * as planViews from './plan-views.js';
-import { pathView, debtsView, budgetView } from './path-views.js';
+import { pathView, debtsView, budgetView, fixedView } from './path-views.js';
 import { moveDebt } from './debts.js';
 import { weekStart, weekStreak } from './plan.js';
 import { bindImport } from './import-view.js';
@@ -62,7 +62,7 @@ function render() {
     case 'wishes': html = wishesView(); break;
     case 'shop': html = shop.shopView(); break;
     case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
-      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : moneyView(); break;
+      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
@@ -338,6 +338,9 @@ registerActions({
   // ---------- Планирование ----------
   canBuy: () => planViews.canBuySheet(),
   salaryPlan: ({ id }) => planViews.salaryPlanSheet(id),
+  salaryMoves: ({ id }) => planViews.salaryMovesSheet(id),
+  // «Куда утекло» → все покупки в этом месте за все месяцы
+  searchNote: ({ q }) => { ui.filters = { ...ui.filters, q, type: 'all', categoryId: '' }; if (location.hash === '#/ops') render(); else location.hash = '#/ops'; },
   splitInfo: () => planViews.splitInfoSheet(),
   potModeInfo: () => planViews.potModeSheet(),
   potMode: ({ v }) => store.setShared({ potMode: v }),

@@ -66,6 +66,7 @@ function moneyPlans() {
       <button class="chip" data-action="go" data-to="money/path">🧭 Наш путь</button>
       <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
       <button class="chip" data-action="go" data-to="money/debts">⛓️ Долги</button>
+      <button class="chip" data-action="go" data-to="money/fixed">📌 Обязательные</button>
       <button class="chip" data-action="go" data-to="money/week">☕ Денежное свидание</button>
       <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
     </div>

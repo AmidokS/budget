@@ -101,6 +101,10 @@ await page.evaluate(async () => {
   store.put('wishes', { id: 'wi_1', person: 'lera', name: 'Наушники', price: 600, priority: 2, link: '', shop: '', size: '', color: '', note: '',
     occasion: 'birthday', occasionDate: '1995-12-20', createdAt: Date.now() });
   store.setShared({ pocket: { arthur: 600, lera: 600 }, debtExtra: 1500 });
+  // зарплата уже распределена, но разложена по местам не до конца — карточка «Разложите зарплату» на главной
+  tx({ id: 's_moved', type: 'income', categoryId: cat('income', 'Зарплата'), person: 'arthur', wallet: 'w_arthur', amount: 6000, date: day(0), planned: true,
+    moves: [{ k: 'pocket', icon: '🎈', title: 'Карманные — оставить на карте', sub: 'Карта Артура', amount: 600, done: true },
+      { k: 'save', icon: '🛟', title: 'Перевести на сбережения', sub: 'Подушка 1 000 zł', amount: 1000, place: true, done: false }] });
   store.setLocal('me', 'arthur');
 });
 await page.reload();
@@ -128,6 +132,13 @@ await visit('#/money/path', 'Наш путь');
 await visit('#/money/debts', 'Долги');
 for (const v of ['avalanche', 'manual', 'snowball']) await visit('#/money/debts', `Долги · стратегия ${v}`, () => click(`[data-action="debtStrategy"][data-v="${v}"]`));
 await visit('#/money/budget', 'Бюджет месяца');
+await visit('#/money/fixed', 'Обязательные платежи');
+ok('Анализ: «Куда утекло» с частыми местами (прошлый месяц)', await page.evaluate(async () => { location.hash = '#/analytics'; await new Promise((r) => setTimeout(r, 300));
+  document.querySelector('[data-action="analyticsType"][data-type="expense"]')?.click(); await new Promise((r) => setTimeout(r, 300));
+  document.querySelector('[data-action="month"][data-d="-1"]')?.click(); await new Promise((r) => setTimeout(r, 300));
+  const okCard = /куда утекло/i.test(document.getElementById('view').innerText) && !!document.querySelector('[data-action="searchNote"]');
+  document.querySelector('[data-action="monthNow"]')?.click();
+  return okCard; }));
 await visit('#/ops', 'История');
 await visit('#/analytics', 'Анализ · месяц');
 await visit('#/analytics', 'Анализ · доходы', () => click('[data-action="analyticsType"][data-type="income"]'));
@@ -185,7 +196,7 @@ async function sheets(hash, name, before) {
   const actions = await page.evaluate(() => [...new Set([...document.querySelectorAll('#view [data-action]')].map((b) => b.dataset.action))]);
   // открывают окна, ничего не меняя в данных
   const SHEETS = ['pocketTopup', 'transfer', 'canBuy', 'addSalary', 'salaryPlan', 'newGoal', 'editGoal', 'goalIn', 'envelopePay', 'newEnvelope',
-    'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
+    'salaryMoves', 'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
   for (const a of actions.filter((x) => SHEETS.includes(x))) {
     step = `${name} → ${a}`;
     await click(`#view [data-action="${a}"]`);
@@ -201,6 +212,7 @@ await sheets('#/money', 'Деньги · Планы', () => click('[data-action=
 await sheets('#/money/path', 'Наш путь');
 await sheets('#/money/debts', 'Долги');
 await sheets('#/money/budget', 'Бюджет месяца');
+await sheets('#/money/fixed', 'Обязательные платежи');
 await sheets('#/wishes', 'Желания');
 await sheets('#/ops', 'История');
 await sheets('#/settings/recurring', 'Регулярные');

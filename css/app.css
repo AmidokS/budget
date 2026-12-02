@@ -783,3 +783,16 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
   .card-head .link:hover, .link:hover { color: var(--text); }
   .seg button:not(.on):hover { color: var(--text); }
 }
+
+/* ---------- Куда утекло, переводы после зарплаты ---------- */
+.leak-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.leak-head b { font-size: 30px; font-weight: 780; letter-spacing: -.02em; }
+.leak-head span { color: var(--text2); font-size: 14px; }
+.leak-sub { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--text3); font-weight: 650; margin: 14px 0 2px; }
+.leak-dow { margin: 10px 0 6px; }
+.plan-line.move:has(input[type=checkbox]:not(:checked)) { opacity: 1; }
+.plan-line.move .t b { white-space: normal; }
+.plan-line.move .move-sum { font-size: 15px; white-space: nowrap; }
+.plan-line.move.done { opacity: .55; }
+.plan-line.move.done .t b { text-decoration: line-through; }
+

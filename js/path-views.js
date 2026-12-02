@@ -3,9 +3,11 @@
 
 import * as store from './store.js';
 import { icon } from './ui.js';
-import { card, bar, heroNum } from './view-kit.js';
+import { card, bar, heroNum, empty } from './view-kit.js';
 import { lineChart } from './charts.js';
 import { debts, debtPlan, debtTotals, compareStrategies, debtIcon, debtFrees } from './debts.js';
+import { fixedReview, freqText } from './flow.js';
+import { subscriptionsCard } from './views-more.js';
 import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, untilPayday, monthBudget, debtLeak } from './path.js';
 import { esc, money, plural, shortDate, monthShort } from './utils.js';
 
@@ -157,6 +159,44 @@ export function paydayVerdict(u) {
   if (u.usual <= 0) return '<span class="dim">Посчитаю, сколько обычно уходит, когда будет больше записей</span>';
   if (u.ok) return `<span class="pos">✅ Хватит: обычно уходит ≈ ${short(u.usual)} в день</span>`;
   return `<span class="warn-t">⚠️ Обычно уходит ≈ ${short(u.usual)} в день — так деньги кончатся ${u.runsOut ? shortDate(u.runsOut) : 'раньше'}. Держитесь ${short(Math.max(0, u.perDay))} в день</span>`;
+}
+
+/** Обязательные платежи: сколько в месяц и в год, доля от дохода, что освободится после долгов, подписки. */
+export function fixedView() {
+  const f = fixedReview();
+  const pctOf = (x) => Math.round(x * 100);
+  const row = (i) => `<button class="item" data-action="editRec" data-id="${esc(i.r.id)}">
+      <span class="em sm">${esc(i.icon)}</span>
+      <span class="t"><b>${esc(store.recName(i.r))}</b><small>${freqText(i.r)} · по ${short(i.r.amount)}</small><small><b>${short(i.py)} в год</b></small>
+        ${f.total && !i.personal ? bar(i.pm, f.total, { thin: true }) : ''}</span>
+      <span class="v num">${short(i.pm)}<small>в месяц</small></span></button>`;
+  if (!f.items.length) {
+    return `<div class="view">${back('money/budget', '📌 Обязательные платежи')}
+      ${empty('📌', 'Пока нет регулярных платежей', 'Добавьте аренду (в том числе машины — раз в 2 недели), связь, интернет, подписки и платежи по кредитам — и здесь будет видно, сколько они съедают в месяц и в год.')}
+      <button class="btn primary full" data-action="newRec">${icon('plus')} Добавить платёж</button></div>`;
+  }
+  const over = f.share != null && f.share > 0.5;
+  return `<div class="view">
+    ${back('money/budget', '📌 Обязательные платежи')}
+    <div class="hero">
+      <div class="hero-lbl">Обязательные в среднем в месяц</div>
+      ${heroNum(f.total)}
+      <div class="hero-sub">${short(f.perYear)} в год${f.share != null ? ` · <b>${pctOf(f.share)}%</b> дохода (≈ ${short(f.income)})` : ''}</div>
+      ${f.share != null ? `${bar(f.total, f.income)}<div class="small ${over ? 'warn-text' : 'pos'}" style="margin-top:8px">${over
+        ? '⚠️ Больше половины дохода: на жизнь остаётся мало — отсюда «не хватает до зарплаты».'
+        : '✅ В пределах нормы: ориентир — не больше половины дохода.'}</div>` : ''}
+    </div>
+    ${f.ending.length ? card('Освободится', `<span class="small dim">+${short(f.frees)} в месяц</span>`, `
+      ${f.ending.map((i) => `<div class="item"><span class="em sm">${esc(i.icon)}</span>
+        <span class="t"><b>${esc(store.recName(i.r))}</b><small>${i.ends.month ? `с ${monthWhen(i.ends.month)}` : 'когда закроете долг'} · ${esc(i.ends.why)}</small></span>
+        <span class="v num pos">+${short(i.pm)}<small>в месяц</small></span></div>`).join('')}
+      <p class="small dim" style="padding:4px 0 6px">Без них обязательные — <b>${short(f.after)}</b> в месяц${f.afterShare != null ? ` (${pctOf(f.afterShare)}% дохода)` : ''}. Освободившееся — на следующий долг, потом в подушку.</p>`) : ''}
+    ${card('Все обязательные', `<span class="small dim">по размеру</span>`, f.common.map(row).join(''), { tight: true })}
+    ${f.top ? `<p class="hint">💡 Самая тяжёлая статья — <b>${esc(store.recName(f.top.r))}</b>: ${short(f.top.py)} в год. Если её получится уменьшить хотя бы на 10% — это ${short(f.top.py * 0.1)} в год. Тарифы связи и интернета, страховки и подписки стоит пересматривать раз в год.</p>` : ''}
+    ${f.personal.length ? card('Личные — из карманных', `<span class="small dim">${short(f.personalTotal)} в месяц</span>`, f.personal.map(row).join(''), { tight: true }) : ''}
+    ${subscriptionsCard()}
+    <div class="row gap"><button class="btn ghost grow" data-action="newRec">${icon('plus')} Платёж</button><button class="btn ghost grow" data-action="go" data-to="settings/recurring">Регулярные операции</button></div>
+  </div>`;
 }
 
 export function budgetView() {

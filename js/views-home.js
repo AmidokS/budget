@@ -5,7 +5,7 @@ import { ui } from './ui.js';
 import { heroNum, bar, WEEKDAYS_SHORT, card, insightCard } from './view-kit.js';
 import { upcomingEvents } from './extras.js';
 import { insights } from './insights.js';
-import { salaryPlanCard, moneyDateCard, fairShareCard } from './plan-views.js';
+import { salaryPlanCard, salaryMovesCard, moneyDateCard, fairShareCard } from './plan-views.js';
 import { recapCard, yearRecapCard } from './recap.js';
 import { shopCard } from './shop.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
@@ -58,6 +58,7 @@ function homeMe(meId) {
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
     ${salaryPlanCard(meId)}
+    ${salaryMovesCard()}
     ${pathCard()}
     ${moneyDateCard()}
     ${yearRecapCard()}
@@ -140,6 +141,7 @@ function homeCommon() {
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
       ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
     </div>
+    ${salaryMovesCard()}
     ${shopCard()}
     ${insightCard(ins)}
     ${sharedTx.length ? fairShareCard(mk) : ''}

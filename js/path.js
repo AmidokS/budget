@@ -239,7 +239,9 @@ export function firstPayday(mk) {
 
 /** Платёж не из карманных и не досрочный по долгу: обязательный или общий. */
 const commonSpend = (x) => x.type === 'expense' && store.scopeOf(x) !== 'personal' && !(x.loanId && !x.recurringId);
-const commonBill = (e) => e.kind !== 'salary' && e.amount < 0 && evScope(e) !== 'personal';
+/** Будущий обязательный или общий платёж (не зарплата и не из карманных). */
+export const isCommonBill = (e) => e.kind !== 'salary' && e.amount < 0 && evScope(e) !== 'personal';
+const commonBill = isCommonBill;
 
 /** Бюджет текущего месяца: доход (пришло и ещё придёт) и куда он должен уйти — план, факт, остаток по строкам.
  *  «Не распределено» стремится к нулю: каждому злотому — своя работа. */
@@ -281,7 +283,7 @@ export function monthBudget() {
     const goalsPlan = sum(store.goals().filter((g) => !g.done && plan.goalKind(g) !== 'cushion'), (g) => { const gp = plan.goalPlan(g); return gp.due ? (gp.thisMonth || 0) + gp.needNow : 0; });
 
     const lines = [
-      { key: 'fixed', icon: '📌', label: 'Обязательные платежи', hint: 'аренда, связь, кредиты', plan: round(fact.fixed + fixedAhead), fact: fact.fixed, action: 'go', to: 'settings/recurring' },
+      { key: 'fixed', icon: '📌', label: 'Обязательные платежи', hint: 'аренда, связь, кредиты', plan: round(fact.fixed + fixedAhead), fact: fact.fixed, action: 'go', to: 'money/fixed' },
       ...(st.debts.open || fact.debts ? [{ key: 'debts', icon: '⛓️', label: 'Долги сверх платежей', hint: s.debtExtra ? 'по плану погашения' : 'сумма не задана', plan: round(fact.debts + debtsLeft), fact: fact.debts, action: 'go', to: 'money/debts' }] : []),
       { key: 'shared', icon: '🫙', label: 'Общие траты', hint: s.sharedLimit ? 'лимит на месяц' : 'как обычно, по прошлым месяцам', plan: s.sharedLimit || sharedPerMonth(), fact: fact.shared, estimate: !s.sharedLimit, action: 'sharedLimit' },
       { key: 'pocket', icon: '🎈', label: 'Карманные', hint: 'лимиты обоих', plan: round(sum(s.people, (p) => store.pocketLimit(p.id))), fact: fact.pocket, action: 'go', to: 'settings/money' },

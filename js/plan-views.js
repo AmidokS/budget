@@ -8,6 +8,7 @@ import { celebrate } from './fx.js';
 import { card, bar, heroNum } from './view-kit.js';
 import * as plan from './plan.js';
 import { salaryPlanFor } from './path.js';
+import { salaryMoves, pendingMoves } from './flow.js';
 import { debtClosedFx } from './forms-debts.js';
 import { upcomingEvents } from './extras.js';
 import { savedWeekReview } from './ai.js';
@@ -98,12 +99,75 @@ export function salaryPlanSheet(txOrId) {
         const chosen = read().filter((l) => l.amount > 0);
         const closed = [];
         const n = plan.applySalaryPlan(tx.person, chosen, { salaryTx: cur, wallet: cur.wallet || store.defaultWallet(tx.person), closed });
+        // что сделать с деньгами по-настоящему: разложить по «конвертам» — карманные, сбережения, долг, платежи, общее
+        const moves = salaryMoves(cur, chosen);
+        if (moves.length) store.put('transactions', { ...store.get('transactions', tx.id), moves });
         closeSheet();
         if (closed.length) closed.forEach((id) => debtClosedFx(store.get('loans', id)));
-        else if (n) { celebrate(); toast(`Распределено: ${chosen.map((l) => `${l.icon} ${short(l.amount)}`).join(' · ')}`, { type: 'success', timeout: 5000 }); } else haptic();
+        else {
+          if (n) toast(`Распределено: ${chosen.map((l) => `${l.icon} ${short(l.amount)}`).join(' · ')}`, { type: 'success', timeout: 4000 }); else haptic();
+          if (moves.length) setTimeout(() => salaryMovesSheet(tx.id), 380);
+        }
       });
     },
   });
+}
+
+/** Разложить зарплату по местам: список переводов с галочками (хранится в самой зарплате, видно на обоих телефонах). */
+export function salaryMovesSheet(id) {
+  const tx = store.get('transactions', id);
+  if (!tx?.moves?.length) return;
+  const s = store.shared();
+  const place = () => store.shared().saveAccount || 'отдельный счёт';
+  openSheet({
+    title: '📤 Разложить зарплату',
+    body: `<form autocomplete="off" novalidate>
+      <p class="lead">Чтобы деньги не «растворились», разложите их по местам сразу — как по конвертам. Отмечайте, что сделали.</p>
+      <div class="plan-lines">${tx.moves.map((m, i) => `
+        <label class="plan-line move ${m.done ? 'done' : ''}">
+          <input type="checkbox" data-move="${i}" ${m.done ? 'checked' : ''}>
+          <span class="em sm">${esc(m.icon)}</span>
+          <span class="t"><b>${esc(m.title)}</b><small>${esc(m.sub)}${m.place ? ` → <span data-place>${esc(place())}</span>` : ''}</small>${m.warn ? `<small class="neg">${esc(m.warn)}</small>` : ''}</span>
+          <b class="num move-sum">${short(m.amount)}</b>
+        </label>`).join('')}</div>
+      ${tx.moves.some((m) => m.place) ? `<div class="field"><div class="label">Где лежат сбережения</div>
+        <input class="input" id="saveAccount" maxlength="40" placeholder="Например: копилка в банке" value="${esc(s.saveAccount || '')}"></div>
+        <p class="hint">Отдельный счёт или копилка в приложении банка: деньги, которых не видно на карте, не тратятся случайно.</p>` : ''}
+      <div class="form-actions"><button class="btn primary grow" type="submit">Готово</button></div>
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      body.querySelectorAll('[data-move]').forEach((c) => c.addEventListener('change', () => {
+        const cur = store.get('transactions', id);
+        if (!cur?.moves) return;
+        const moves = cur.moves.map((m, i) => (i === Number(c.dataset.move) ? { ...m, done: c.checked } : m));
+        store.put('transactions', { ...cur, moves });
+        c.closest('.plan-line').classList.toggle('done', c.checked);
+        haptic();
+      }));
+      body.querySelector('#saveAccount')?.addEventListener('change', (e) => {
+        store.setShared({ saveAccount: e.target.value.trim() });
+        body.querySelectorAll('[data-place]').forEach((x) => { x.textContent = place(); });
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const cur = store.get('transactions', id);
+        closeSheet();
+        if (cur?.moves?.every((m) => m.done)) { celebrate(); toast('Всё разложено по местам 👍', { type: 'success' }); }
+      });
+    },
+  });
+}
+
+/** Карточка на главной: после распределения ещё не всё разложено по местам. */
+export function salaryMovesCard() {
+  const tx = pendingMoves();
+  if (!tx) return '';
+  const left = tx.moves.filter((m) => !m.done);
+  return `<button class="insight info plan-cta" data-action="salaryMoves" data-id="${esc(tx.id)}">
+    <span class="spark">📤</span>
+    <p>Разложите зарплату: осталось ${left.length} из ${tx.moves.length}<small>${left.slice(0, 2).map((m) => `${m.icon} ${esc(m.title.replace(/ —.*$/, '').replace(/^Не трогать: /, ''))} ${short(m.amount)}`).join(' · ')}</small></p>
+  </button>`;
 }
 
 /** Карточка на главной: зарплата пришла, но ещё не распределена. */

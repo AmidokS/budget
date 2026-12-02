@@ -8,8 +8,9 @@ import { donut, bars, dayBars } from './charts.js';
 import { insights } from './insights.js';
 import { splitCard } from './plan-views.js';
 import { hasRecap } from './recap.js';
-import { esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, pct, monthShort, parseDate, today } from './utils.js';
+import { esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, pct, monthShort, parseDate, today, plural } from './utils.js';
 import { calendarView, yearView } from './views-more.js';
+import { leaks, SMALL } from './flow.js';
 
 // ---------- История ----------
 
@@ -107,6 +108,7 @@ function analyticsMonth(modeChips) {
           <span class="t"><b>${esc(c.cat.name)}</b><small>${pct(c.total, total)}%${ch !== null && Math.abs(ch) >= 5 ? ` · <span class="${bad(ch) ? 'neg' : 'pos'}">${ch > 0 ? '↑' : '↓'}${Math.abs(ch)}%</span>` : ''}</small></span>
           <span class="v num">${money(c.total, { compact: true })}</span></button>`;
       }).join('')}</div>`) : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ничего нет`)}
+    ${type === 'expense' ? leaksCard(month, filt(prevMonth), isCurrent ? Math.min(Number(today().slice(8, 10)), dim) : dim, prevLabel) : ''}
     ${type === 'expense' && scopeF === 'all' ? splitCard(ui.month) : ''}
     ${recapBtn}
     ${aiCard()}
@@ -116,6 +118,25 @@ function analyticsMonth(modeChips) {
       ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--accent)', name: 'Расходы' }], { active: 5 })}
       <div class="row gap" style="justify-content:center"><span class="legend-dot"><i class="dot" style="background:var(--income)"></i>доходы</span><span class="legend-dot"><i class="dot" style="background:var(--accent)"></i>расходы</span></div>`)}
   </div>`;
+}
+
+/** «Куда утекло»: мелочи до 30 zł и сколько это в год, где тратим чаще всего, самый дорогой день недели. */
+function leaksCard(month, prev, days, prevLabel) {
+  const l = leaks(month, { prev, mk: ui.month, days });
+  if (!l.total) return '';
+  const s = l.small;
+  const cmp = s.prev ? Math.round(((s.total - s.prev) / s.prev) * 100) : null;
+  return card('🕳️ Куда утекло', '', `
+    ${s.count ? `<div class="leak-head"><b class="num">${money(s.total, { compact: true })}</b><span>на мелочи до ${SMALL} zł · ${s.count} ${plural(s.count, 'покупка', 'покупки', 'покупок')}</span></div>
+    <p class="small muted">${Math.round(s.share * 100)}% всех трат${cmp !== null && Math.abs(cmp) >= 5 ? ` · <span class="${cmp > 0 ? 'neg' : 'pos'}">${cmp > 0 ? '+' : ''}${cmp}% к ${prevLabel}</span>` : ''}. Если так и дальше — <b>≈ ${money(s.perYear, { compact: true })} в год</b>.</p>` : ''}
+    ${l.places.length ? `<div class="leak-sub">Где тратите больше всего</div>${l.places.map((p) => `
+      <button class="item" style="padding:8px 0" data-action="searchNote" data-q="${esc(p.name)}">
+        <span class="em sm">${esc(p.cat.icon)}</span>
+        <span class="t"><b>${esc(p.name)}</b><small>${p.count} ${plural(p.count, 'раз', 'раза', 'раз')} · ≈ ${money(p.perYear, { compact: true })} в год</small></span>
+        <span class="v num">${money(p.total, { compact: true })}</span></button>`).join('')}`
+      : `<p class="small dim">💡 Пишите в заметке название магазина (Żabka, Lidl, KFC) — и здесь будет видно, где тратите чаще всего.</p>`}
+    ${l.weekday ? `<p class="small leak-dow">📅 ${l.weekday.name[0].toUpperCase() + l.weekday.name.slice(1)} тратите больше всего: в среднем <b>${money(l.weekday.avg, { compact: true })}</b> за день, обычный день — ${money(l.weekday.usual, { compact: true })}.</p>` : ''}
+    <p class="small dim">Траты были в ${l.daysWith} ${plural(l.daysWith, 'день', 'дня', 'дней')} из ${l.days}. Регулярные платежи и долги сюда не входят.</p>`);
 }
 
 function aiCard() {

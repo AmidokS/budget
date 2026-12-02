@@ -263,7 +263,7 @@ function recurringView() {
     ${items.length ? card('', '', items.map((r) => {
       const cat = store.get('categories', r.categoryId) || { icon: '🔁' };
       return `<div class="item" style="${r.active ? '' : 'opacity:.5'}"><span class="em sm">${esc(cat.icon)}</span>
-        <button class="t plain" style="text-align:left" data-action="editRec" data-id="${r.id}"><b>${esc(r.name)} · <span class="num ${r.type === 'income' ? 'pos' : ''}">${money(r.amount, { compact: true })}</span></b><small>${freqText(r)}${r.active ? ` · следующая ${shortDate(r.nextDate)}` : ' · на паузе'}</small></button>
+        <button class="t plain" style="text-align:left" data-action="editRec" data-id="${r.id}"><b>${esc(store.recName(r))} · <span class="num ${r.type === 'income' ? 'pos' : ''}">${money(r.amount, { compact: true })}</span></b><small>${freqText(r)}${r.active ? ` · следующая ${shortDate(r.nextDate)}` : ' · на паузе'}</small></button>
         <label class="switch"><input type="checkbox" data-rec-toggle="${r.id}" ${r.active ? 'checked' : ''}><span></span></label></div>`;
     }).join(''), { tight: true }) : empty('🔁', 'Пока ничего нет', 'Добавьте то, что повторяется каждый месяц или неделю.')}
     <button class="btn ghost full" data-action="newRec">${icon('plus')} Добавить</button>

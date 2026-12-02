@@ -50,7 +50,7 @@ function upcomingRaw(days) {
       if (d >= t) {
         const amount = r.loanId ? Math.min(r.amount, left) : r.amount;
         if (amount <= 0) break;
-        events.push({ date: d, amount: r.type === 'income' ? amount : -amount, kind: r.loanId ? 'loan' : 'recurring', label: r.name, scope: r.scope, person: r.person, categoryId: r.categoryId, rid: r.id });
+        events.push({ date: d, amount: r.type === 'income' ? amount : -amount, kind: r.loanId ? 'loan' : 'recurring', label: store.recName(r), scope: r.scope, person: r.person, categoryId: r.categoryId, rid: r.id });
         if (r.loanId) left -= amount;
       }
       d = store.nextOccurrence(r, d);
