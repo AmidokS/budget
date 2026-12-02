@@ -204,13 +204,16 @@ export function yearStats(year) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
     .map((k) => ({ k, ...store.totals(store.inMonth(txs, k)) })).filter((m) => m.income || m.expense);
   const byCat = store.byCategory(txs, 'expense');
+  // любимые места: [название, сколько раз, сколько всего]
   const places = new Map();
-  for (const x of exp) if (x.note) { const k = x.note.trim(); places.set(k, (places.get(k) || 0) + 1); }
-  const topPlaces = [...places.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  for (const x of exp) if (x.note) { const k = x.note.trim(); const p = places.get(k) || [k, 0, 0]; p[1]++; p[2] += x.amount; places.set(k, p); }
+  const topPlaces = [...places.values()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   const dow = Array(7).fill(0);
   for (const x of exp) dow[parseDate(x.date).getDay()] += x.amount;
   const priciestDow = dow.indexOf(Math.max(...dow));
-  const biggest = [...exp].sort((a, b) => b.amount - a.amount)[0] || null;
+  // крупная покупка — не аренда и не платёж по кредиту
+  const NOT_PURCHASE = new Set([store.categoryId('expense', 'Жильё и коммуналка'), store.categoryId('expense', 'Кредиты')]);
+  const biggest = exp.filter((x) => !x.recurringId && !x.loanId && !NOT_PURCHASE.has(x.categoryId)).sort((a, b) => b.amount - a.amount)[0] || null;
   const daysWithSpend = new Set(exp.map((x) => x.date)).size;
   const goalIn = txs.filter((x) => x.type === 'goal').reduce((s, x) => s + x.amount, 0);
   const sm = store.shared().smoke;
@@ -224,8 +227,15 @@ export function yearStats(year) {
     p, expense: exp.filter((x) => x.person === p.id).reduce((s, x) => s + x.amount, 0),
     personal: exp.filter((x) => x.person === p.id && store.scopeOf(x) !== 'shared').reduce((s, x) => s + x.amount, 0),
   }));
+  // дни без трат: с 1 января (или с первой записи, если начали вести бюджет позже) по сегодня / 31 декабря
+  const isCurrent = String(year) === today().slice(0, 4);
+  const first = txs.reduce((m, x) => (x.date < m ? x.date : m), `${year}-12-31`);
+  const daysTotal = txs.length ? Math.round((parseDate(isCurrent ? today() : `${year}-12-31`) - parseDate(first)) / DAY) + 1 : 0;
+  const incomeByPerson = store.shared().people.map((p) => ({ p, income: txs.filter((x) => x.type === 'income' && x.person === p.id).reduce((s, x) => s + x.amount, 0) }));
+  const wishesDone = store.wishes().filter((w) => w.done && w.doneAt && new Date(w.doneAt).getFullYear() === Number(year));
   return {
-    year, count: txs.length, income: t.income, expense: t.expense, net: t.net, months,
+    year, isCurrent, count: txs.length, income: t.income, expense: t.expense, net: t.net, months,
+    cats: byCat.slice(0, 5), daysTotal, noSpendDays: Math.max(0, daysTotal - daysWithSpend), incomeByPerson, wishesDone,
     // Текущий незаконченный месяц не сравниваем — он ещё не «полный»
     bestMonth: months.filter((m) => m.k < monthKey()).length ? months.filter((m) => m.k < monthKey()).sort((a, b) => a.expense - b.expense)[0] : null,
     worstMonth: months.length ? [...months].sort((a, b) => b.expense - a.expense)[0] : null,

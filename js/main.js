@@ -8,7 +8,7 @@ import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusTe
 import { forecastView } from './views-more.js';
 import { wishesView, wishSheet, hydratePhotos } from './wishes.js';
 import { initGestures } from './gestures.js';
-import { openRecap } from './recap.js';
+import { openRecap, openYearRecap } from './recap.js';
 import * as shop from './shop.js';
 import * as fx from './fx.js';
 import { refreshRates, onRates } from './rates.js';
@@ -259,6 +259,7 @@ registerActions({
   newWish: () => wishSheet(),
   editWish: ({ id }) => wishSheet(store.get('wishes', id)),
   openRecap: ({ mk }) => openRecap(mk),
+  openYearRecap: ({ y }) => openYearRecap(y),
   pocketTopup: ({ person }) => forms.pocketTopupSheet(person || store.me()),
   shopToggle: ({ id }) => shop.toggleItem(id),
   shopEdit: ({ id }) => shop.itemSheet(id),

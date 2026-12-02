@@ -6,7 +6,7 @@ import { heroNum, bar, WEEKDAYS_SHORT, card, insightCard } from './view-kit.js';
 import { upcomingEvents } from './extras.js';
 import { insights } from './insights.js';
 import { salaryPlanCard, moneyDateCard, fairShareCard } from './plan-views.js';
-import { recapCard } from './recap.js';
+import { recapCard, yearRecapCard } from './recap.js';
 import { shopCard } from './shop.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
 import { goalRow, loanRow } from './views-money.js';
@@ -57,6 +57,7 @@ function homeMe(meId) {
     </div>
     ${salaryPlanCard(meId)}
     ${moneyDateCard()}
+    ${yearRecapCard()}
     ${recapCard()}
     ${shopCard()}
     ${upcomingCard(meId)}

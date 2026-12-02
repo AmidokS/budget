@@ -5,6 +5,7 @@ import { ui, icon } from './ui.js';
 import { card, bar, txRow } from './view-kit.js';
 import { lineChart } from './charts.js';
 import * as x from './extras.js';
+import { hasYearRecap } from './recap.js';
 import { esc, money, currencySign, monthTitle, shortDate, plural, monthGen, inputValue } from './utils.js';
 
 const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="go" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
@@ -119,6 +120,10 @@ export function yearView() {
       <div class="hero-num ${s.net < 0 ? 'neg' : ''}">${money(s.net, { compact: true, sign: true }).replace(` ${currencySign()}`, '')}<span class="cur"> ${currencySign()}</span></div>
       <div class="hero-sub">${s.net >= 0 ? 'осталось' : 'потрачено больше'} · доходы ${money(s.income, { compact: true })}, расходы ${money(s.expense, { compact: true })}</div>
     </div>
+    ${hasYearRecap(year) ? `<button class="recap-card year" data-action="openYearRecap" data-y="${year}">
+      <span class="rc-ring"><span>🎆</span></span>
+      <span class="t"><b>Итоги ${year} историей</b><small>${s.isCurrent ? `пока за ${s.months.length} ${plural(s.months.length, 'месяц', 'месяца', 'месяцев')}` : 'весь год за минуту'}</small></span>
+      <span class="rc-go">›</span></button>` : ''}
     <div class="wrap-grid">
       ${big('🧾', 'Операций за год', s.count, `трат было в ${s.daysWithSpend} ${plural(s.daysWithSpend, 'день', 'дня', 'дней')}`)}
       ${s.topCats[0] ? big(s.topCats[0].cat.icon, 'Главная статья', esc(s.topCats[0].cat.name), money(s.topCats[0].total, { compact: true })) : ''}

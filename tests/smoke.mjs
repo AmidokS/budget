@@ -207,6 +207,27 @@ const tip = await page.evaluate(() => {
 });
 ok('касание графика показывает сумму', tip && /\d/.test(tip), tip || '');
 
+// ---------- Итоги года и месяца: истории листаются до конца ----------
+
+async function story(name, open) {
+  step = name;
+  await open();
+  await sleep(300);
+  const n = await page.evaluate(() => document.querySelectorAll('dialog.story .st-progress span').length);
+  for (let i = 0; i < n; i++) {
+    await page.evaluate(() => document.querySelector('dialog.story')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })));
+    await sleep(60);
+  }
+  const last = await page.evaluate(() => document.querySelector('dialog.story .st-slide')?.innerText || '');
+  ok(`${name}: ${n} слайдов до конца`, n >= 4 && /Закрыть/.test(last), `${n}`);
+  await page.evaluate(() => document.querySelector('dialog.story [data-st-close]')?.click());
+  await page.evaluate(() => document.querySelectorAll('dialog.story').forEach((d) => d.remove()));
+}
+await visit('#/analytics', 'Анализ · год для итогов', () => click('[data-action="analyticsMode"][data-v="year"]'));
+await story('Итоги года', () => click('#view [data-action="openYearRecap"]'));
+await page.evaluate(() => document.querySelector('[data-action="analyticsMode"][data-v="month"]')?.click());
+await story('Итоги месяца', () => page.evaluate(async () => (await import('/js/recap.js')).openRecap()));
+
 // ---------- Итог ----------
 
 await browser.close();

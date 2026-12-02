@@ -269,3 +269,18 @@ test('зарплата: окно сразу после прошлого — см
   assert.equal(store.windowReceived('lera', '2027-05-01', '2027-05-03'), true);
   assert.equal(store.windowReceived('lera', '2027-05-06', '2027-05-08'), false); // 2-е — это первое окно, не второе
 });
+
+test('итоги года: доход по каждому, любимое место с суммой, дни без трат с первой записи', async () => {
+  const { yearStats } = await import('../js/extras.js');
+  tx({ type: 'income', categoryId: cat('Зарплата', 'income'), person: 'arthur', amount: 1000, date: '2025-03-01' });
+  tx({ type: 'income', categoryId: cat('Зарплата', 'income'), person: 'lera', amount: 700, date: '2025-04-01' });
+  for (const [d, a] of [['2025-03-01', 50], ['2025-03-02', 30], ['2025-03-05', 20]]) tx({ type: 'expense', categoryId: cat('Продукты'), person: 'arthur', amount: a, date: d, note: 'Lidl' });
+  tx({ type: 'expense', categoryId: cat('Кафе и рестораны'), person: 'lera', amount: 15, date: '2025-03-05', note: 'Żabka' });
+  const s = yearStats('2025');
+  assert.equal(s.isCurrent, false);
+  assert.deepEqual(s.incomeByPerson.map((x) => x.income), [1000, 700]);
+  assert.deepEqual(s.topPlaces[0], ['Lidl', 3, 100]);
+  assert.equal(s.daysTotal, 306); // с 1 марта по 31 декабря
+  assert.equal(s.noSpendDays, 303); // траты были 1, 2 и 5 марта
+  assert.equal(s.cats[0].total, 100);
+});

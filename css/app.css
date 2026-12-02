@@ -516,7 +516,13 @@ dialog.story[data-bg="g8"] { background: radial-gradient(120% 80% at 40% 0%, #2a
 .st-person { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .st-bar { height: 10px; border-radius: 10px; background: rgba(255,255,255,.12); overflow: hidden; }
 .st-bar i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(90deg, #c7e85a, #f9d84a); }
-.st-btn { margin-top: 18px; height: 52px; border-radius: 99px; background: #fff; color: #111; font-weight: 700; font-size: 16px; }
+.st-btn { margin-top: 18px; height: 52px; border-radius: 99px; background: #fff; color: #111; font-weight: 700; font-size: 16px; text-align: center; justify-content: center; }
+.st-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; align-items: end; height: 150px; margin-top: 6px; }
+.st-months i { display: block; border-radius: 6px 6px 3px 3px; background: rgba(255,255,255,.35); animation: grow .6s cubic-bezier(.2,.9,.3,1) both; transform-origin: bottom; }
+.st-months i.hi { background: #f87171; } .st-months i.lo { background: #c7e85a; }
+.st-mlabels { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; text-align: center; font-size: 12px; color: rgba(255,255,255,.55); margin-bottom: 6px; }
+.recap-card.year .rc-ring { background: conic-gradient(#f9d84a, #f87171, #a855f7, #38bdf8, #f9d84a); }
+.recap-card.year.seen .rc-ring { background: var(--line); }
 
 /* ===== Дизайн 3.7: акцент только на главном ===== */
 /* Подсказки — спокойные тёмные карточки, цвет только у значка */
