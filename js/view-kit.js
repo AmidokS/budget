@@ -52,8 +52,15 @@ export const tint = (hex) => (/^#[0-9a-f]{6}$/i.test(hex || '') ? `background:${
 
 export const walletName = (id) => store.get('wallets', id)?.name || '';
 
+/** Кто сделал операцию: буква в цвете человека в углу значка. */
+export function whoBadge(id) {
+  if (!id || id === store.COMMON) return '';
+  const c = store.personColor(id);
+  return `<i class="who" style="--pc:${/^#[0-9a-f]{6}$/i.test(c) ? c : '#94a3b8'}" title="${esc(store.personName(id))}">${esc(store.personName(id).slice(0, 1).toUpperCase())}</i>`;
+}
+
 export function txRow(t) {
-  const meId = store.me();
+  const who = t.person && t.person !== store.COMMON ? esc(store.personName(t.person)) : '';
   if (t.type === 'transfer') {
     const toPot = t.to === store.POT;
     if (t.pocket) return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
@@ -62,8 +69,8 @@ export function txRow(t) {
       <span class="v num">${money(t.amount)}</span>
     </button>`;
     return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
-      <span class="em">${toPot ? '🫙' : '↔️'}</span>
-      <span class="t"><b>${toPot ? 'В общий котёл' : 'Перевод'}</b><small>${esc(walletName(t.from))} → ${esc(walletName(t.to))}${t.person !== meId ? ` · ${esc(store.personName(t.person))}` : ''}</small></span>
+      <span class="em">${toPot ? '🫙' : '↔️'}${whoBadge(t.person)}</span>
+      <span class="t"><b>${toPot ? 'В общий котёл' : 'Перевод'}</b><small>${who ? `${who} · ` : ''}${esc(walletName(t.from))} → ${esc(walletName(t.to))}</small></span>
       <span class="v num">${money(t.amount)}</span>
     </button>`;
   }
@@ -78,16 +85,16 @@ export function txRow(t) {
   const shown = t.type === 'goal' ? -t.amount : sign * t.amount;
   const orig = t.orig && t.orig.currency !== getCurrency() ? moneyIn(t.orig.amount, t.orig.currency) : '';
   const sub = [
+    who,
     shared ? '<span class="tag shared" title="общее">🫙</span>' : t.type === 'expense' && store.scopeOf(t) === 'fixed' ? '<span class="tag shared" title="обязательная">📌</span>' : '',
     t.note ? esc(cat.name) : '',
-    t.person && t.person !== meId && t.person !== store.COMMON ? esc(store.personName(t.person)) : '',
     walletName(t.wallet) && t.wallet !== store.defaultWallet(t.person) ? esc(walletName(t.wallet)) : '',
     orig,
   ].filter(Boolean).join(' · ');
   const reacts = store.reactionsFor(t.id);
   const reactLine = reacts.length ? `<span class="reacts">${reacts.map((r) => `${r.emoji ? `<span>${esc(r.emoji)}</span>` : ''}${r.text ? `<span class="bubble">${esc(store.personName(r.person)[0])}: ${esc(r.text)}</span>` : ''}`).join('')}</span>` : '';
   return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
-    <span class="em" style="${tint(cat.color)}">${esc(cat.icon)}</span>
+    <span class="em" style="${tint(cat.color)}">${esc(cat.icon)}${whoBadge(t.person)}</span>
     <span class="t"><b>${esc(t.note || cat.name)}${t.recurringId ? ` <span class="dim">${icon('repeat', 12)}</span>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}${reactLine}</span>
     <span class="v num ${t.type === 'income' ? 'pos' : ''}">${money(shown, { sign: t.type === 'income' })}</span>
   </button>`;
