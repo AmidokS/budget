@@ -556,18 +556,6 @@ dialog.story[data-bg="g8"] { background: radial-gradient(120% 80% at 40% 0%, #2a
 img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 @keyframes skel { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
-/* Широкий экран (планшет, компьютер): две колонки карточек */
-@media (min-width: 900px) {
-  .app { max-width: 1040px; }
-  .main { padding-left: 32px; padding-right: 32px; }
-  #view:is([data-page="home"], [data-page="money"], [data-page="analytics"]) > .view { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-  #view > .view > * { grid-column: 1 / -1; }
-  #view > .view > :is(.card, .insight, .recap-card) { grid-column: auto; margin: 0; }
-  .wish-grid { grid-template-columns: repeat(4, 1fr); }
-  .seg.full { max-width: 520px; }
-  .hero-num { font-size: 76px; }
-  .tabbar { padding-left: calc((100% - 560px) / 2); padding-right: calc((100% - 560px) / 2); }
-}
 
 /* ---------- Список покупок ---------- */
 .shop-add { display: flex; gap: 8px; }
@@ -591,7 +579,6 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .switch-row input { width: 20px; height: 20px; accent-color: var(--accent); }
 .menu-grid { grid-template-columns: repeat(4, 1fr); }
 .menu-grid .menu-btn { font-size: 12px; padding: 14px 4px; }
-@media (min-width: 900px) { #view > .view > .shop-card { grid-column: auto; } }
 
 /* Пополнение карманных */
 .pocket-info { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--card-hi); font-size: 14px; margin-top: 12px; }
@@ -714,3 +701,77 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .bud-calc { margin-top: 10px; line-height: 1.5; }
 .pay-block.warn { box-shadow: inset 0 0 0 1px rgba(255, 194, 75, .4); }
 .pay-block .row { margin-top: 6px; }
+
+/* ---------- Компьютер и планшет: боковое меню вместо нижнего, страницы не растягиваются ---------- */
+.side-brand, .tab.desk, .add-lbl, .kbd { display: none; }
+
+@media (min-width: 900px) {
+  .app { max-width: none; margin: 0; padding-left: 240px; }
+  .topbar { max-width: 1160px; margin: 0 auto; padding: 30px 40px 10px; }
+  .main { max-width: 1160px; margin: 0 auto; padding: 12px 40px 56px; }
+  /* обычная страница — колонка удобной ширины, а не на весь экран */
+  #view > .view { max-width: 760px; }
+
+  .tabbar {
+    left: 0; top: 0; right: auto; bottom: 0; width: 240px; height: auto;
+    padding: 22px 14px 18px; border-top: 0; border-right: 1px solid var(--line); background: var(--bg);
+    display: flex; flex-direction: column; align-items: stretch; gap: 2px; overflow-y: auto;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .side-brand { order: -2; display: flex; align-items: center; gap: 10px; padding: 2px 10px 18px; font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
+  .side-brand img { border-radius: 9px; }
+  .tab-add { order: -1; justify-self: auto; width: auto; height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; margin: 0 0 14px; font-size: 15px; font-weight: 700; }
+  .tab-add:active { transform: scale(.98); }
+  .add-lbl { display: inline; flex: 1; text-align: left; }
+  .kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 7px; background: rgba(0, 0, 0, .13); font: 700 12px/1 var(--font); }
+  .tab { flex-direction: row; justify-content: flex-start; gap: 12px; height: 46px; padding: 0 14px; border-radius: 14px; font-size: 15px; color: var(--text2); }
+  .tab .ib { height: auto; }
+  .tab.desk { display: flex; }
+  .tab.on { background: var(--card-hi); color: var(--text); }
+  /* «Анализ» и «Покупки» здесь свои пункты — «История» и «Главная» при них не подсвечиваем */
+  .tab.on.alias { background: none; color: var(--text2); }
+  .tabbar [data-tab="home"] { order: 1; }
+  .tabbar [data-tab="money"] { order: 2; }
+  .tabbar [data-tab="ops"] { order: 3; }
+  .tabbar [data-tab="analytics"] { order: 4; }
+  .tabbar [data-tab="wishes"] { order: 5; }
+  .tabbar [data-tab="shop"] { order: 6; }
+  .tabbar .tab-settings { order: 10; margin-top: auto; }
+
+  /* окна и уведомления — по центру рабочей области, а не всего экрана */
+  .sheet { padding-left: 240px; }
+  .toasts { left: calc(50% + 120px); bottom: 28px; }
+  .imp-actions { bottom: 0; }
+  .chips.scroll { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  .hero-num { font-size: 72px; }
+  .hero .bar, .hero .hero-chart, .hero .debt-free { max-width: 560px; }
+  .seg.full { max-width: 520px; }
+  .wish-grid { grid-template-columns: repeat(3, 1fr); }
+  /* графики рисуются под ширину телефона — на широкой карточке не раздуваем подписи */
+  .line-chart { max-width: 640px; }
+}
+
+/* Широкий экран: главная, деньги, анализ, долги и бюджет — плитка из двух колонок без пустот между карточками */
+@media (min-width: 1180px) {
+  #view:is([data-page="home"], [data-page="money"][data-sub=""], [data-page="money"][data-sub="debts"], [data-page="money"][data-sub="budget"], [data-page="money"][data-sub="week"], [data-page="analytics"]) > .view {
+    max-width: none; display: block; columns: 2; column-gap: 20px;
+  }
+  #view[data-page] > .view > * { column-span: all; margin-bottom: 14px; }
+  #view[data-page] > .view > :is(.card, .insight, .recap-card, .shop-card, .pay-block, .cushion-card) { column-span: none; break-inside: avoid; margin: 0 0 18px; }
+  #view > .view > .seg:not(.full) { width: max-content; }
+  .wish-grid { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* Мышь: подсветка под курсором */
+@media (hover: hover) {
+  .item:hover, .strat:hover, .plan-line:hover { background: var(--card-hi); }
+  .card .item:hover { background: rgba(255, 255, 255, .035); }
+  .tab:hover { color: var(--text); }
+  .tabbar .tab:not(.on):hover { background: var(--card); }
+  .chip:hover { border-color: var(--text3); }
+  .btn.primary:hover, .tab-add:hover { filter: brightness(1.07); }
+  .btn.ghost:hover { background: #29292e; }
+  .icon-btn:hover:not(:disabled) { background: var(--card-hi); }
+  .card-head .link:hover, .link:hover { color: var(--text); }
+  .seg button:not(.on):hover { color: var(--text); }
+}

@@ -68,16 +68,20 @@ function render() {
   }
   view.innerHTML = html;
   view.dataset.page = page;
+  view.dataset.sub = sub;
   hydratePhotos(view);
   shop.bindShop(view);
   fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.moneyTab || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
 
+  // На телефоне «Анализ» живёт в «Истории», «Покупки» — на главной; на компьютере у них свои пункты бокового меню
+  const parent = { analytics: 'ops', shop: 'home' }[page];
   document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
-    const on = b.dataset.tab === page || (page === 'analytics' && b.dataset.tab === 'ops') || (page === 'shop' && b.dataset.tab === 'home');
-    b.classList.toggle('on', on);
-    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    const exact = b.dataset.tab === page, alias = b.dataset.tab === parent;
+    b.classList.toggle('on', exact || alias);
+    b.classList.toggle('alias', alias);
+    if (exact) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 
   if (focusId) {
@@ -397,7 +401,8 @@ sync.onStatus((s) => {
 window.addEventListener('hashchange', () => { closeSheet(true); handleJoinLink(); render(); window.scrollTo(0, 0); });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.getElementById('sheet').open) {
+  // N — новая операция (в русской раскладке та же клавиша — «т»)
+  if ((e.key === 'n' || e.key === 'т') && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.getElementById('sheet').open) {
     e.preventDefault(); forms.transactionSheet();
   }
 });

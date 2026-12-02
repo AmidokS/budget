@@ -241,6 +241,24 @@ await story('Итоги года', () => click('#view [data-action="openYearReca
 await page.evaluate(() => document.querySelector('[data-action="analyticsMode"][data-v="month"]')?.click());
 await story('Итоги месяца', () => page.evaluate(async () => (await import('/js/recap.js')).openRecap()));
 
+// ---------- Компьютер: боковое меню, страницы не растягиваются, ничего не вылезает вбок ----------
+
+await page.setViewportSize({ width: 1440, height: 900 });
+for (const [hash, name] of [['#/home', 'Главная'], ['#/money', 'Деньги'], ['#/money/debts', 'Долги'], ['#/money/budget', 'Бюджет месяца'], ['#/ops', 'История'], ['#/analytics', 'Анализ'], ['#/settings', 'Настройки']]) {
+  await visit(hash, `ПК · ${name}`);
+  const d = await page.evaluate(() => {
+    const tb = document.querySelector('.tabbar').getBoundingClientRect();
+    const v = document.querySelector('#view > .view').getBoundingClientRect();
+    return { side: tb.left === 0 && tb.width <= 260 && tb.height > 800, left: v.left, width: v.width, overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  ok(`ПК · ${name}: меню слева, страница справа от него, не шире 1100`, d.side && d.left >= 240 && d.width <= 1100 && d.overflow <= 0, JSON.stringify(d));
+}
+step = 'ПК · окно';
+await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true })));
+await sleep(400);
+ok('ПК · клавиша N открывает новую операцию', await page.evaluate(() => !!document.querySelector('dialog[open]')));
+await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+
 // ---------- Итог ----------
 
 await browser.close();
