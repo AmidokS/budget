@@ -110,11 +110,22 @@ export function groupByDay(txs) {
 export const houseTabs = (sub = '') => `<div class="seg full house-tabs" role="tablist">${[['', 'Покупки'], ['pantry', 'Запасы'], ['menu', 'Меню'], ['tasks', 'Дела']]
   .map(([v, label]) => `<button data-action="houseTab" data-v="${v}" class="${sub === v ? 'on' : ''}" ${sub === v ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</div>`;
 
-/** Вкладки раздела «Деньги»: все экраны в одну строку (прокручивается), переход — без новой записи в истории. */
-export const MONEY_TABS = [['money', 'Счета'], ['money/plans', 'Планы'], ['money/budget', 'Бюджет'], ['money/debts', 'Долги'], ['money/income', 'Доходы'],
-  ['money/fixed', 'Обязательные'], ['wishes', 'Желания'], ['money/path', 'Наш путь'], ['money/whatif', 'Что если'], ['money/week', 'Свидание']];
-export const moneyTabs = (cur = 'money') => `<nav class="subnav" aria-label="Деньги">${MONEY_TABS
-  .map(([to, label]) => `<button data-action="subTab" data-to="${to}" class="${cur === to ? 'on' : ''}" ${cur === to ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
+/** Вкладки раздела «Деньги»: ряд ярлыков (значок + подпись), листается; переход — без новой записи в истории. */
+const SVG = (d) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const MONEY_TABS = [
+  ['money', 'Счета', '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v3h-4a2 2 0 0 0 0 4h4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/>'],
+  ['money/budget', 'Бюджет', '<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.4A9 9 0 0 1 20.6 9H15z"/>'],
+  ['money/plans', 'Планы', '<path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/>'],
+  ['money/debts', 'Долги', '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/>'],
+  ['money/income', 'Доходы', '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>'],
+  ['money/fixed', 'Платежи', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>'],
+  ['wishes', 'Желания', '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v9H5v-9"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'],
+  ['money/path', 'Наш путь', '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/>'],
+  ['money/whatif', 'Что если', '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>'],
+  ['money/week', 'Свидание', '<path d="M4 9h13v4.5a5.5 5.5 0 0 1-5.5 5.5h-2A5.5 5.5 0 0 1 4 13.5z"/><path d="M17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M8 3.5v2.5M12 3.5v2.5"/>'],
+];
+export const moneyTabs = (cur = 'money') => `<nav class="subnav" aria-label="Разделы денег">${MONEY_TABS
+  .map(([to, label, d]) => `<button data-action="subTab" data-to="${to}" class="${cur === to ? 'on' : ''}" ${cur === to ? 'aria-current="page"' : ''}><span class="sn-ic">${SVG(d)}</span><span class="sn-l">${label}</span></button>`).join('')}</nav>`;
 
 export const empty = (emoji, title, text, btn = '') => `<div class="empty"><span class="em">${emoji}</span><h3>${title}</h3><p>${text}</p>${btn}</div>`;
 
