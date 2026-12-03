@@ -308,8 +308,9 @@ ok('Навигация: внизу Главная · Деньги · Дом · �
   const { MONEY_TABS } = await import('/js/view-kit.js');
   let all = true;
   for (const [to] of MONEY_TABS) {
-    document.querySelector(`#view .subnav [data-to="${to}"]`)?.click(); await wait(250);
-    all &&= location.hash === '#/' + to && !!document.querySelector(`#view .subnav [data-to="${to}"].on`)
+    document.querySelector(`#view [data-action="subTab"][data-to="${to}"]`)?.click(); await wait(250);
+    all &&= location.hash === '#/' + to && !!document.querySelector(`#view [data-action="subTab"][data-to="${to}"].on`)
+      && document.querySelectorAll('#view .subnav > button').length === 5
       && document.querySelector('.tabbar [data-tab="money"]').classList.contains('on');
   }
   history.back(); await wait();

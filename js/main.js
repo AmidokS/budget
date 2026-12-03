@@ -83,9 +83,6 @@ function render() {
 
   // «Анализ» — вкладка «Истории», «Желания» — вкладка «Денег» (на компьютере у «Анализа» свой пункт меню)
   const parent = { analytics: 'ops', wishes: 'money' }[page];
-  // строка вкладок раздела: выбранная — на виду
-  const sn = view.querySelector('.subnav'), on = sn?.querySelector('.on');
-  if (on && sn.scrollWidth > sn.clientWidth) sn.scrollLeft = on.offsetLeft - (sn.clientWidth - on.offsetWidth) / 2;
   document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
     const exact = b.dataset.tab === page, alias = b.dataset.tab === parent;
     b.classList.toggle('on', exact || alias);

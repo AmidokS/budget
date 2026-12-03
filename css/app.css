@@ -124,16 +124,18 @@ h1, h2, h3, h4, p { margin: 0; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
 .chips.scroll::-webkit-scrollbar { display: none; }
-/* Разделы «Денег»: ряд ярлыков — значок в скруглённом квадрате и подпись; край затухает, чтобы было видно, что листается */
-.subnav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 2px 20px 4px;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 36px), transparent); }
-.subnav::-webkit-scrollbar { display: none; }
-.subnav button { flex: none; width: 70px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text3); }
-.subnav .sn-ic { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); color: var(--text2); transition: background .2s, color .2s, transform .15s var(--ease); }
-.subnav .sn-l { font-size: 11.5px; font-weight: 600; white-space: nowrap; max-width: 70px; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
+/* Разделы «Денег»: 5 ярлыков в один ряд (значок в скруглённом квадрате и подпись) и под ними — экраны раздела */
+.subnav { display: flex; justify-content: space-between; gap: 4px; padding: 2px 0 0; }
+.subnav button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text3); }
+.subnav .sn-ic { width: 50px; height: 50px; border-radius: 17px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); color: var(--text2); transition: background .2s, color .2s, transform .15s var(--ease); }
+.subnav .sn-l { font-size: 12px; font-weight: 600; white-space: nowrap; letter-spacing: -.01em; }
 .subnav button:active .sn-ic { transform: scale(.92); }
 .subnav button.on .sn-ic { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .subnav button.on .sn-l { color: var(--text); font-weight: 700; }
+.subseg { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-top: -2px; }
+.subseg button { position: relative; padding: 8px 0 10px; font-size: 15px; font-weight: 650; color: var(--text3); white-space: nowrap; transition: color .2s; }
+.subseg button.on { color: var(--text); }
+.subseg button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
 .chip { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 14px; font-weight: 600; white-space: nowrap; flex: none; transition: background .2s, color .2s, border-color .2s; }
 .chip .dot { width: 7px; height: 7px; background: var(--accent); }
 .chip.on { background: var(--text); color: var(--bg); border-color: transparent; }
@@ -752,7 +754,8 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
   .tabbar [data-tab="shop"] { order: 3; }
   .tabbar [data-tab="ops"] { order: 4; }
   .tabbar [data-tab="analytics"] { order: 5; }
-  .subnav { margin: 0; padding: 2px 0 4px; -webkit-mask-image: none; mask-image: none; }
+  .subnav { justify-content: flex-start; gap: 10px; }
+  .subnav button { flex: none; width: 76px; }
   .subnav button:not(.on):hover .sn-ic { background: var(--card-hi); color: var(--text); }
   .tabbar .tab-settings { order: 10; margin-top: auto; }
 
