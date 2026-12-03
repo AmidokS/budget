@@ -251,6 +251,22 @@ ok('Меню: привычные блюда, блюдо на сегодня, п�
   const shop = store.list('shared').filter((x) => x.kind === 'shop' && /для: плов/.test(x.note || ''));
   return shop.length === plov.items.length - 1 && !shop.some((x) => x.name === plov.items[0]);
 }));
+ok('Запасы: поиск по названию (ё = е), ничего не нашлось — предлагает добавить', await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  const P = await import('/js/pantry.js');
+  const store = await import('/js/store.js');
+  const ids = ['Мёд', 'Соль', 'Сахар', 'Гречка', 'Рис', 'Мука', 'Чай', 'Кофе'].map((name) => P.savePantry({ name, qty: 1, unit: 'шт' }).id);
+  location.hash = '#/shop/pantry'; await wait();
+  const s = document.getElementById('panSearch');
+  s.focus(); s.value = 'мед'; s.dispatchEvent(new Event('input')); await wait(400);
+  const found = /Мёд/.test(document.getElementById('view').innerText) && !/Гречка/.test(document.getElementById('view').innerText);
+  const focus = document.activeElement?.id === 'panSearch';
+  const s2 = document.getElementById('panSearch'); s2.value = 'ананас'; s2.dispatchEvent(new Event('input')); await wait(400);
+  const none = !!document.querySelector('#view [data-action="pantryEdit"][data-name="ананас"]');
+  const s3 = document.getElementById('panSearch'); s3.value = ''; s3.dispatchEvent(new Event('input')); await wait(400);
+  for (const id of ids) store.remove('shared', id);
+  return found && focus && none;
+}));
 step = 'дом: дела';
 ok('Дела: по очереди — «сделано» переносит срок и передаёт очередь; на главной — карточка дел', await page.evaluate(async () => {
   const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));

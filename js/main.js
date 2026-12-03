@@ -76,7 +76,7 @@ function render() {
   view.dataset.sub = sub;
   hydratePhotos(view);
   shop.bindShop(view);
-  pantryViews.bindPantry(view);
+  pantryViews.bindPantry(view, render);
   fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.moneyTab || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
@@ -319,7 +319,7 @@ registerActions({
   taskDone: ({ id }) => houseViews.taskDone(id),
   taskUndo: ({ id }) => houseViews.taskUndo(id),
   shopWhere: ({ v }) => { shop.setShopWhere(v); render(); },
-  pantryEdit: ({ id }) => pantryViews.pantrySheet(id),
+  pantryEdit: ({ id, name }) => pantryViews.pantrySheet(id, name ? { name } : {}),
   pantryStep: ({ id, d }) => pantryViews.pantryStep(id, d),
   pantryToShop: ({ id }) => shop.pantryToShop(id),
   pantryAllToShop: () => shop.pantryAllToShop(),

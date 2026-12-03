@@ -2,14 +2,15 @@
 // Расчёты — в pantry.js, отделы и количество — в groceries.js.
 
 import * as store from './store.js';
-import { openSheet, closeSheet, toast, haptic, confirmDialog } from './ui.js';
+import { openSheet, closeSheet, toast, haptic, confirmDialog, icon } from './ui.js';
 import { card, empty, houseTabs } from './view-kit.js';
 import { picks, radioValue, shake, actions } from './form-kit.js';
-import { CATS, catOf, catOrder, guessCat, parseQty, splitItems, UNITS, unitOf } from './groceries.js';
+import { CATS, catOf, catOrder, guessCat, parseQty, splitItems, UNITS, unitOf, norm } from './groceries.js';
 import * as P from './pantry.js';
 import { esc, shortDate } from './utils.js';
 
 let filter = 'all'; // all / must / need / exp
+let query = '';     // поиск по названию
 
 export const setPantryFilter = (v) => { filter = v; };
 
@@ -54,13 +55,23 @@ export function pantryView() {
   const unknown = all.filter((x) => x.qty == null).length;
   const chip = (v, label, n) => (n || v === 'all' ? `<button class="chip ${filter === v ? 'on' : ''}" data-action="pantryFilter" data-v="${v}">${label}${n != null ? ` · ${n}` : ''}</button>` : '');
   if ((filter === 'need' && !need.length) || (filter === 'exp' && !exp.length) || (filter === 'must' && !must.length)) filter = 'all';
-  const list = filter === 'need' ? need : filter === 'exp' ? exp : filter === 'must' ? must : all;
+  const q = norm(query);
+  // поиск — по всем запасам, без учёта фильтра
+  const list = q ? all.filter((x) => norm(x.name).includes(q) || norm(x.where || '').includes(q))
+    : filter === 'need' ? need : filter === 'exp' ? exp : filter === 'must' ? must : all;
   const groups = new Map();
   for (const x of list) { const k = x.cat || guessCat(x.name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
   const body = [...groups.entries()].sort((a, b) => catOrder(a[0]) - catOrder(b[0]))
     .map(([k, xs]) => `${groups.size > 1 ? `<div class="shop-sec">${catOf(k).icon} ${catOf(k).name}</div>` : ''}${xs.map(row).join('')}`).join('');
   const needOut = need.filter((x) => !P.inShopList(x.name));
-  return `<div class="view">${head}
+  const search = all.length > 6 ? `<label class="search">${icon('search', 20)}<input type="search" id="panSearch" placeholder="Найти в запасах" value="${esc(query)}" enterkeyhint="search" autocomplete="off"></label>` : '';
+  if (q) {
+    return `<div class="view">${head}${search}
+      ${list.length ? card(`Нашлось · ${list.length}`, '', list.map(row).join(''), { tight: true })
+        : `<div class="empty"><span class="em">🔍</span><h3>Не нашлось «${esc(query)}»</h3><p>Такого в запасах нет.</p><button class="btn primary" data-action="pantryEdit" data-name="${esc(query)}">+ Добавить «${esc(query)}»</button></div>`}
+    </div>`;
+  }
+  return `<div class="view">${head}${search}
     <div class="chips scroll">${chip('all', 'Всё', all.length)}${chip('need', '⚠️ Заканчивается', need.length)}${chip('exp', '⏳ Срок', exp.length)}${chip('must', 'Всегда дома', must.length)}</div>
     ${filter === 'all' && need.length ? `<div class="insight warn pan-need"><span class="spark">⚠️</span><p>Заканчивается: ${need.slice(0, 4).map((x) => esc(x.name.toLowerCase())).join(', ')}${need.length > 4 ? ` и ещё ${need.length - 4}` : ''}
       <small>${needOut.length ? `${needOut.length === need.length ? 'Ещё не в списке покупок' : `В списке уже ${need.length - needOut.length}, остальные — добавьте`}` : 'Всё уже в списке покупок 👍'}</small>
@@ -72,7 +83,10 @@ export function pantryView() {
   </div>`;
 }
 
-export function bindPantry(view) {
+export function bindPantry(view, rerender) {
+  const s = view.querySelector('#panSearch');
+  let t = 0;
+  s?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { query = s.value; rerender?.(); }, 150); });
   const form = view.querySelector('#panAdd');
   if (!form) return;
   form.addEventListener('submit', (e) => {
