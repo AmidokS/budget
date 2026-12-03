@@ -40,6 +40,7 @@ function moneyAccounts() {
     <div class="chips scroll">
       <button class="chip" data-action="transfer">↔️ Перевод</button>
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
+      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
     </div>
     ${card('Кошельки', `<span class="row gap"><button class="link" data-action="walletOrder">Порядок</button><button class="link" data-action="newWallet">+ Добавить</button></span>`, ws.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span>
@@ -59,7 +60,6 @@ function moneyAccounts() {
 function moneyPlans() {
   const goals = store.goals().filter((g) => goalKind(g) === 'goal');
   return `
-    <div class="chips scroll"><button class="chip" data-action="canBuy">🤔 Можно ли купить?</button></div>
     ${forecastCard()}
     ${cushionCard()}
     ${envelopesCard()}

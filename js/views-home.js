@@ -6,8 +6,6 @@ import { heroNum, bar, WEEKDAYS_SHORT, card, insightCard } from './view-kit.js';
 import { upcomingEvents } from './extras.js';
 import { insights } from './insights.js';
 import { salaryPlanCard, salaryMovesCard, moneyDateCard, fairShareCard } from './plan-views.js';
-import { recapCard, yearRecapCard } from './recap.js';
-import { shopCard } from './shop.js';
 import { houseCard } from './house-views.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
 import { goalRow } from './views-money.js';
@@ -35,7 +33,6 @@ function homeMe(meId) {
   const daysLeft = daysInMonth(mk) - d.getDate() + 1;
   const pd = store.payday(meId);
   const pdSum = pd ? expectedForWindow(meId, pd.from) : null;
-  const sm = store.smokeStats();
   // повод уже виден в ленте «Ближайшее» — подсказку о нём здесь не повторяем
   const ins = insights(meId).find((x) => !['🫙', '🏦', '🎁'].includes(x.icon)) || null;
   const myWallets = store.wallets().filter((w) => w.owner === meId);
@@ -48,25 +45,17 @@ function homeMe(meId) {
         ? `потрачено ${money(ps.spent, { compact: true })} из лимита ${money(ps.limit, { compact: true })}${ps.canSpend > 0 ? ` · можно ещё ${money(ps.canSpend, { compact: true })} (≈ ${money(ps.canSpend / daysLeft, { compact: true })} в день)` : ''}`
         : `потрачено за месяц ${money(ps.spent, { compact: true })} · лимит не задан`}</div>
       ${ps.limit && ps.spent > ps.limit ? `<div class="small neg" style="margin-top:4px">лимит превышен на ${money(ps.spent - ps.limit, { compact: true })}</div>`
-        : ps.balance <= 0 ? `<div class="small warn-t" style="margin-top:4px">${ps.balance < 0 ? `на карманных минус ${money(-ps.balance, { compact: true })} — ` : 'карманные пустые — '}пополните из котла</div>`
+        : ps.balance <= 0 ? `<button class="plain small warn-t" style="margin-top:4px;text-align:left" data-action="pocketTopup">${ps.balance < 0 ? `на карманных минус ${money(-ps.balance, { compact: true })} — ` : 'карманные пустые — '}пополнить из котла ›</button>`
         : ps.limit && ps.blockedBy === 'balance' && ps.limitLeft > ps.balance ? `<div class="small dim" style="margin-top:4px">до лимита не хватает ${money(ps.limitLeft - ps.balance, { compact: true })} на карманных</div>` : ''}
       ${ps.limit ? bar(ps.spent, ps.limit) : ''}
     </div>
-    <div class="chips scroll">
-      <button class="chip ${ps.balance <= 0 ? 'warn' : ''}" data-action="pocketTopup"><span class="dot"></span>🎈 Пополнить из котла</button>
-      ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button>` : ''}
-      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
-      ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
-    </div>
+    ${pd?.now ? `<div class="chips scroll"><button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button></div>` : ''}
     ${todayCard()}
     ${salaryPlanCard(meId)}
     ${salaryMovesCard()}
     ${monthCloseCard()}
     ${pathCard()}
     ${moneyDateCard()}
-    ${yearRecapCard()}
-    ${recapCard()}
-    ${shopCard()}
     ${houseCard()}
     ${upcomingCard(meId)}
     ${insightCard(ins)}
@@ -140,14 +129,12 @@ function homeCommon() {
       <div class="hero-sub small">потрачено на общее в ${MONTH_PREP[new Date().getMonth()]}: ${money(spentShared, { compact: true })}${prevShared ? ` · к ${upTo} ${monthGen(new Date().getMonth() ? new Date().getMonth() - 1 : 11)} было ${money(prevShared, { compact: true })}` : ''}</div>
     </div>
     <div class="chips">
-      <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
       <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
     </div>
     ${todayCard()}
     ${salaryMovesCard()}
     ${monthCloseCard()}
-    ${shopCard()}
     ${houseCard()}
     ${insightCard(ins)}
     ${sharedTx.length ? fairShareCard(mk) : ''}

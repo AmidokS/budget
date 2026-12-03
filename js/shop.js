@@ -256,15 +256,8 @@ export function quickAddSheet() {
   });
 }
 
-/** Карточка на главной: что купить, и сколько нового от второго человека. */
-export function shopCard() {
-  const todo = shopTodo();
-  if (!todo.length) return '';
+/** Сколько покупок добавил второй человек с последнего захода в список — точка на кнопке «Дом». */
+export function freshFromPartner() {
   const lastSeen = store.getLocal('shopSeen') || 0;
-  const fresh = todo.filter((x) => x.who !== store.me() && x.createdAt > lastSeen).length;
-  const names = todo.slice(0, 4).map((x) => `${x.urgent ? '⚡' : ''}${esc(x.name)}`).join(', ') + (todo.length > 4 ? ` и ещё ${todo.length - 4}` : '');
-  return `<button class="shop-card" data-action="go" data-to="shop">
-    <span class="em">🛒</span>
-    <span class="t"><b>Купить · ${todo.length}${fresh ? ` <span class="badge">+${fresh} от ${esc(store.personName(store.partner()))}</span>` : ''}</b><small>${names}</small></span>
-    <span class="rc-go">›</span></button>`;
+  return shopTodo().filter((x) => x.who !== store.me() && x.createdAt > lastSeen).length;
 }

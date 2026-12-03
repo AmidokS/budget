@@ -7,7 +7,7 @@ import { savedReview } from './ai.js';
 import { donut, bars, dayBars } from './charts.js';
 import { insights } from './insights.js';
 import { splitCard } from './plan-views.js';
-import { hasRecap } from './recap.js';
+import { hasRecap, recapCard, yearRecapCard } from './recap.js';
 import { esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, pct, monthShort, parseDate, today, plural } from './utils.js';
 import { calendarView, yearView } from './views-more.js';
 import { leaks, SMALL } from './flow.js';
@@ -98,6 +98,7 @@ function analyticsMonth(modeChips) {
     ${pageSeg('analytics')}
     ${monthNav('итоги месяца')}
     <div class="chips scroll">${typeChip('expense', 'Расходы')}${typeChip('income', 'Доходы')}<span class="chip-sep"></span>${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}<span class="chip-sep"></span>${modeChips}</div>
+    ${isCurrent ? yearRecapCard() + recapCard() : ''}
     ${cats.length ? card('', '', `
       <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 210, stroke: 20 })}</div>
       <div>${cats.map((c) => {
@@ -111,6 +112,7 @@ function analyticsMonth(modeChips) {
     ${type === 'expense' ? leaksCard(month, filt(prevMonth), isCurrent ? Math.min(Number(today().slice(8, 10)), dim) : dim, prevLabel) : ''}
     ${type === 'expense' && scopeF === 'all' ? splitCard(ui.month) : ''}
     ${recapBtn}
+    ${isCurrent ? smokeCard() : ''}
     ${aiCard()}
     ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
     ${cats.length ? card('По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1, mk: ui.month })) : ''}
@@ -118,6 +120,15 @@ function analyticsMonth(modeChips) {
       ${bars(series.map((s) => ({ label: monthShort(s.k), values: [s.income, s.expense] })), [{ color: 'var(--income)', name: 'Доходы' }, { color: 'var(--accent)', name: 'Расходы' }], { active: 5 })}
       <div class="row gap" style="justify-content:center"><span class="legend-dot"><i class="dot" style="background:var(--income)"></i>доходы</span><span class="legend-dot"><i class="dot" style="background:var(--accent)"></i>расходы</span></div>`)}
   </div>`;
+}
+
+/** «Без сигарет»: сколько дней и сколько денег не ушло на сигареты (настраивается в Настройках). */
+function smokeCard() {
+  const sm = store.smokeStats();
+  if (!sm) return '';
+  return card('', '', `<button class="item" data-action="go" data-to="settings/general">
+    <span class="em">🚭</span><span class="t"><b>Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')}</b><small>столько не ушло на сигареты</small></span>
+    <span class="v num pos">+${money(sm.saved, { compact: true })}</span></button>`, { tight: true });
 }
 
 /** «Куда утекло»: мелочи до 30 zł и сколько это в год, где тратим чаще всего, самый дорогой день недели. */

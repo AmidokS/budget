@@ -92,6 +92,9 @@ function render() {
     b.classList.toggle('alias', alias);
     if (exact) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+  // второй человек добавил покупки — точка на «Доме», пока не заглянули в список
+  const fresh = page === 'shop' && !sub ? 0 : shop.freshFromPartner();
+  document.querySelector('.tabbar [data-tab="shop"]')?.classList.toggle('has-new', fresh > 0);
 
   if (focusId) {
     const el = document.getElementById(focusId);
