@@ -5,7 +5,7 @@
 import * as store from './store.js';
 import { ui, openSheet, closeSheet, toast, haptic, icon } from './ui.js';
 import { celebrate } from './fx.js';
-import { card, bar, heroNum } from './view-kit.js';
+import { card, bar, heroNum, moneyTabs } from './view-kit.js';
 import * as plan from './plan.js';
 import { salaryPlanFor } from './path.js';
 import { salaryMoves, pendingMoves } from './flow.js';
@@ -17,7 +17,6 @@ import { esc, money, inputValue, parseAmount, toBase, today, addDays, parseDate,
 
 const short = (n) => money(n, { compact: true });
 const num1 = (x) => String(x).replace('.', ',');
-const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 
 // ---------- Отложить «подумать» (правило 48 часов) ----------
 
@@ -453,7 +452,7 @@ export function weekView() {
   const range = start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))}–${shortDate(end)}` : `${shortDate(start)} – ${shortDate(end)}`;
 
   return `<div class="view">
-    ${back('money', '☕ Денежное свидание')}
+    ${moneyTabs('money/week')}
     <div class="navhead">
       <button class="icon-btn" data-action="weekShift" data-d="-7" aria-label="Прошлая неделя">${icon('left')}</button>
       <div class="label"><b>${esc(range)}</b><small>${isCurrent ? 'эта неделя' : start === addDays(plan.weekStart(), -7) ? 'прошлая неделя' : 'неделя'}</small></div>

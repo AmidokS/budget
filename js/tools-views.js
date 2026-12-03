@@ -2,9 +2,9 @@
 // и «Что если» (#/money/whatif): ползунки — когда без долгов и сколько свободно в месяц. Расчёты — в path.js.
 
 import * as store from './store.js';
-import { openSheet, closeSheet, toast, haptic, icon } from './ui.js';
+import { openSheet, closeSheet, toast, haptic } from './ui.js';
 import { celebrate } from './fx.js';
-import { bar } from './view-kit.js';
+import { bar, moneyTabs } from './view-kit.js';
 import { todayAllowance, monthClose, whatIf, whatIfBase, monthName, monthGen, monthWhen } from './path.js';
 import { debtPlan, activeDebts, payFromOf, payDebt, debtIcon } from './debts.js';
 import { cushionGoal } from './plan.js';
@@ -14,7 +14,6 @@ import { esc, money, today, addDays, monthKey, shiftMonth, inputValue, plural } 
 
 const short = (n) => money(n, { compact: true });
 const signed = (n) => (n < 0 ? `−${short(-n)}` : short(n));
-const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 
 // ---------- Сегодня на общее ----------
 
@@ -165,7 +164,7 @@ export function whatIfView() {
   if (!wi) wi = { extra: b.extra, shared: b.shared, pockets: { ...b.pockets } };
   const changed = sliders(b).some((x) => getV(x.k) !== x.now);
   return `<div class="view">
-    ${back('money', '🔮 Что если')}
+    ${moneyTabs('money/whatif')}
     <p class="small muted">Подвигайте ползунки — сразу видно, когда закроете долги и сколько остаётся в месяц. Настройки не меняются, пока не нажмёте «Сделать планом».</p>
     <div class="card wi-card">${sliders(b).map((x) => `<label class="wi-row">
       <span class="row between"><span>${x.label}</span><b class="num" data-wi-val="${x.k}">${short(getV(x.k))}</b></span>

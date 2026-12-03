@@ -16,8 +16,8 @@ import { leaks, SMALL } from './flow.js';
 
 /** «История» = операции + анализ (одна вкладка внизу, переключатель сверху). */
 const pageSeg = (cur) => `<div class="seg full">
-  <button data-action="go" data-to="ops" class="${cur === 'ops' ? 'on' : ''}">Операции</button>
-  <button data-action="go" data-to="analytics" class="${cur === 'analytics' ? 'on' : ''}">Анализ</button></div>`;
+  <button data-action="subTab" data-to="ops" class="${cur === 'ops' ? 'on' : ''}">Операции</button>
+  <button data-action="subTab" data-to="analytics" class="${cur === 'analytics' ? 'on' : ''}">Анализ</button></div>`;
 
 export function opsView() {
   const f = ui.filters;

@@ -3,7 +3,7 @@
 
 import * as store from './store.js';
 import { icon } from './ui.js';
-import { card, bar, heroNum, empty } from './view-kit.js';
+import { card, bar, heroNum, empty, moneyTabs } from './view-kit.js';
 import { lineChart } from './charts.js';
 import { debts, debtPlan, debtTotals, compareStrategies, debtIcon, debtFrees, payFromOf } from './debts.js';
 import { fixedReview, freqText } from './flow.js';
@@ -14,7 +14,6 @@ import { esc, money, plural, shortDate, monthShort, shiftMonth } from './utils.j
 const short = (n) => money(n, { compact: true });
 /** «1–9 декабря» или «30 декабря – 2 января». */
 const dayRange = (a, b) => (a === b ? shortDate(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${shortDate(b)}` : `${shortDate(a)} – ${shortDate(b)}`);
-const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 const actionAttrs = (a) => `data-action="${a.action}"${a.id ? ` data-id="${esc(a.id)}"` : ''}${a.to ? ` data-to="${esc(a.to)}"` : ''}`;
 const nowBlock = (now) => `<div class="path-now"><div class="t"><b>${esc(now.text)}</b>${now.sub ? `<small>${esc(now.sub)}</small>` : ''}</div>
   ${now.btn ? `<button class="btn ${now.done ? 'ghost' : 'primary'} sm" ${actionAttrs(now)}>${esc(now.btn)}</button>` : ''}</div>`;
@@ -58,13 +57,13 @@ export function debtsView() {
   const cur = strategies.find((x) => x.v === s.debtStrategy);
 
   if (!all.length) {
-    return `<div class="view">${back('money', '⛓️ Долги')}
+    return `<div class="view">${moneyTabs('money/debts')}
       <div class="pay-block"><b>Запишите все долги — даже неудобные</b>
         <span class="small dim">Банк, карта, рассрочка, деньги родным, неоплаченный ремонт. Когда всё перед глазами, появляется план и дата, когда вы будете свободны.</span>
         <button class="btn primary" data-action="newLoan">+ Добавить долг</button></div></div>`;
   }
   return `<div class="view">
-    ${back('money', '⛓️ Долги')}
+    ${moneyTabs('money/debts')}
     <div class="hero">
       <div class="hero-lbl">${open.length ? 'Осталось отдать' : 'Все долги закрыты 🎉'}</div>
       ${heroNum(dt.left)}
@@ -121,7 +120,7 @@ export function pathView() {
   const now = pathNow(st);
   const idx = st.steps.findIndex((x) => x.key === st.current);
   return `<div class="view">
-    ${back('money', '🧭 Наш путь')}
+    ${moneyTabs('money/path')}
     <p class="lead">Четыре шага от жизни в долг к спокойствию. Идите по порядку — на каждом шаге приложение подскажет, сколько и куда.</p>
     ${st.steps.map((x, i) => {
       const cls = x.key === st.current ? 'cur' : x.done ? 'done' : i > idx ? 'later' : '';
@@ -172,13 +171,13 @@ export function fixedView() {
         ${f.total && !i.personal ? bar(i.pm, f.total, { thin: true }) : ''}</span>
       <span class="v num">${short(i.pm)}<small>в месяц</small></span></button>`;
   if (!f.items.length) {
-    return `<div class="view">${back('money/budget', '📌 Обязательные платежи')}
+    return `<div class="view">${moneyTabs('money/fixed')}
       ${empty('📌', 'Пока нет регулярных платежей', 'Добавьте аренду (в том числе машины — раз в 2 недели), связь, интернет, подписки и платежи по кредитам — и здесь будет видно, сколько они съедают в месяц и в год.')}
       <button class="btn primary full" data-action="newRec">${icon('plus')} Добавить платёж</button></div>`;
   }
   const over = f.share != null && f.share > 0.5;
   return `<div class="view">
-    ${back('money/budget', '📌 Обязательные платежи')}
+    ${moneyTabs('money/fixed')}
     <div class="hero">
       <div class="hero-lbl">Обязательные в среднем в месяц</div>
       ${heroNum(f.total)}
@@ -205,7 +204,7 @@ export function budgetView() {
   const u = untilPayday();
   const s = store.shared();
   return `<div class="view">
-    ${back('money', '📋 Бюджет месяца')}
+    ${moneyTabs('money/budget')}
     ${u ? `<div class="hero">
       <div class="hero-lbl">До зарплаты ${u.days} ${plural(u.days, 'день', 'дня', 'дней')} · ${esc(u.next.label.replace(/^Зарплата · /, ''))}, ${shortDate(u.next.date)}</div>
       ${heroNum(Math.max(0, u.perDay), u.free < 0 ? 'neg' : '')}

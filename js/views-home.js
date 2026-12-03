@@ -54,7 +54,6 @@ function homeMe(meId) {
     </div>
     <div class="chips scroll">
       <button class="chip ${ps.balance <= 0 ? 'warn' : ''}" data-action="pocketTopup"><span class="dot"></span>🎈 Пополнить из котла</button>
-      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🏠 Покупки, меню, дела</button>'}
       ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button>` : ''}
       <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
@@ -144,7 +143,6 @@ function homeCommon() {
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
       <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
-      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🏠 Покупки, меню, дела</button>'}
     </div>
     ${todayCard()}
     ${salaryMovesCard()}

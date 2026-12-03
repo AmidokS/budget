@@ -5,7 +5,7 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { ui, openSheet, closeSheet, toast, haptic, confirmDialog } from './ui.js';
 import { celebrate } from './fx.js';
-import { card, bar } from './view-kit.js';
+import { card, bar, moneyTabs } from './view-kit.js';
 import { transactionSheet, formKit } from './forms.js';
 import { esc, money, inputValue, currencySign, today, parseDate, shortDate, monthKey, plural, toISODate } from './utils.js';
 import { workTime } from './plan.js';
@@ -163,6 +163,7 @@ export function wishesView() {
   }[tab];
 
   return `<div class="view">
+    ${moneyTabs('wishes')}
     ${segHtml}
     ${hero}
     ${tab !== 'partner' ? `<button class="btn primary full" data-action="newWish">+ ${tab === 'common' ? 'Общее желание' : 'Желание'}</button>` : ''}

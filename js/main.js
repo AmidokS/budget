@@ -67,7 +67,7 @@ function render() {
     case 'wishes': html = wishesView(); break;
     case 'shop': html = sub === 'menu' ? houseViews.menuView() : sub === 'tasks' ? houseViews.tasksView() : sub === 'pantry' ? pantryViews.pantryView() : shop.shopView(); break;
     case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
-      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : sub === 'whatif' ? tools.whatIfView() : moneyView(); break;
+      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : sub === 'whatif' ? tools.whatIfView() : moneyView(sub); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
@@ -81,8 +81,11 @@ function render() {
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
 
-  // На телефоне «Анализ» живёт в «Истории», «Покупки» — на главной; на компьютере у них свои пункты бокового меню
-  const parent = { analytics: 'ops', shop: 'home' }[page];
+  // «Анализ» — вкладка «Истории», «Желания» — вкладка «Денег» (на компьютере у «Анализа» свой пункт меню)
+  const parent = { analytics: 'ops', wishes: 'money' }[page];
+  // строка вкладок раздела: выбранная — на виду
+  const sn = view.querySelector('.subnav'), on = sn?.querySelector('.on');
+  if (on && sn.scrollWidth > sn.clientWidth) sn.scrollLeft = on.offsetLeft - (sn.clientWidth - on.offsetWidth) / 2;
   document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
     const exact = b.dataset.tab === page, alias = b.dataset.tab === parent;
     b.classList.toggle('on', exact || alias);
@@ -283,7 +286,7 @@ registerActions({
   currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
   setMe: ({ id }) => { store.setLocal('me', id); toast(`Этот телефон — ${store.personName(id)}`, { type: 'success' }); },
   homeScope: ({ v }) => { ui.homeScope = v; render(); },
-  moneyTab: ({ v }) => { ui.moneyTab = v; render(); window.scrollTo(0, 0); },
+  moneyTab: ({ v }) => { nav.replace = true; location.replace(v === 'plans' ? '#/money/plans' : '#/money'); },
   analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
   noop: () => {},
   analyticsMode: ({ v }) => { ui.analyticsMode = v; render(); },
@@ -303,6 +306,7 @@ registerActions({
   shopToExpense: () => shop.doneToExpense(),
   shopAdd: () => shop.quickAddSheet(),
   // Дом: покупки / меню / дела — переключатель не копит историю («Назад» ведёт туда, откуда пришли в раздел)
+  subTab: ({ to }) => { nav.replace = true; location.replace('#/' + to); },
   houseTab: ({ v }) => { nav.replace = true; location.replace('#/shop' + (v ? '/' + v : '')); },
   menuWeek: ({ d }) => { houseViews.menuWeek(d); render(); },
   mealAdd: ({ date }) => houseViews.mealAddSheet(date),

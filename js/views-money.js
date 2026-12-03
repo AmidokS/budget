@@ -2,7 +2,7 @@
 
 import * as store from './store.js';
 import { ui } from './ui.js';
-import { heroNum, bar, card } from './view-kit.js';
+import { heroNum, bar, card, moneyTabs } from './view-kit.js';
 import { lineChart } from './charts.js';
 import { cushionCard, envelopesCard, goalHint } from './plan-views.js';
 import { goalKind, netWorthSeries } from './plan.js';
@@ -12,12 +12,9 @@ import { debtRow } from './path-views.js';
 
 // ---------- Деньги: кошельки, кредиты, цели ----------
 
-export function moneyView() {
-  const tab = ui.moneyTab || 'accounts';
-  const seg = `<div class="seg full" role="tablist">
-    <button data-action="moneyTab" data-v="accounts" class="${tab === 'accounts' ? 'on' : ''}">Счета</button>
-    <button data-action="moneyTab" data-v="plans" class="${tab === 'plans' ? 'on' : ''}">Планы</button></div>`;
-  return `<div class="view">${seg}${tab === 'plans' ? moneyPlans() : moneyAccounts()}</div>`;
+export function moneyView(sub = '') {
+  const plans = sub === 'plans';
+  return `<div class="view">${moneyTabs(plans ? 'money/plans' : 'money')}${plans ? moneyPlans() : moneyAccounts()}</div>`;
 }
 
 /** «Счета»: капитал, кошельки, карманные, кредиты, подписки. */
@@ -62,16 +59,7 @@ function moneyAccounts() {
 function moneyPlans() {
   const goals = store.goals().filter((g) => goalKind(g) === 'goal');
   return `
-    <div class="chips scroll">
-      <button class="chip" data-action="go" data-to="money/path">🧭 Наш путь</button>
-      <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
-      <button class="chip" data-action="go" data-to="money/debts">⛓️ Долги</button>
-      <button class="chip" data-action="go" data-to="money/fixed">📌 Обязательные</button>
-      <button class="chip" data-action="go" data-to="money/income">💰 Доходы</button>
-      <button class="chip" data-action="go" data-to="money/whatif">🔮 Что если</button>
-      <button class="chip" data-action="go" data-to="money/week">☕ Денежное свидание</button>
-      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
-    </div>
+    <div class="chips scroll"><button class="chip" data-action="canBuy">🤔 Можно ли купить?</button></div>
     ${forecastCard()}
     ${cushionCard()}
     ${envelopesCard()}

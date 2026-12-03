@@ -15,7 +15,7 @@ export function topbar(page, syncCls) {
     const d = new Date();
     return `<div class="hello">${WEEKDAYS_SHORT[d.getDay()]}, ${d.getDate()} ${monthGen(d.getMonth())}<b>Привет, ${esc(meP?.name || '')}</b></div>${avatar}`;
   }
-  const titles = { ops: 'История', wishes: 'Желания', shop: 'Дом', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
+  const titles = { ops: 'История', wishes: 'Деньги', shop: 'Дом', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
   return `<h1 class="topbar-title">${titles[page] || ''}</h1>${avatar}`;
 }
 
@@ -109,6 +109,12 @@ export function groupByDay(txs) {
 /** Переключатель раздела «Дом»: покупки, запасы, меню на неделю, дела. */
 export const houseTabs = (sub = '') => `<div class="seg full house-tabs" role="tablist">${[['', 'Покупки'], ['pantry', 'Запасы'], ['menu', 'Меню'], ['tasks', 'Дела']]
   .map(([v, label]) => `<button data-action="houseTab" data-v="${v}" class="${sub === v ? 'on' : ''}" ${sub === v ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</div>`;
+
+/** Вкладки раздела «Деньги»: все экраны в одну строку (прокручивается), переход — без новой записи в истории. */
+export const MONEY_TABS = [['money', 'Счета'], ['money/plans', 'Планы'], ['money/budget', 'Бюджет'], ['money/debts', 'Долги'], ['money/income', 'Доходы'],
+  ['money/fixed', 'Обязательные'], ['wishes', 'Желания'], ['money/path', 'Наш путь'], ['money/whatif', 'Что если'], ['money/week', 'Свидание']];
+export const moneyTabs = (cur = 'money') => `<nav class="subnav" aria-label="Деньги">${MONEY_TABS
+  .map(([to, label]) => `<button data-action="subTab" data-to="${to}" class="${cur === to ? 'on' : ''}" ${cur === to ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
 
 export const empty = (emoji, title, text, btn = '') => `<div class="empty"><span class="em">${emoji}</span><h3>${title}</h3><p>${text}</p>${btn}</div>`;
 

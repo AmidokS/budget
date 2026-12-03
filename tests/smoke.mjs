@@ -125,7 +125,7 @@ const click = (sel) => page.evaluate((s) => { const el = document.querySelector(
 await visit('#/home', 'Главная · Я');
 await visit('#/home', 'Главная · Общее', () => click('[data-action="homeScope"][data-v="common"], [data-action="homeScope"]:not(.on)'));
 await visit('#/money', 'Деньги · Счета');
-await visit('#/money', 'Деньги · Планы', () => click('[data-action="moneyTab"][data-v="plans"]'));
+await visit('#/money/plans', 'Деньги · Планы');
 await visit('#/money/week', 'Денежное свидание');
 await visit('#/money/forecast', 'Прогноз');
 await visit('#/money/path', 'Наш путь');
@@ -300,6 +300,21 @@ ok('Дом: переключатель «Покупки / Меню / Дела» 
   history.back(); await wait();
   return there === '#/shop/tasks' && location.hash === '#/money';
 }));
+ok('Навигация: внизу Главная · Деньги · Дом · История; в «Деньгах» все экраны — вкладками сверху, «Назад» — туда, откуда пришли', await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  const shown = [...document.querySelectorAll('.tabbar [data-tab]')].filter((b) => b.offsetParent).map((b) => b.dataset.tab).join(',');
+  location.hash = '#/home'; await wait();
+  location.hash = '#/money'; await wait();
+  const { MONEY_TABS } = await import('/js/view-kit.js');
+  let all = true;
+  for (const [to] of MONEY_TABS) {
+    document.querySelector(`#view .subnav [data-to="${to}"]`)?.click(); await wait(250);
+    all &&= location.hash === '#/' + to && !!document.querySelector(`#view .subnav [data-to="${to}"].on`)
+      && document.querySelector('.tabbar [data-tab="money"]').classList.contains('on');
+  }
+  history.back(); await wait();
+  return shown === 'home,money,shop,ops' && all && location.hash === '#/home';
+}));
 for (const sub of ['', 'family', 'money', 'categories', 'budgets', 'recurring', 'import', 'backups', 'general']) {
   await visit(`#/settings${sub ? '/' + sub : ''}`, `Настройки${sub ? ' · ' + sub : ''}`);
 }
@@ -361,7 +376,7 @@ async function sheets(hash, name, before) {
 }
 await sheets('#/home', 'Главная');
 await sheets('#/money', 'Деньги · Счета');
-await sheets('#/money', 'Деньги · Планы', () => click('[data-action="moneyTab"][data-v="plans"]'));
+await sheets('#/money/plans', 'Деньги · Планы');
 await sheets('#/money/path', 'Наш путь');
 await sheets('#/money/debts', 'Долги');
 await sheets('#/money/budget', 'Бюджет месяца');
