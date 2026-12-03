@@ -266,6 +266,22 @@ ok('Дела: по очереди — «сделано» переносит ср
   const after = store.get('shared', x.id);
   return onHome && late && after.due === addDays(today(), 7) && after.turn === 'lera';
 }));
+ok('Готовые дела: «Изменить список» → ✕ убирает дело, «Вернуть убранные» возвращает; «+ Своё дело» открывает новое', await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  const house = await import('/js/house.js');
+  const n0 = house.taskTemplates().length;
+  document.querySelector('#view [data-action="taskTemplates"]')?.click(); await wait();
+  document.querySelector('[data-edit]')?.click(); await wait(100);
+  document.querySelector('[data-del="0"]')?.click(); await wait(100);
+  const removed = house.taskTemplates().length === n0 - 1;
+  document.querySelector('[data-restore]')?.click(); await wait(100);
+  const back = house.taskTemplates().length === n0;
+  document.querySelector('[data-edit]')?.click(); await wait(100);
+  document.querySelector('[data-own]')?.click(); await wait(500);
+  const own = /Новое дело/.test(document.body.innerText) && !!document.querySelector('input[name="toTpl"]');
+  (await import('/js/ui.js')).closeSheet(true); await wait();
+  return removed && back && own;
+}));
 ok('Дом: переключатель «Покупки / Меню / Дела» не копит историю — «Назад» ведёт туда, откуда пришли', await page.evaluate(async () => {
   const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
   location.hash = '#/money'; await wait();

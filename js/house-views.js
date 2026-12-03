@@ -245,7 +245,7 @@ export function tasksView() {
   if (!open.length && !done.length) {
     return `<div class="view">${head}
       ${empty('✅', 'Дела и сроки', 'Уборка по очереди, постельное бельё, фильтр для воды, цветы — приложение напомнит, когда пора, и покажет, чья очередь. Можно добавить и своё дело со сроком.',
-        '<button class="btn primary" data-action="taskTemplates">Выбрать из готовых</button>')}</div>`;
+        '<div class="row gap" style="justify-content:center"><button class="btn primary" data-action="taskEdit">+ Своё дело</button><button class="btn ghost" data-action="taskTemplates">📋 Из готовых</button></div>')}</div>`;
   }
   const by = { overdue: [], today: [], soon: [], later: [] };
   for (const x of open) by[house.taskState(x).state].push(x);
@@ -254,7 +254,7 @@ export function tasksView() {
     ${group('overdue', '⏰ Просрочено')}${group('today', 'Сегодня')}${group('soon', 'Скоро')}${group('later', 'Потом')}
     ${done.length ? card('Сделано', '', done.map((x) => `<div class="shop-row done"><button class="shop-check" data-action="taskUndo" data-id="${x.id}" aria-label="Вернуть: ${esc(x.name)}">✓</button>
       <span class="shop-name"><b>${esc(x.icon)} ${esc(x.name)}</b><small>${esc(store.personName(x.lastBy))}, ${shortDate(x.doneAt)}</small></span></div>`).join(''), { tight: true }) : ''}
-    <p class="hint">💡 Нажмите на кружок — дело сделано, следующий срок посчитается сам${store.shared().people.length > 1 ? ', а очередь перейдёт ко второму' : ''}. Напоминания на телефоне — в Настройках → Уведомления.</p>
+    <p class="hint">💡 Нажмите на название — изменить или удалить (🗑 внизу). Нажмите на кружок — дело сделано, следующий срок посчитается сам${store.shared().people.length > 1 ? ', а очередь перейдёт ко второму' : ''}. Напоминания на телефоне — в Настройках → Уведомления.</p>
   </div>`;
 }
 
@@ -295,20 +295,49 @@ function docRenewSheet(x) {
 
 export function taskUndo(id) { house.undoTask(id); haptic(); }
 
-/** Готовые дела по дому. */
-export function templatesSheet() {
+/** Готовые дела: выбрать в одно касание, добавить своё, убрать ненужные («✏️ Изменить список»). */
+export function templatesSheet(editing = false) {
   const have = new Set(house.openTasks().map((x) => x.name.toLowerCase()));
   openSheet({
     title: '📋 Готовые дела',
-    body: `<div class="chips">${house.TASK_TEMPLATES.map((x, i) => `<button class="chip" data-tpl="${i}" ${have.has(x.name.toLowerCase()) ? 'disabled' : ''}>${x.icon} ${x.name}${have.has(x.name.toLowerCase()) ? ' ✓' : ''}</button>`).join('')}</div>
-      <p class="hint">Нажмите — откроется с готовыми настройками: поправьте срок и кто делает.</p>`,
+    body: '<div id="tplBox"></div>',
     onMount(body) {
-      body.addEventListener('click', (e) => {
-        const i = e.target.closest('[data-tpl]')?.dataset.tpl;
-        if (i == null) return;
-        closeSheet(true);
-        const tpl = house.TASK_TEMPLATES[Number(i)];
-        taskSheet(null, { ...tpl, due: tpl.askDate ? '' : today() });
+      const box = body.querySelector('#tplBox');
+      let list = [];
+      const render = () => {
+        list = house.taskTemplates();
+        const hid = house.hiddenTemplates();
+        const chip = (x, i) => {
+          if (editing) return `<button class="chip tpl-x" data-del="${i}" aria-label="Убрать: ${esc(x.name)}">${esc(x.icon)} ${esc(x.name)} <b class="tpl-del">✕</b></button>`;
+          const got = have.has(x.name.toLowerCase());
+          return `<button class="chip" data-tpl="${i}" ${got ? 'disabled' : ''}>${esc(x.icon)} ${esc(x.name)}${got ? ' ✓' : ''}</button>`;
+        };
+        box.innerHTML = `<div class="chips">${editing ? '' : '<button class="chip on" data-own>+ Своё дело</button>'}${list.map(chip).join('')}</div>
+          ${editing && !list.length ? '<p class="hint">Список пуст.</p>' : ''}
+          <p class="hint">${editing ? 'Нажмите на ✕ — дело уберётся из этого списка. Уже добавленные дела это не трогает.'
+            : 'Нажмите — откроется с готовыми настройками: поправьте срок и кто делает. Нет нужного — «+ Своё дело».'}</p>
+          <div class="row gap" style="margin-top:6px"><button type="button" class="btn ghost grow" data-edit>${editing ? 'Готово' : '✏️ Изменить список'}</button>
+            ${editing && hid ? `<button type="button" class="btn ghost grow" data-restore>↺ Вернуть убранные · ${hid}</button>` : ''}</div>`;
+      };
+      render();
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-edit')) { editing = !editing; render(); return; }
+        if (b.hasAttribute('data-restore')) { house.restoreTemplates(); render(); toast('Готовые дела вернулись', { type: 'success' }); return; }
+        if (b.dataset.del != null) {
+          const t = list[Number(b.dataset.del)];
+          const undo = house.removeTemplate(t);
+          haptic(); render();
+          toast(`Убрано из готовых: ${t.name}`, { action: 'Вернуть', onAction: () => { undo(); render(); }, timeout: 5000 });
+          return;
+        }
+        if (b.hasAttribute('data-own')) { closeSheet(true); taskSheet(); return; }
+        if (b.dataset.tpl != null) {
+          const { id, kind, createdAt, ...tpl } = list[Number(b.dataset.tpl)];
+          closeSheet(true);
+          taskSheet(null, { ...tpl, due: tpl.askDate ? '' : today(), fromTpl: true });
+        }
       });
     },
   });
@@ -335,6 +364,7 @@ export function taskSheet(id, preset = {}) {
       <label class="field"><span class="label">Напомнить заранее, за сколько дней</span><input class="input num" name="warn" inputmode="numeric" value="${v.warn || ''}" placeholder="не нужно — в сам день"></label>
       <label class="switch-row" id="tFromDue" ${repeat ? '' : 'hidden'}><input type="checkbox" name="fromDue" ${v.fromDue ? 'checked' : ''}><span>Считать от срока, а не от дня, когда сделали<small class="dim" style="display:block;font-weight:500">для страховки, техосмотра — у них своя дата каждый год</small></span></label>
       <label class="field" style="margin-top:14px"><span class="label">Заметка</span><input class="input" name="note" maxlength="300" value="${esc(v.note || '')}" placeholder="номер полиса, где купить фильтр…"></label>
+      ${!x && !v.fromTpl ? `<label class="switch-row"><input type="checkbox" name="toTpl"><span>Добавить в «Готовые»<small class="dim" style="display:block;font-weight:500">чтобы потом выбрать в одно касание</small></span></label>` : ''}
       ${actions(!!x, x ? 'Сохранить' : 'Добавить', 'tDel')}
     </form>`,
     onMount(body) {
@@ -357,6 +387,7 @@ export function taskSheet(id, preset = {}) {
           id: x?.id, name: form.name.value, icon: radioValue(form, 'icon'), every: r ? form.every.value : 0, unit: r ? radioValue(form, 'unit') : '',
           due: form.due.value, who: people.length > 1 ? radioValue(form, 'who') || '' : '', warn: form.warn.value, fromDue: r && form.fromDue.checked, note: form.note.value,
         });
+        if (form.toTpl?.checked) house.saveTemplate(saved);
         closeSheet();
         toast(x ? 'Сохранено' : `Добавлено: ${when(saved.due)}`, { type: 'success' });
       });

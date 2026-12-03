@@ -849,6 +849,8 @@ textarea.input { height: auto; min-height: 96px; padding: 14px 16px; line-height
 
 /* ---------- Покупки по отделам и запасы ---------- */
 .house-tabs button { padding: 8px 2px; font-size: 14px; }
+.chip .tpl-del { color: var(--error); font-size: 13px; margin-left: 2px; }
+.chip.tpl-x { border-color: rgba(255, 107, 94, .35); }
 .shop-sec { padding: 14px 18px 2px; font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--text3); }
 .shop-sec + .shop-row { border-top: 0; }
 .shop-qty { margin-left: 4px; padding: 1px 8px; border-radius: 99px; background: var(--card-hi); color: var(--text2); font-size: 13px; font-weight: 650; white-space: nowrap; }

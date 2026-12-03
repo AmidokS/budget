@@ -10,7 +10,7 @@ import { today, addDays } from '../js/utils.js';
 store.load();
 
 beforeEach(() => {
-  for (const x of store.list('shared')) if (['dish', 'meal', 'task', 'shop'].includes(x.kind)) store.remove('shared', x.id);
+  for (const x of store.list('shared')) if (['dish', 'meal', 'task', 'shop', 'tasktpl'].includes(x.kind)) store.remove('shared', x.id);
   store.remove('shared', 'main');
 });
 
@@ -122,4 +122,29 @@ test('напоминания: в день дела утром и заранее 
   assert.ok(!r.some((x) => x.title.includes('Цветы')));
   assert.equal(r.filter((x) => x.title.includes('Паспорт')).length, 1);
   assert.equal(r.filter((x) => x.title.includes('Права')).length, 2);
+});
+
+test('готовые дела: своё добавляется один раз, ненужное убирается и возвращается', () => {
+  const n0 = house.taskTemplates().length;
+  assert.equal(n0, house.TASK_TEMPLATES.length);
+  const own = house.saveTemplate({ name: 'Вынести мусор', icon: '🗑️', every: 2, unit: 'day', who: 'turns' });
+  assert.ok(own.id.startsWith('tpl_'));
+  assert.equal(house.saveTemplate({ name: 'вынести мусор ' }), null, 'второй раз не добавляется');
+  assert.equal(house.taskTemplates().length, n0 + 1);
+  assert.equal(house.taskTemplates().at(-1).who, 'turns');
+  // встроенное убрали — пропало из списка; «Вернуть» — снова есть
+  const undo = house.removeTemplate(house.TASK_TEMPLATES[0]);
+  assert.ok(!house.taskTemplates().some((t) => t.name === house.TASK_TEMPLATES[0].name));
+  assert.equal(house.hiddenTemplates(), 1);
+  undo();
+  assert.equal(house.hiddenTemplates(), 0);
+  house.removeTemplate(house.TASK_TEMPLATES[1]);
+  house.removeTemplate(own);
+  assert.equal(house.taskTemplates().length, n0 - 1);
+  house.restoreTemplates();
+  assert.equal(house.taskTemplates().length, n0);
+  // убранное встроенное, добавленное заново как своё, — снова в списке
+  house.removeTemplate(house.TASK_TEMPLATES[2]);
+  house.saveTemplate({ name: house.TASK_TEMPLATES[2].name });
+  assert.equal(house.taskTemplates().length, n0);
 });

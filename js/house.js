@@ -204,3 +204,39 @@ export const TASK_TEMPLATES = [
   { group: 'home', name: 'Почистить стиральную машину', icon: '🫧', every: 1, unit: 'month' },
   { group: 'home', name: 'Поменять фильтр для воды', icon: '💧', every: 2, unit: 'month' },
 ];
+
+// Свои готовые дела и убранные из списка — в shared с id tpl_… (kind 'tasktpl'): у обоих одинаково.
+const tplItems = () => store.list('shared').filter((x) => x.kind === 'tasktpl');
+const low = (s) => String(s || '').trim().toLowerCase();
+
+/** Список «Готовых дел»: встроенные (кроме убранных) и свои. */
+export function taskTemplates() {
+  const items = tplItems();
+  const hidden = new Set(items.filter((x) => x.hidden).map((x) => low(x.name)));
+  const own = items.filter((x) => !x.hidden).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  return [...TASK_TEMPLATES.filter((t) => !hidden.has(low(t.name))), ...own];
+}
+/** Сколько встроенных убрано (чтобы предложить вернуть). */
+export const hiddenTemplates = () => tplItems().filter((x) => x.hidden).length;
+
+/** Сохранить своё дело в «Готовые» (если такого ещё нет). */
+export function saveTemplate(d) {
+  const name = String(d.name || '').trim().slice(0, 60);
+  if (!name || taskTemplates().some((t) => low(t.name) === low(name))) return null;
+  for (const x of tplItems()) if (x.hidden && low(x.name) === low(name)) store.remove('shared', x.id);
+  if (TASK_TEMPLATES.some((t) => low(t.name) === low(name))) return name;
+  return store.put('shared', {
+    id: 'tpl_' + uid(), kind: 'tasktpl', name, icon: d.icon || '✅', every: Number(d.every) || 0, unit: d.unit || '',
+    who: d.who || '', warn: Number(d.warn) || 0, fromDue: !!d.fromDue, note: String(d.note || '').slice(0, 300), createdAt: Date.now(),
+  });
+}
+
+/** Убрать из «Готовых»: своё — удалить, встроенное — запомнить, что убрано. Возвращает, как вернуть. */
+export function removeTemplate(t) {
+  if (t.id) { store.remove('shared', t.id); return () => store.put('shared', { ...t }); }
+  const id = 'tpl_' + uid();
+  store.put('shared', { id, kind: 'tasktpl', hidden: true, name: t.name, createdAt: Date.now() });
+  return () => store.remove('shared', id);
+}
+/** Вернуть все убранные встроенные. */
+export function restoreTemplates() { for (const x of tplItems()) if (x.hidden) store.remove('shared', x.id); }
