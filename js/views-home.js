@@ -10,7 +10,7 @@ import { houseCard } from './house-views.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
 import { goalRow } from './views-money.js';
 import { pathCard, paydayVerdict, debtRow } from './path-views.js';
-import { untilPayday } from './path.js';
+import { untilPayday, monthName } from './path.js';
 import { todayCard, monthCloseCard } from './tools-views.js';
 import { expectedForWindow } from './work.js';
 
@@ -27,10 +27,6 @@ export function homeView() {
 }
 
 function homeMe(meId) {
-  const mk = monthKey();
-  const ps = store.pocketState(meId, mk);
-  const d = new Date();
-  const daysLeft = daysInMonth(mk) - d.getDate() + 1;
   const pd = store.payday(meId);
   const pdSum = pd ? expectedForWindow(meId, pd.from) : null;
   // повод уже виден в ленте «Ближайшее» — подсказку о нём здесь не повторяем
@@ -38,17 +34,7 @@ function homeMe(meId) {
   const myWallets = store.wallets().filter((w) => w.owner === meId);
 
   return `
-    <div class="hero">
-      <div class="hero-lbl">Мои карманные</div>
-      ${heroNum(ps.balance, ps.balance < 0 ? 'neg' : '')}
-      <div class="hero-sub">${ps.limit
-        ? `потрачено ${money(ps.spent, { compact: true })} из лимита ${money(ps.limit, { compact: true })}${ps.canSpend > 0 ? ` · можно ещё ${money(ps.canSpend, { compact: true })} (≈ ${money(ps.canSpend / daysLeft, { compact: true })} в день)` : ''}`
-        : `потрачено за месяц ${money(ps.spent, { compact: true })} · лимит не задан`}</div>
-      ${ps.limit && ps.spent > ps.limit ? `<div class="small neg" style="margin-top:4px">лимит превышен на ${money(ps.spent - ps.limit, { compact: true })}</div>`
-        : ps.balance <= 0 ? `<button class="plain small warn-t" style="margin-top:4px;text-align:left" data-action="pocketTopup">${ps.balance < 0 ? `на карманных минус ${money(-ps.balance, { compact: true })} — ` : 'карманные пустые — '}пополнить из котла ›</button>`
-        : ps.limit && ps.blockedBy === 'balance' && ps.limitLeft > ps.balance ? `<div class="small dim" style="margin-top:4px">до лимита не хватает ${money(ps.limitLeft - ps.balance, { compact: true })} на карманных</div>` : ''}
-      ${ps.limit ? bar(ps.spent, ps.limit) : ''}
-    </div>
+    ${pocketCard(meId)}
     ${pd?.now ? `<div class="chips scroll"><button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button></div>` : ''}
     ${todayCard()}
     ${salaryPlanCard(meId)}
@@ -61,6 +47,48 @@ function homeMe(meId) {
     ${insightCard(ins)}
     ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span><span class="t"><b>${esc(w.name)}</b>${w.kind === 'restricted' ? '<small>только покупки</small>' : ''}</span><span class="v num">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true }) : ''}`;
+}
+
+/** Карманные: сколько можно потратить до конца месяца, в каком темпе, сколько лежит и куда ушло. */
+function pocketCard(meId) {
+  const mk = monthKey();
+  const ps = store.pocketState(meId, mk);
+  const dim = daysInMonth(mk), day = new Date().getDate();
+  const daysLeft = dim - day + 1;
+  const can = Math.max(0, ps.canSpend);
+  const m = (v) => money(v, { compact: true });
+  const days = `${daysLeft} ${plural(daysLeft, 'день', 'дня', 'дней')}`;
+  // темп: сколько «положено» потратить к сегодняшнему дню при ровных тратах
+  const due = ps.limit ? (ps.limit * day) / dim : 0;
+  const pace = !ps.limit ? null : ps.spent > ps.limit ? { cls: 'neg', t: `лимит превышен на ${m(ps.spent - ps.limit)}` }
+    : ps.spent > due + 1 ? { cls: 'warn-t', t: `быстрее плана на ${m(ps.spent - due)}` }
+    : { cls: 'pos', t: ps.spent ? `в графике · запас ${m(due - ps.spent)}` : 'пока без трат' };
+  // почему «можно» меньше, чем осталось до лимита: на карманных лежит меньше
+  const short = ps.balance <= 0
+    ? `${ps.balance < 0 ? `На карманных минус ${m(-ps.balance)}` : 'На карманных пусто'} — тратить не из чего`
+    : ps.limit && ps.blockedBy === 'balance' && ps.limitLeft > ps.balance ? `До лимита ещё ${m(ps.limitLeft)}, а на карманных лежит ${m(ps.balance)}` : '';
+  const recent = store.inMonth(store.transactions(), mk)
+    .filter((t) => t.person === meId && t.type === 'expense' && store.scopeOf(t) === 'personal')
+    .sort((x, y) => y.date.localeCompare(x.date) || (y.createdAt || 0) - (x.createdAt || 0)).slice(0, 3);
+  const ago = (iso) => { const n = Math.round((parseDate(today()) - parseDate(iso)) / 864e5); return n === 0 ? 'сегодня' : n === 1 ? 'вчера' : shortDate(iso); };
+
+  return `<section class="pocket">
+    <div class="pk-head"><span>🎈 Мои карманные · ${monthName(mk)}</span></div>
+    <div class="pk-main">
+      <div><div class="pk-cap">${ps.limit ? 'можно потратить' : 'на карманных'}</div>${heroNum(ps.limit ? can : ps.balance, ps.balance < 0 ? 'neg' : '')}</div>
+      ${ps.limit && can > 0 ? `<div class="pk-day"><b>≈ ${m(can / daysLeft)}</b><small>в день · ещё ${days}</small></div>` : ''}
+    </div>
+    ${ps.limit ? `<div class="pk-bar">${bar(ps.spent, ps.limit)}<i class="pk-now" style="left:${Math.round((day / dim) * 100)}%" title="сегодня"></i></div>
+    <div class="pk-legend"><span>потрачено <b>${m(ps.spent)}</b> из ${m(ps.limit)}</span>${pace ? `<span class="${pace.cls}">${pace.t}</span>` : ''}</div>` : `<div class="pk-legend"><span>потрачено за месяц <b>${m(ps.spent)}</b></span></div>`}
+    <div class="pk-tiles">
+      <button data-action="pocketTopup"><small>Лежит на карманных</small><b class="${ps.balance < 0 ? 'neg' : ''}">${m(ps.balance)}</b><span>пополнить ›</span></button>
+      <button data-action="go" data-to="settings/money"><small>Лимит на месяц</small><b>${ps.limit ? m(ps.limit) : 'не задан'}</b><span>${ps.limit ? 'изменить' : 'задать'} ›</span></button>
+    </div>
+    ${short ? `<button class="pk-warn" data-action="pocketTopup">⚠️ ${short}. <b>Пополнить из котла ›</b></button>` : ''}
+    ${recent.length ? `<div class="pk-recent">${recent.map((t) => { const c = store.categoryOf(t); return `<button class="pk-tx" data-action="editTx" data-id="${t.id}">
+      <span class="em sm">${esc(c?.icon || '💸')}</span><span class="t"><b>${esc(t.note || c?.name || 'Трата')}</b><small>${ago(t.date)}</small></span><span class="num">−${m(t.amount)}</span></button>`; }).join('')}
+      <button class="link small pk-all" data-action="filterPerson" data-id="${meId}">Все мои траты ›</button></div>` : ''}
+  </section>`;
 }
 
 /** Лента «Ближайшее»: зарплаты, регулярные платежи, кредиты и поводы второго человека на 3 недели вперёд. */
