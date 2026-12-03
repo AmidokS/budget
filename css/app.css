@@ -846,3 +846,27 @@ textarea.input { height: auto; min-height: 96px; padding: 14px 16px; line-height
 .chip:disabled { opacity: .5; }
 .nw { white-space: nowrap; }
 .task-due { max-width: 30%; }
+
+/* ---------- Покупки по отделам и запасы ---------- */
+.house-tabs button { padding: 8px 2px; font-size: 14px; }
+.shop-sec { padding: 14px 18px 2px; font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--text3); }
+.shop-sec + .shop-row { border-top: 0; }
+.shop-qty { margin-left: 4px; padding: 1px 8px; border-radius: 99px; background: var(--card-hi); color: var(--text2); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.shop-row.done .shop-qty { text-decoration: none; }
+.shop-need { display: flex; flex-direction: column; gap: 6px; }
+.shop-need > .small { color: var(--warn); font-weight: 650; }
+.pan-row { display: flex; align-items: center; gap: 10px; padding: 2px 12px 2px 18px; }
+.pan-row + .pan-row { border-top: 1px solid var(--line); }
+.pan-row .shop-name small { white-space: normal; }
+.pan-row.low .shop-name b { color: var(--warn); }
+.pan-row.bad .shop-name b { color: var(--expense); }
+.pan-row.soon .shop-name small { color: var(--warn); }
+.pan-qty { flex: none; display: flex; align-items: center; gap: 2px; background: var(--card-hi); border-radius: 99px; padding: 3px; }
+.pan-qty b { min-width: 64px; text-align: center; font-size: 14px; font-weight: 680; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pan-qty button { width: 34px; height: 34px; border-radius: 50%; font-size: 20px; font-weight: 600; display: grid; place-items: center; color: var(--text); }
+.pan-qty button:active { background: var(--line); transform: scale(.9); }
+.pan-qty button:disabled { opacity: .3; }
+.pan-row.low .pan-qty b, .pan-row.bad .pan-qty b { color: var(--warn); }
+.pan-cart { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); font-size: 16px; }
+.pan-ask { flex: none; height: 34px; border-style: dashed; color: var(--text2); background: transparent; }
+.pan-need .btn { flex: none; align-self: center; }

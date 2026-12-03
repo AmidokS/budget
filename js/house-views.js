@@ -6,6 +6,8 @@ import { openSheet, closeSheet, toast, haptic, confirmDialog, icon } from './ui.
 import { card, empty, houseTabs } from './view-kit.js';
 import { picks, radioValue, shake, actions } from './form-kit.js';
 import { addProducts } from './shop.js';
+import { pantryLines } from './pantry-views.js';
+import { findPantry, pantryState, qtyText } from './pantry.js';
 import * as house from './house.js';
 import { esc, plural, shortDate, today, addDays, parseDate } from './utils.js';
 
@@ -189,7 +191,8 @@ export function menuToShopSheet(start, from) {
     title: '🛒 В список покупок',
     body: `<form autocomplete="off">
       <p class="hint" style="margin-top:0">Снимите галочки с того, что уже есть дома.</p>
-      <div class="menu-prods">${need.map((p, i) => `<label class="switch-row"><input type="checkbox" name="p${i}" checked><span>${esc(p.name)}<small class="dim"> · ${esc(p.dishes.join(', '))}</small></span></label>`).join('')}</div>
+      <div class="menu-prods">${need.map((p, i) => { const h = findPantry(p.name); const home = h && h.qty > 0 && !pantryState(h).low;
+        return `<label class="switch-row"><input type="checkbox" name="p${i}" ${home ? '' : 'checked'}><span>${esc(p.name)}<small class="dim"> · ${home ? `дома: ${esc(qtyText(h))}` : esc(p.dishes.join(', '))}</small></span></label>`; }).join('')}</div>
       <div class="form-actions"><button class="btn primary grow" type="submit">Добавить</button></div>
     </form>`,
     onMount(body) {
@@ -372,12 +375,18 @@ export function taskSheet(id, preset = {}) {
 export function houseCard() {
   const meals = house.mealsOn(today());
   const due = house.tasksDueFor(store.me());
-  if (!meals.length && !due.length) return '';
+  const pan = pantryLines();
+  if (!meals.length && !due.length && !pan.length) return '';
   const names = due.slice(0, 3).map((x) => `${esc(x.icon)} ${esc(x.name)}`).join(', ') + (due.length > 3 ? ` и ещё ${due.length - 3}` : '');
   const late = due.filter((x) => house.taskState(x).days < 0).length;
-  return `<button class="shop-card" data-action="go" data-to="${due.length ? 'shop/tasks' : 'shop/menu'}">
-    <span class="em">${due.length ? '✅' : '🍲'}</span>
-    <span class="t">${due.length ? `<b>Дела · ${due.length}${late ? ` <span class="badge warn">${late} просрочено</span>` : ''}</b><small>${names}</small>` : ''}
-      ${meals.length ? `<${due.length ? 'small' : 'b'}>🍲 Сегодня: ${meals.map((m) => esc(m.name)).join(', ')}</${due.length ? 'small' : 'b'}>` : ''}</span>
+  // первая строка — жирная: дела, иначе что готовим, иначе запасы
+  const lines = [
+    due.length ? `Дела · ${due.length}${late ? ` <span class="badge warn">${late} просрочено</span>` : ''}` : '', due.length ? names : '',
+    meals.length ? `🍲 Сегодня: ${meals.map((m) => esc(m.name)).join(', ')}` : '', ...pan,
+  ].filter(Boolean);
+  const to = due.length ? 'shop/tasks' : pan.length && !meals.length ? 'shop/pantry' : meals.length ? 'shop/menu' : 'shop/pantry';
+  return `<button class="shop-card" data-action="go" data-to="${to}">
+    <span class="em">${due.length ? '✅' : meals.length ? '🍲' : '🏠'}</span>
+    <span class="t"><b>${lines[0]}</b>${lines.slice(1).map((l) => `<small>${l}</small>`).join('')}</span>
     <span class="rc-go">›</span></button>`;
 }

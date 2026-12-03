@@ -1,10 +1,13 @@
 // Общий список покупок: один добавил — второй видит у себя и покупает по дороге.
 // Пункты хранятся в коллекции shared с id «shop_…» (синхронизируются как всё остальное, правила базы менять не нужно).
+// Товары разложены по отделам магазина; купили — запас дома прибавляется сам (pantry.js).
 
 import * as store from './store.js';
 import { openSheet, closeSheet, toast, haptic } from './ui.js';
 import { transactionSheet } from './forms.js';
 import { card, houseTabs } from './view-kit.js';
+import { CATS, catOf, catOrder, guessCat, norm, parseQty, splitItems } from './groceries.js';
+import { findPantry, needItems, inShopList, addToShop, restock, unrestock, qtyText } from './pantry.js';
 import { esc, uid, plural, today } from './utils.js';
 
 const PREFIX = 'shop_';
@@ -13,12 +16,13 @@ export const shopItems = () => store.list('shared').filter((x) => x.kind === 'sh
 export const shopTodo = () => shopItems().filter((x) => !x.done)
   .sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
 const shopDone = () => shopItems().filter((x) => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+const catKey = (x) => x.cat || guessCat(x.name);
 
 /** Что покупали раньше (для подсказок), без того, что уже в списке. */
 function frequent() {
-  const now = new Set(shopTodo().map((x) => x.name.toLowerCase()));
+  const now = new Set(shopTodo().map((x) => norm(x.name)));
   const hist = store.getLocal('shopHistory') || {};
-  return Object.entries(hist).filter(([k]) => !now.has(k)).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([, v]) => v.name);
+  return Object.entries(hist).filter(([k]) => !now.has(norm(k))).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([, v]) => v.name);
 }
 function remember(name) {
   const hist = { ...(store.getLocal('shopHistory') || {}) };
@@ -29,32 +33,39 @@ function remember(name) {
   store.setLocal('shopHistory', hist);
 }
 
-/** Добавить один или несколько пунктов: «молоко, хлеб, яйца 10». */
+/** Добавить один или несколько пунктов: «молоко 2 л, хлеб, яйца 10» — количество отдельно от названия. */
 export function addItems(text, { urgent = false } = {}) {
-  const names = String(text || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 30);
-  const have = new Map(shopTodo().map((x) => [x.name.toLowerCase(), x]));
+  const have = new Set(shopTodo().map((x) => norm(x.name)));
   let added = 0;
-  for (const raw of names) {
-    const name = raw.charAt(0).toUpperCase() + raw.slice(1);
-    if (have.has(name.toLowerCase())) continue;
-    store.put('shared', { id: PREFIX + uid(), kind: 'shop', name: name.slice(0, 60), who: store.me(), urgent, done: false, createdAt: Date.now() });
-    remember(name); added++;
+  for (const raw of splitItems(text)) {
+    const p = parseQty(raw);
+    if (!p.name || have.has(norm(p.name))) continue;
+    have.add(norm(p.name));
+    const home = findPantry(p.name);
+    store.put('shared', { id: PREFIX + uid(), kind: 'shop', name: p.name.slice(0, 60), qty: p.text, where: home?.where || '', cat: home?.cat || '', who: store.me(), urgent, done: false, createdAt: Date.now() });
+    remember(p.name); added++;
   }
   return added;
 }
 
 /** Продукты из меню: [{ name, note }] — каждый со своей заметкой («для: плов, борщ»), без тех, что уже в списке. */
 export function addProducts(items) {
-  const have = new Set(shopTodo().map((x) => x.name.toLowerCase()));
+  const have = new Set(shopTodo().map((x) => norm(x.name)));
   let added = 0;
   for (const it of items) {
     const name = String(it.name || '').trim();
-    if (!name || have.has(name.toLowerCase())) continue;
-    have.add(name.toLowerCase());
+    if (!name || have.has(norm(name))) continue;
+    have.add(norm(name));
     store.put('shared', { id: PREFIX + uid(), kind: 'shop', name: name.slice(0, 60), note: String(it.note || '').slice(0, 100), who: store.me(), urgent: false, done: false, createdAt: Date.now() });
     remember(name); added++;
   }
   return added;
+}
+
+/** Купленное старше недели убираем само — список не разрастается. */
+function pruneDone() {
+  const old = Date.now() - 7 * 864e5;
+  for (const x of shopDone()) if ((x.doneAt || 0) < old) store.remove('shared', x.id);
 }
 
 const ago = (ts) => {
@@ -70,33 +81,58 @@ const ago = (ts) => {
 
 // ---------- Экран ----------
 
+let whereFilter = ''; // показывать только этот магазин
+
+export const setShopWhere = (v) => { whereFilter = whereFilter === v ? '' : v; };
+
 export function shopView() {
-  const todo = shopTodo();
+  pruneDone();
+  const all = shopTodo();
   const done = shopDone();
   const meId = store.me();
   const lastSeen = store.getLocal('shopSeen') || 0;
   store.setLocalQuiet('shopSeen', Date.now());   // всё, что добавил второй человек, теперь «просмотрено» (без перерисовки)
-  const freq = frequent();
+  // магазины: фильтр, если товары разнесены хотя бы по одному магазину
+  const shops = [...new Map(all.filter((x) => x.where).map((x) => [norm(x.where), x.where])).values()];
+  if (whereFilter && !shops.some((w) => norm(w) === norm(whereFilter))) whereFilter = '';
+  const todo = whereFilter ? all.filter((x) => !x.where || norm(x.where) === norm(whereFilter)) : all;
+  const need = needItems().filter((x) => !inShopList(x.name));
+  const freq = frequent().filter((n) => !need.some((x) => norm(x.name) === norm(n)));
+
   const row = (x) => {
     const fresh = x.who !== meId && x.createdAt > lastSeen;
-    const meta = [x.qty ? esc(x.qty) : '', x.where ? `📍 ${esc(x.where)}` : '', x.note ? esc(x.note) : '', x.who !== meId ? `добавил(а) ${esc(store.personName(x.who))}` : '', ago(x.createdAt)].filter(Boolean).join(' · ');
+    const home = !x.done && findPantry(x.name);
+    const meta = [x.where && !whereFilter ? `📍 ${esc(x.where)}` : '', home && home.qty != null ? `дома: ${esc(qtyText(home))}` : '', x.note ? esc(x.note) : '',
+      x.who !== meId && !x.done ? `${esc(store.personName(x.who))}, ${ago(x.createdAt)}` : ''].filter(Boolean).join(' · ');
     return `<div class="shop-row ${x.done ? 'done' : ''} ${fresh ? 'fresh' : ''}">
-      <button class="shop-check" data-action="shopToggle" data-id="${x.id}" aria-label="${x.done ? 'Вернуть в список' : 'Куплено'}">${x.done ? '✓' : ''}</button>
-      <button class="shop-name" data-action="shopEdit" data-id="${x.id}"><b>${x.urgent && !x.done ? '⚡ ' : ''}${esc(x.name)}</b>${meta ? `<small>${meta}</small>` : ''}</button>
+      <button class="shop-check" data-action="shopToggle" data-id="${x.id}" aria-label="${x.done ? 'Вернуть в список' : 'Куплено'}: ${esc(x.name)}">${x.done ? '✓' : ''}</button>
+      <button class="shop-name" data-action="shopEdit" data-id="${x.id}"><b>${x.urgent && !x.done ? '⚡ ' : ''}${esc(x.name)}${x.qty ? ` <span class="shop-qty">${esc(x.qty)}</span>` : ''}</b>${meta ? `<small>${meta}</small>` : ''}</button>
     </div>`;
   };
+  // по отделам: как идёшь по магазину; срочное — сверху своего отдела
+  const groups = new Map();
+  for (const x of todo) { const k = catKey(x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+  const sections = [...groups.entries()].sort((a, b) => catOrder(a[0]) - catOrder(b[0]))
+    .map(([k, xs]) => `${groups.size > 1 ? `<div class="shop-sec">${catOf(k).icon} ${catOf(k).name}</div>` : ''}${xs.map(row).join('')}`).join('');
+  const doneToday = done.filter((x) => (x.doneAt || 0) > Date.now() - 12 * 3600e3).length;
+
   return `<div class="view">
     ${houseTabs('')}
     <form class="shop-add" id="shopAdd" autocomplete="off">
-      <input class="input" name="item" id="shopInput" placeholder="Что купить? Можно через запятую" enterkeyhint="done" maxlength="200">
+      <input class="input" name="item" id="shopInput" placeholder="Что купить? молоко 2 л, хлеб" enterkeyhint="done" maxlength="200">
       <button class="btn primary" type="submit" aria-label="Добавить">+</button>
     </form>
+    ${need.length ? `<div class="shop-need"><span class="small">🏠 Заканчивается дома</span><div class="chips scroll">
+      ${need.length > 1 ? `<button class="chip on" data-action="pantryAllToShop">+ Всё (${need.length})</button>` : ''}${need.map((x) => `<button class="chip warn" data-action="pantryToShop" data-id="${x.id}"><span class="dot"></span>${esc(x.name)}</button>`).join('')}</div></div>` : ''}
     ${freq.length ? `<div class="chips scroll">${freq.map((n) => `<button class="chip" data-action="shopQuick" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>` : ''}
+    ${shops.length ? `<div class="chips scroll">${shops.map((w) => `<button class="chip ${norm(w) === norm(whereFilter) ? 'on' : ''}" data-action="shopWhere" data-v="${esc(w)}">📍 ${esc(w)} · ${all.filter((x) => norm(x.where || '') === norm(w)).length}</button>`).join('')}</div>` : ''}
     ${todo.length
-      ? card(`Купить · ${todo.length}`, '', todo.map(row).join(''), { tight: true })
-      : `<div class="empty"><span class="em">🛒</span><b>Список пуст</b><p>Добавьте, что нужно купить — ${esc(store.personName(store.partner()))} увидит это у себя в приложении.</p></div>`}
+      ? card(`Купить · ${todo.length}${whereFilter ? ` в ${esc(whereFilter)}` : ''}`, doneToday ? `<span class="small dim">куплено ${doneToday}</span>` : '', sections, { tight: true })
+      : all.length ? `<p class="hint center">В «${esc(whereFilter)}» больше ничего — снимите фильтр, чтобы увидеть остальное.</p>`
+      : `<div class="empty"><span class="em">🛒</span><b>${done.length ? 'Всё куплено 🎉' : 'Список пуст'}</b><p>Добавьте, что нужно купить — ${esc(store.personName(store.partner()))} увидит это у себя в приложении. Можно сразу с количеством: «яйца 10», «молоко 2 л».</p></div>`}
     ${done.length ? card(`Куплено · ${done.length}`, `<button class="link" data-action="shopClear">Очистить</button>`, done.slice(0, 30).map(row).join('')
-      + `<div style="padding:6px 18px 14px"><button class="btn ghost full sm" data-action="shopToExpense">🧾 Записать покупку</button></div>`, { tight: true }) : ''}
+      + `<div style="padding:6px 18px 14px"><button class="btn ghost full sm" data-action="shopToExpense">🧾 Записать покупку в расходы</button></div>`, { tight: true }) : ''}
+    <p class="hint">💡 Товары разложены по отделам магазина. Купили — отметьте кружок: если товар есть в «Запасах», дома его станет больше само.</p>
   </div>`;
 }
 
@@ -117,14 +153,33 @@ export function toggleItem(id) {
   const x = store.get('shared', id);
   if (!x) return;
   haptic();
-  store.put('shared', { ...x, done: !x.done, doneBy: x.done ? null : store.me(), doneAt: x.done ? null : Date.now() });
-  if (!x.done && !shopTodo().length) toast('Всё куплено 🎉', { type: 'success' });
+  if (!x.done) {
+    // купили — прибавить к запасу дома
+    const was = restock(x);
+    store.put('shared', { ...x, done: true, doneBy: store.me(), doneAt: Date.now(), restocked: was });
+    const home = was && store.get('shared', was.id);
+    if (!shopTodo().length) toast('Всё куплено 🎉', { type: 'success' });
+    else if (home) toast(`${home.name}: дома теперь ${qtyText(home)}`, { timeout: 2500 });
+  } else {
+    if (x.restocked) unrestock(x.restocked);
+    store.put('shared', { ...x, done: false, doneBy: null, doneAt: null, restocked: null });
+  }
 }
 
 export function clearDone() {
   const done = shopDone();
   done.forEach((x) => store.remove('shared', x.id));
   toast(`Убрано: ${done.length}`, { action: 'Вернуть', onAction: () => done.forEach((x) => store.put('shared', { ...x })), timeout: 5000 });
+}
+
+/** «Заканчивается дома» → в список. */
+export function pantryToShop(id) {
+  const p = store.get('shared', id);
+  if (p && addToShop(p)) { haptic(); toast(`${p.name} — в списке`, { timeout: 2000 }); }
+}
+export function pantryAllToShop() {
+  const n = needItems().filter((x) => addToShop(x)).length;
+  if (n) { haptic(); toast(`В список +${n}`, { type: 'success' }); }
 }
 
 /** Купленное → одна трата из общего котла (Продукты). Сам список купленного очищается кнопкой «Очистить». */
@@ -138,6 +193,8 @@ export function doneToExpense() {
 export function itemSheet(id) {
   const x = store.get('shared', id);
   if (!x) return;
+  const home = findPantry(x.name);
+  const cat = catKey(x);
   openSheet({
     title: x.done ? 'Куплено' : 'Купить',
     body: `<form autocomplete="off">
@@ -146,9 +203,11 @@ export function itemSheet(id) {
         <label class="field grow"><span class="label">Сколько</span><input class="input" name="qty" maxlength="20" value="${esc(x.qty || '')}" placeholder="2 шт, 1 кг"></label>
         <label class="field grow"><span class="label">Где</span><input class="input" name="where" maxlength="30" value="${esc(x.where || '')}" placeholder="Lidl, Rossmann"></label>
       </div>
+      <label class="field"><span class="label">Отдел</span><select class="input" name="cat">${CATS.map((c) => `<option value="${c.k}" ${c.k === cat ? 'selected' : ''}>${c.icon} ${c.name}</option>`).join('')}</select></label>
       <label class="field"><span class="label">Заметка</span><input class="input" name="note" maxlength="100" value="${esc(x.note || '')}" placeholder="бренд, вкус, что важно"></label>
-      <label class="switch-row"><input type="checkbox" name="urgent" ${x.urgent ? 'checked' : ''}><span>⚡ Срочно — сверху списка</span></label>
-      <p class="hint">Добавил(а) ${esc(store.personName(x.who))} ${ago(x.createdAt)}${x.done ? ` · купил(а) ${esc(store.personName(x.doneBy))} ${ago(x.doneAt)}` : ''}</p>
+      <label class="switch-row"><input type="checkbox" name="urgent" ${x.urgent ? 'checked' : ''}><span>⚡ Срочно — сверху своего отдела</span></label>
+      <p class="hint">${home ? `🏠 Дома: ${home.qty == null ? 'сколько — не указано' : esc(qtyText(home))}. ` : ''}Добавил(а) ${esc(store.personName(x.who))} ${ago(x.createdAt)}${x.done ? ` · купил(а) ${esc(store.personName(x.doneBy))} ${ago(x.doneAt)}` : ''}</p>
+      ${home ? '' : '<button type="button" class="btn ghost full sm" id="shopTrack">🏠 Следить, сколько осталось дома</button>'}
       <div class="form-actions">
         <button type="button" class="btn danger" id="shopDel" aria-label="Удалить">🗑</button>
         <button class="btn primary grow" type="submit">Сохранить</button>
@@ -156,12 +215,16 @@ export function itemSheet(id) {
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
+      const save = () => {
         const name = form.name.value.trim();
-        if (!name) return;
-        store.put('shared', { ...x, name, qty: form.qty.value.trim(), where: form.where.value.trim(), note: form.note.value.trim(), urgent: form.urgent.checked });
-        closeSheet();
+        if (!name) return null;
+        return store.put('shared', { ...x, name, qty: form.qty.value.trim(), where: form.where.value.trim(), cat: form.cat.value === guessCat(name) ? '' : form.cat.value, note: form.note.value.trim(), urgent: form.urgent.checked });
+      };
+      form.addEventListener('submit', (e) => { e.preventDefault(); if (save()) closeSheet(); });
+      body.querySelector('#shopTrack')?.addEventListener('click', () => {
+        const s = save() || x;
+        closeSheet(true);
+        import('./pantry-views.js').then((p) => p.pantrySheet(null, { name: s.name, where: s.where, cat: s.cat || guessCat(s.name), must: true }));
       });
       body.querySelector('#shopDel').addEventListener('click', () => {
         store.remove('shared', x.id); closeSheet(true);
@@ -176,7 +239,7 @@ export function quickAddSheet() {
   openSheet({
     title: '🛒 В список покупок',
     body: `<form autocomplete="off">
-      <input class="input" name="item" placeholder="Молоко, хлеб, яйца" maxlength="200" enterkeyhint="done">
+      <input class="input" name="item" placeholder="Молоко 2 л, хлеб, яйца 10" maxlength="200" enterkeyhint="done">
       <label class="switch-row"><input type="checkbox" name="urgent"><span>⚡ Срочно</span></label>
       <div class="form-actions"><button class="btn primary grow" type="submit">Добавить</button></div>
     </form>`,

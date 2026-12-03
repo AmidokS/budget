@@ -106,8 +106,8 @@ export function groupByDay(txs) {
   return [...m.entries()];
 }
 
-/** Переключатель раздела «Дом»: покупки, меню на неделю, дела. */
-export const houseTabs = (sub = '') => `<div class="seg full" role="tablist">${[['', '🛒 Покупки'], ['menu', '🍲 Меню'], ['tasks', '✅ Дела']]
+/** Переключатель раздела «Дом»: покупки, запасы, меню на неделю, дела. */
+export const houseTabs = (sub = '') => `<div class="seg full house-tabs" role="tablist">${[['', 'Покупки'], ['pantry', 'Запасы'], ['menu', 'Меню'], ['tasks', 'Дела']]
   .map(([v, label]) => `<button data-action="houseTab" data-v="${v}" class="${sub === v ? 'on' : ''}" ${sub === v ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</div>`;
 
 export const empty = (emoji, title, text, btn = '') => `<div class="empty"><span class="em">${emoji}</span><h3>${title}</h3><p>${text}</p>${btn}</div>`;

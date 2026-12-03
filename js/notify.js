@@ -7,6 +7,7 @@ import * as store from './store.js';
 import { upcomingEvents } from './extras.js';
 import { envelopes, goalPlan } from './plan.js';
 import { openTasks, taskWho } from './house.js';
+import { pantry } from './pantry.js';
 import { today, addDays, parseDate, toISODate, money, plural, shortDate, debounce } from './utils.js';
 
 export const NOTIFY_TYPES = [
@@ -15,7 +16,7 @@ export const NOTIFY_TYPES = [
   { k: 'envelopes', label: '📅 Редкие траты', sub: 'за неделю до срока' },
   { k: 'gifts', label: '🎁 Поводы для подарков', sub: 'за неделю и накануне' },
   { k: 'wishes', label: '⏳ Желания «подумать 48 часов»', sub: 'когда время вышло' },
-  { k: 'tasks', label: '✅ Дела и сроки', sub: 'утром в день дела, документы — заранее' },
+  { k: 'tasks', label: '✅ Дела и сроки', sub: 'утром в день дела; продукты — накануне конца срока' },
   { k: 'week', label: '☕ Денежное свидание', sub: 'в воскресенье в 19:00' },
   { k: 'month', label: '🗓 Новый месяц', sub: '1-го числа утром' },
 ];
@@ -99,6 +100,12 @@ export function buildReminders({ days = 35, now = Date.now(), types = notifySett
       x.who === 'turns' ? 'Сейчас ваша очередь.' : x.unit ? 'Сделали — отметьте в «Доме».' : 'Отметьте в «Доме», когда будет сделано.', '#/shop/tasks');
     if (x.warn > 0 && addDays(x.due, -x.warn) <= end) add('tasks', `${x.id}:${x.due}:w`, at(addDays(x.due, -x.warn), 10), `${x.icon || '📄'} Через ${x.warn} ${plural(x.warn, 'день', 'дня', 'дней')}: ${x.name}`,
       `Срок — ${shortDate(x.due)}. Самое время заняться.`, '#/shop/tasks');
+  }
+
+  // Запасы: срок годности выходит завтра (если ещё есть дома)
+  for (const x of pantry()) {
+    if (!x.expires || x.qty === 0 || x.expires > end) continue;
+    add('tasks', `pan:${x.id}:${x.expires}`, at(addDays(x.expires, -1), 10), `⏳ Завтра выходит срок: ${x.name}`, 'Используйте в первую очередь — или отметьте в «Запасах», что закончилось.', '#/shop/pantry');
   }
 
   // Денежное свидание: каждое воскресенье в 19:00

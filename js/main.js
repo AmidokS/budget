@@ -18,6 +18,7 @@ import { pathView, debtsView, budgetView, fixedView } from './path-views.js';
 import { incomeView } from './income-views.js';
 import * as tools from './tools-views.js';
 import * as houseViews from './house-views.js';
+import * as pantryViews from './pantry-views.js';
 import { moveDebt } from './debts.js';
 import { weekStart, weekStreak } from './plan.js';
 import { bindImport } from './import-view.js';
@@ -64,7 +65,7 @@ function render() {
     case 'ops': html = opsView(); break;
     case 'analytics': html = analyticsView(); break;
     case 'wishes': html = wishesView(); break;
-    case 'shop': html = sub === 'menu' ? houseViews.menuView() : sub === 'tasks' ? houseViews.tasksView() : shop.shopView(); break;
+    case 'shop': html = sub === 'menu' ? houseViews.menuView() : sub === 'tasks' ? houseViews.tasksView() : sub === 'pantry' ? pantryViews.pantryView() : shop.shopView(); break;
     case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
       : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : sub === 'whatif' ? tools.whatIfView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
@@ -75,6 +76,7 @@ function render() {
   view.dataset.sub = sub;
   hydratePhotos(view);
   shop.bindShop(view);
+  pantryViews.bindPantry(view);
   fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.moneyTab || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
   document.title = page === 'home' ? 'Наш бюджет' : `${TITLES[page]} · Наш бюджет`;
   renderTopbar();
@@ -312,6 +314,13 @@ registerActions({
   taskTemplates: () => houseViews.templatesSheet(),
   taskDone: ({ id }) => houseViews.taskDone(id),
   taskUndo: ({ id }) => houseViews.taskUndo(id),
+  shopWhere: ({ v }) => { shop.setShopWhere(v); render(); },
+  pantryEdit: ({ id }) => pantryViews.pantrySheet(id),
+  pantryStep: ({ id, d }) => pantryViews.pantryStep(id, d),
+  pantryToShop: ({ id }) => shop.pantryToShop(id),
+  pantryAllToShop: () => shop.pantryAllToShop(),
+  pantryStarter: () => pantryViews.starterSheet(),
+  pantryFilter: ({ v }) => { pantryViews.setPantryFilter(v); render(); },
   wishTab: ({ v }) => { ui.wishTab = v; render(); },
   aiReview: async ({ k }) => {
     if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }

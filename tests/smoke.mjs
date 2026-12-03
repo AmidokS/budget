@@ -200,6 +200,38 @@ await visit('#/wishes', 'Желания');
 await visit('#/shop', 'Дом · Покупки');
 await visit('#/shop/menu', 'Дом · Меню (пусто)');
 await visit('#/shop/tasks', 'Дом · Дела (пусто)');
+await visit('#/shop/pantry', 'Дом · Запасы (пусто)');
+step = 'дом: запасы';
+const panRes = await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  const P = await import('/js/pantry.js');
+  const store = await import('/js/store.js');
+  location.hash = '#/shop/pantry'; await wait();
+  const inp = document.getElementById('panInput');
+  inp.value = 'Сахар 2 пачки'; document.getElementById('panAdd').requestSubmit(); await wait();
+  const sugar = P.findPantry('сахар');
+  if (!sugar || sugar.qty !== 2 || sugar.unit !== 'пачка') return 'add';
+  P.savePantry({ ...sugar, must: true }); await wait();
+  document.querySelector(`[data-action="pantryStep"][data-id="${sugar.id}"][data-d="-1"]`)?.click(); await wait();
+  const item = store.list('shared').find((x) => x.kind === 'shop' && !x.done && x.name === 'Сахар');
+  if (!item || P.findPantry('сахар').qty !== 1) return 'auto';
+  location.hash = '#/shop'; await wait();
+  const grouped = !!document.querySelector(`#view [data-action="shopToggle"][data-id="${item.id}"]`);
+  document.querySelector(`[data-action="shopToggle"][data-id="${item.id}"]`)?.click(); await wait();
+  const after = P.findPantry('сахар').qty;
+  document.querySelector(`[data-action="shopToggle"][data-id="${item.id}"]`)?.click(); await wait();
+  return grouped && after === 2 && P.findPantry('сахар').qty === 1 || `grouped=${grouped} after=${after} back=${P.findPantry('сахар').qty}`;
+});
+ok('Запасы: «−» у «всегда дома» добавляет в список покупок; купили — запас прибавился; сняли отметку — вернулся', panRes === true, String(panRes));
+ok('Покупки: «молоко 2 л, хлеб» — два пункта, количество отдельно', await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  location.hash = '#/shop'; await wait();
+  const inp = document.getElementById('shopInput');
+  inp.value = 'молоко 2 л, хлеб'; document.getElementById('shopAdd').requestSubmit(); await wait();
+  const store = await import('/js/store.js');
+  const xs = store.list('shared').filter((x) => x.kind === 'shop' && !x.done);
+  return xs.some((x) => x.name === 'Молоко' && x.qty === '2 л') && xs.some((x) => x.name === 'Хлеб' && !x.qty);
+}));
 step = 'дом: меню → покупки';
 ok('Меню: привычные блюда, блюдо на сегодня, продукты — в список покупок с заметкой «для: …»', await page.evaluate(async () => {
   const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
@@ -293,7 +325,7 @@ async function sheets(hash, name, before) {
   const actions = await page.evaluate(() => [...new Set([...document.querySelectorAll('#view [data-action]')].map((b) => b.dataset.action))]);
   // открывают окна, ничего не меняя в данных
   const SHEETS = ['pocketTopup', 'transfer', 'canBuy', 'addSalary', 'salaryPlan', 'newGoal', 'editGoal', 'goalIn', 'envelopePay', 'newEnvelope',
-    'salaryMoves', 'monthClose', 'mealAdd', 'mealOpen', 'dishEdit', 'menuToShop', 'taskEdit', 'taskTemplates', 'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
+    'salaryMoves', 'monthClose', 'mealAdd', 'mealOpen', 'dishEdit', 'menuToShop', 'taskEdit', 'taskTemplates', 'pantryEdit', 'pantryStarter', 'shopEdit', 'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
   for (const a of actions.filter((x) => SHEETS.includes(x))) {
     step = `${name} → ${a}`;
     await click(`#view [data-action="${a}"]`);
@@ -317,6 +349,8 @@ await sheets('#/settings/recurring', 'Регулярные');
 await sheets('#/settings/categories', 'Категории');
 await sheets('#/shop/menu', 'Дом · Меню');
 await sheets('#/shop/tasks', 'Дом · Дела');
+await sheets('#/shop/pantry', 'Дом · Запасы');
+await sheets('#/shop', 'Дом · Покупки');
 
 // ---------- Касание графика ----------
 
