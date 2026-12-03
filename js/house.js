@@ -194,7 +194,7 @@ export function tasksDueFor(person = store.me(), t = today()) {
   });
 }
 
-/** Готовые дела: уборка (от дня выполнения) и сроки — машина, документы (от прежнего срока, с предупреждением заранее). */
+/** Готовые дела по дому (следующий срок — от дня выполнения). */
 export const TASK_TEMPLATES = [
   { group: 'home', name: 'Пропылесосить', icon: '🧹', every: 1, unit: 'week' },
   { group: 'home', name: 'Помыть полы', icon: '🧽', every: 1, unit: 'week' },
@@ -203,11 +203,4 @@ export const TASK_TEMPLATES = [
   { group: 'home', name: 'Почистить холодильник', icon: '🧊', every: 1, unit: 'month' },
   { group: 'home', name: 'Почистить стиральную машину', icon: '🫧', every: 1, unit: 'month' },
   { group: 'home', name: 'Поменять фильтр для воды', icon: '💧', every: 2, unit: 'month' },
-  { group: 'car', name: 'Техосмотр машины', icon: '🚗', every: 1, unit: 'year', fromDue: true, warn: 14, askDate: true },
-  { group: 'car', name: 'Страховка машины (OC)', icon: '🛡️', every: 1, unit: 'year', fromDue: true, warn: 21, askDate: true },
-  { group: 'car', name: 'Поменять масло', icon: '🛢️', every: 1, unit: 'year', fromDue: true, warn: 14, askDate: true },
-  { group: 'car', name: 'Сменить шины', icon: '🛞', every: 6, unit: 'month', fromDue: true, warn: 7, askDate: true },
-  { group: 'docs', name: 'Карта побыта', icon: '🪪', every: 0, unit: '', warn: 90, askDate: true },
-  { group: 'docs', name: 'Паспорт', icon: '🛂', every: 0, unit: '', warn: 120, askDate: true },
-  { group: 'docs', name: 'Водительские права', icon: '🚘', every: 0, unit: '', warn: 60, askDate: true },
 ];

@@ -241,7 +241,7 @@ export function tasksView() {
     <div class="row gap"><button class="btn primary grow" data-action="taskEdit">+ Дело</button><button class="btn ghost grow" data-action="taskTemplates">📋 Готовые</button></div>`;
   if (!open.length && !done.length) {
     return `<div class="view">${head}
-      ${empty('✅', 'Дела и сроки', 'Уборка по очереди, фильтр для воды, страховка и техосмотр машины, сроки карты побыта и паспорта — приложение напомнит, когда пора, и покажет, чья очередь.',
+      ${empty('✅', 'Дела и сроки', 'Уборка по очереди, постельное бельё, фильтр для воды, цветы — приложение напомнит, когда пора, и покажет, чья очередь. Можно добавить и своё дело со сроком.',
         '<button class="btn primary" data-action="taskTemplates">Выбрать из готовых</button>')}</div>`;
   }
   const by = { overdue: [], today: [], soon: [], later: [] };
@@ -292,14 +292,12 @@ function docRenewSheet(x) {
 
 export function taskUndo(id) { house.undoTask(id); haptic(); }
 
-/** Готовые дела: дом, машина, документы. */
+/** Готовые дела по дому. */
 export function templatesSheet() {
   const have = new Set(house.openTasks().map((x) => x.name.toLowerCase()));
-  const groups = [['home', '🏠 Дом'], ['car', '🚗 Машина'], ['docs', '🪪 Документы']];
   openSheet({
     title: '📋 Готовые дела',
-    body: `${groups.map(([g, title]) => `<div class="label" style="margin-top:${g === 'home' ? 0 : 14}px">${title}</div>
-      <div class="chips">${house.TASK_TEMPLATES.map((x, i) => (x.group !== g ? '' : `<button class="chip" data-tpl="${i}" ${have.has(x.name.toLowerCase()) ? 'disabled' : ''}>${x.icon} ${x.name}${have.has(x.name.toLowerCase()) ? ' ✓' : ''}</button>`)).join('')}</div>`).join('')}
+    body: `<div class="chips">${house.TASK_TEMPLATES.map((x, i) => `<button class="chip" data-tpl="${i}" ${have.has(x.name.toLowerCase()) ? 'disabled' : ''}>${x.icon} ${x.name}${have.has(x.name.toLowerCase()) ? ' ✓' : ''}</button>`).join('')}</div>
       <p class="hint">Нажмите — откроется с готовыми настройками: поправьте срок и кто делает.</p>`,
     onMount(body) {
       body.addEventListener('click', (e) => {
