@@ -8,6 +8,7 @@ import { insights } from './insights.js';
 import { salaryPlanCard, salaryMovesCard, moneyDateCard, fairShareCard } from './plan-views.js';
 import { recapCard, yearRecapCard } from './recap.js';
 import { shopCard } from './shop.js';
+import { houseCard } from './house-views.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
 import { goalRow } from './views-money.js';
 import { pathCard, paydayVerdict, debtRow } from './path-views.js';
@@ -53,7 +54,7 @@ function homeMe(meId) {
     </div>
     <div class="chips scroll">
       <button class="chip ${ps.balance <= 0 ? 'warn' : ''}" data-action="pocketTopup"><span class="dot"></span>🎈 Пополнить из котла</button>
-      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
+      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🏠 Покупки, меню, дела</button>'}
       ${pd?.now ? `<button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button>` : ''}
       <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
@@ -67,6 +68,7 @@ function homeMe(meId) {
     ${yearRecapCard()}
     ${recapCard()}
     ${shopCard()}
+    ${houseCard()}
     ${upcomingCard(meId)}
     ${insightCard(ins)}
     ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
@@ -142,12 +144,13 @@ function homeCommon() {
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
       <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
-      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
+      ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🏠 Покупки, меню, дела</button>'}
     </div>
     ${todayCard()}
     ${salaryMovesCard()}
     ${monthCloseCard()}
     ${shopCard()}
+    ${houseCard()}
     ${insightCard(ins)}
     ${sharedTx.length ? fairShareCard(mk) : ''}
     ${top.length ? card('Общие траты', `<button class="link" data-action="tab" data-tab="analytics">Анализ</button>`, top.map((c) => `

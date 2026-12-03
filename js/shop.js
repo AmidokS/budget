@@ -4,7 +4,7 @@
 import * as store from './store.js';
 import { openSheet, closeSheet, toast, haptic } from './ui.js';
 import { transactionSheet } from './forms.js';
-import { card } from './view-kit.js';
+import { card, houseTabs } from './view-kit.js';
 import { esc, uid, plural, today } from './utils.js';
 
 const PREFIX = 'shop_';
@@ -43,6 +43,20 @@ export function addItems(text, { urgent = false } = {}) {
   return added;
 }
 
+/** Продукты из меню: [{ name, note }] — каждый со своей заметкой («для: плов, борщ»), без тех, что уже в списке. */
+export function addProducts(items) {
+  const have = new Set(shopTodo().map((x) => x.name.toLowerCase()));
+  let added = 0;
+  for (const it of items) {
+    const name = String(it.name || '').trim();
+    if (!name || have.has(name.toLowerCase())) continue;
+    have.add(name.toLowerCase());
+    store.put('shared', { id: PREFIX + uid(), kind: 'shop', name: name.slice(0, 60), note: String(it.note || '').slice(0, 100), who: store.me(), urgent: false, done: false, createdAt: Date.now() });
+    remember(name); added++;
+  }
+  return added;
+}
+
 const ago = (ts) => {
   if (!ts) return '';
   const min = Math.round((Date.now() - ts) / 60000);
@@ -72,6 +86,7 @@ export function shopView() {
     </div>`;
   };
   return `<div class="view">
+    ${houseTabs('')}
     <form class="shop-add" id="shopAdd" autocomplete="off">
       <input class="input" name="item" id="shopInput" placeholder="Что купить? Можно через запятую" enterkeyhint="done" maxlength="200">
       <button class="btn primary" type="submit" aria-label="Добавить">+</button>

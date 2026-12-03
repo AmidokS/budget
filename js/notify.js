@@ -6,6 +6,7 @@
 import * as store from './store.js';
 import { upcomingEvents } from './extras.js';
 import { envelopes, goalPlan } from './plan.js';
+import { openTasks, taskWho } from './house.js';
 import { today, addDays, parseDate, toISODate, money, plural, shortDate, debounce } from './utils.js';
 
 export const NOTIFY_TYPES = [
@@ -14,6 +15,7 @@ export const NOTIFY_TYPES = [
   { k: 'envelopes', label: '📅 Редкие траты', sub: 'за неделю до срока' },
   { k: 'gifts', label: '🎁 Поводы для подарков', sub: 'за неделю и накануне' },
   { k: 'wishes', label: '⏳ Желания «подумать 48 часов»', sub: 'когда время вышло' },
+  { k: 'tasks', label: '✅ Дела и сроки', sub: 'утром в день дела, документы — заранее' },
   { k: 'week', label: '☕ Денежное свидание', sub: 'в воскресенье в 19:00' },
   { k: 'month', label: '🗓 Новый месяц', sub: '1-го числа утром' },
 ];
@@ -86,6 +88,17 @@ export function buildReminders({ days = 35, now = Date.now(), types = notifySett
   for (const w of store.wishes(person)) {
     if (w.done || !w.coolUntil) continue;
     add('wishes', `${w.id}:${w.coolUntil}`, w.coolUntil, '⏳ Время подумать вышло', `Всё ещё хочется «${w.name}»? Если да — покупайте спокойно.`, '#/wishes');
+  }
+
+  // Дела: утром в день дела (мои, по моей очереди или чьи угодно); со «напомнить заранее» — ещё и за столько дней
+  for (const x of openTasks()) {
+    const who = taskWho(x);
+    if (who && who !== person) continue;
+    // сам срок может быть дальше месяца, а «заранее» — уже скоро (паспорт через 40 дней, напомнить за 30)
+    if (x.due <= end) add('tasks', `${x.id}:${x.due}`, at(x.due, 9), `${x.icon || '✅'} ${x.unit ? 'Сегодня' : 'Срок сегодня'}: ${x.name}`,
+      x.who === 'turns' ? 'Сейчас ваша очередь.' : x.unit ? 'Сделали — отметьте в «Доме».' : 'Отметьте в «Доме», когда будет сделано.', '#/shop/tasks');
+    if (x.warn > 0 && addDays(x.due, -x.warn) <= end) add('tasks', `${x.id}:${x.due}:w`, at(addDays(x.due, -x.warn), 10), `${x.icon || '📄'} Через ${x.warn} ${plural(x.warn, 'день', 'дня', 'дней')}: ${x.name}`,
+      `Срок — ${shortDate(x.due)}. Самое время заняться.`, '#/shop/tasks');
   }
 
   // Денежное свидание: каждое воскресенье в 19:00

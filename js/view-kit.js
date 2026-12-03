@@ -15,7 +15,7 @@ export function topbar(page, syncCls) {
     const d = new Date();
     return `<div class="hello">${WEEKDAYS_SHORT[d.getDay()]}, ${d.getDate()} ${monthGen(d.getMonth())}<b>Привет, ${esc(meP?.name || '')}</b></div>${avatar}`;
   }
-  const titles = { ops: 'История', wishes: 'Желания', shop: 'Покупки', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
+  const titles = { ops: 'История', wishes: 'Желания', shop: 'Дом', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
   return `<h1 class="topbar-title">${titles[page] || ''}</h1>${avatar}`;
 }
 
@@ -105,6 +105,10 @@ export function groupByDay(txs) {
   for (const t of txs) { if (!m.has(t.date)) m.set(t.date, []); m.get(t.date).push(t); }
   return [...m.entries()];
 }
+
+/** Переключатель раздела «Дом»: покупки, меню на неделю, дела. */
+export const houseTabs = (sub = '') => `<div class="seg full" role="tablist">${[['', '🛒 Покупки'], ['menu', '🍲 Меню'], ['tasks', '✅ Дела']]
+  .map(([v, label]) => `<button data-action="houseTab" data-v="${v}" class="${sub === v ? 'on' : ''}" ${sub === v ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</div>`;
 
 export const empty = (emoji, title, text, btn = '') => `<div class="empty"><span class="em">${emoji}</span><h3>${title}</h3><p>${text}</p>${btn}</div>`;
 

@@ -820,3 +820,29 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .wi-res > span { font-size: 20px; line-height: 1.2; }
 .wi-res b { font-size: 16px; }
 .wi-res small { display: block; font-size: 13px; color: var(--text2); margin-top: 2px; }
+
+/* ---------- Дом: меню на неделю и дела ---------- */
+textarea.input { height: auto; min-height: 96px; padding: 14px 16px; line-height: 1.45; resize: vertical; }
+.week-nav { margin: 2px 0 -4px; }
+.week-nav b { font-size: 16px; }
+.menu-week { padding: 4px 0; }
+.menu-day { display: flex; align-items: flex-start; gap: 12px; padding: 10px 16px; }
+.menu-day + .menu-day { border-top: 1px solid var(--line); }
+.menu-day.past { opacity: .55; }
+.md-head { width: 34px; flex: none; display: flex; flex-direction: column; align-items: center; padding-top: 6px; line-height: 1.1; }
+.md-head b { font-size: 13px; font-weight: 700; color: var(--text2); }
+.md-head small { font-size: 17px; font-weight: 720; }
+.menu-day.today .md-head b, .menu-day.today .md-head small { color: var(--accent); }
+.md-dishes { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.md-dishes .chip { height: 34px; padding: 0 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.md-dishes .md-add { background: transparent; border-style: dashed; color: var(--text2); }
+.menu-prods { display: flex; flex-direction: column; max-height: 52vh; overflow-y: auto; }
+.menu-prods .switch-row { margin-top: 10px; }
+.task-row .shop-name small { white-space: normal; }
+.task-due { flex: none; font-size: 12.5px; font-weight: 650; color: var(--text2); text-align: right; max-width: 34%; }
+.task-due.overdue { color: var(--expense); }
+.task-due.today { color: var(--warn); }
+.badge.warn { background: rgba(255, 194, 75, .15); color: var(--warn); }
+.chip:disabled { opacity: .5; }
+.nw { white-space: nowrap; }
+.task-due { max-width: 30%; }

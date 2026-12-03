@@ -1,0 +1,213 @@
+// Дом: меню на неделю (блюда → продукты в список покупок) и дела со сроками (уборка, фильтр, техосмотр, документы).
+// Только расчёты и запись (их проверяют тесты), экраны — в house-views.js.
+// Всё хранится в коллекции shared (как список покупок): dish_… — блюда, meal_<дата> — что готовим в этот день,
+// task_… — дела. Правила базы менять не нужно, синхронизируется само.
+
+import * as store from './store.js';
+import { uid, today, addDays, parseDate, toISODate, daysInMonth } from './utils.js';
+
+const daysTo = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 864e5);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ---------- Меню на неделю ----------
+
+/** Понедельник недели, в которой этот день. */
+export function weekStart(iso = today()) {
+  const d = parseDate(iso);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return toISODate(d);
+}
+export const weekDays = (start) => Array.from({ length: 7 }, (_, i) => addDays(start, i));
+
+export const dishes = () => store.list('shared').filter((x) => x.kind === 'dish').sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+export const dish = (id) => { const x = store.get('shared', id); return x?.kind === 'dish' ? x : null; };
+
+/** Продукты блюда из текста: по строке или через запятую. */
+export const parseItems = (text) => String(text || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).map(cap).slice(0, 40);
+
+export function saveDish({ id, name, icon, items, note }) {
+  const cur = id ? dish(id) : null;
+  return store.put('shared', {
+    ...(cur || {}), id: cur?.id || 'dish_' + uid(), kind: 'dish', name: cap(String(name).trim()).slice(0, 50), icon: icon || cur?.icon || '🍽️',
+    items: Array.isArray(items) ? items : parseItems(items), note: String(note || '').trim().slice(0, 1000), createdAt: cur?.createdAt || Date.now(),
+  });
+}
+
+/** Блюда на этот день (без удалённых). */
+export function mealsOn(date) {
+  const m = store.get('shared', 'meal_' + date);
+  return (m?.dishes || []).map(dish).filter(Boolean);
+}
+export function setMeals(date, ids) {
+  const list = [...new Set(ids)].slice(0, 4);
+  if (!list.length) { if (store.get('shared', 'meal_' + date)) store.remove('shared', 'meal_' + date); return; }
+  store.put('shared', { id: 'meal_' + date, kind: 'meal', date, dishes: list });
+}
+export const addMeal = (date, id) => setMeals(date, [...mealsOn(date).map((d) => d.id), id]);
+export const removeMeal = (date, id) => setMeals(date, mealsOn(date).map((d) => d.id).filter((x) => x !== id));
+
+/** Когда это блюдо готовили последний раз (по меню, не позже сегодня). */
+export function lastCooked(id, t = today()) {
+  return store.list('shared').filter((x) => x.kind === 'meal' && x.date <= t && x.dishes?.includes(id))
+    .reduce((m, x) => (x.date > m ? x.date : m), '');
+}
+
+/** Что приготовить: блюда, которых нет на этой неделе, — сначала те, что давно не готовили (или ни разу). */
+export function suggestDishes(start = weekStart(), n = 3) {
+  const week = new Set(weekDays(start).flatMap((d) => mealsOn(d).map((x) => x.id)));
+  return dishes().filter((d) => !week.has(d.id))
+    .map((d) => ({ d, last: lastCooked(d.id) }))
+    .sort((a, b) => a.last.localeCompare(b.last) || a.d.name.localeCompare(b.d.name, 'ru'))
+    .slice(0, n).map((x) => x.d);
+}
+
+/** Продукты на дни недели (с from — только оставшиеся): одинаковые продукты разных блюд — одной строкой.
+ *  inList — уже есть в списке покупок. */
+export function weekProducts(start = weekStart(), from = start) {
+  const shop = new Set(store.list('shared').filter((x) => x.kind === 'shop' && !x.done).map((x) => x.name.toLowerCase()));
+  const map = new Map();
+  for (const day of weekDays(start).filter((d) => d >= from)) {
+    for (const d of mealsOn(day)) {
+      for (const item of d.items || []) {
+        const k = item.toLowerCase();
+        const cur = map.get(k) || { name: item, dishes: [], inList: shop.has(k) };
+        if (!cur.dishes.includes(d.name)) cur.dishes.push(d.name);
+        map.set(k, cur);
+      }
+    }
+  }
+  return [...map.values()];
+}
+
+/** Убрать меню старше 4 месяцев — чтобы база не росла (для «давно не готовили» хватает). */
+export function pruneMeals(t = today()) {
+  const old = addDays(t, -120);
+  for (const x of store.list('shared').filter((m) => m.kind === 'meal' && m.date < old)) store.remove('shared', x.id);
+}
+
+/** Готовые блюда для начала — список можно поправить под себя. */
+export const STARTER_DISHES = [
+  { name: 'Плов', icon: '🍛', items: ['Рис', 'Курица', 'Морковь', 'Лук', 'Чеснок'] },
+  { name: 'Борщ', icon: '🍲', items: ['Свёкла', 'Капуста', 'Картошка', 'Морковь', 'Лук', 'Мясо на кости', 'Сметана'] },
+  { name: 'Макароны по-флотски', icon: '🍝', items: ['Макароны', 'Фарш', 'Лук'] },
+  { name: 'Курица с картошкой в духовке', icon: '🍗', items: ['Куриные бёдра', 'Картошка', 'Чеснок', 'Сметана'] },
+  { name: 'Гречка с котлетами', icon: '🥩', items: ['Гречка', 'Фарш', 'Лук', 'Яйца', 'Хлеб'] },
+  { name: 'Блины', icon: '🥞', items: ['Мука', 'Молоко', 'Яйца', 'Сахар'] },
+  { name: 'Суп с фрикадельками', icon: '🥣', items: ['Фарш', 'Картошка', 'Морковь', 'Лук', 'Вермишель'] },
+  { name: 'Омлет с овощами', icon: '🍳', items: ['Яйца', 'Молоко', 'Помидоры', 'Перец'] },
+];
+export function addStarterDishes() {
+  const have = new Set(dishes().map((d) => d.name.toLowerCase()));
+  let n = 0;
+  for (const d of STARTER_DISHES) if (!have.has(d.name.toLowerCase())) { saveDish(d); n++; }
+  return n;
+}
+
+// ---------- Дела и сроки ----------
+
+export const UNITS = [
+  { v: 'day', one: 'день', few: 'дня', many: 'дней' },
+  { v: 'week', one: 'неделю', few: 'недели', many: 'недель' },
+  { v: 'month', one: 'месяц', few: 'месяца', many: 'месяцев' },
+  { v: 'year', one: 'год', few: 'года', many: 'лет' },
+];
+
+/** Дата + n дней/недель/месяцев/лет (31-е в коротком месяце — последний день). */
+export function addPeriod(iso, n, unit) {
+  if (unit === 'day') return addDays(iso, n);
+  if (unit === 'week') return addDays(iso, 7 * n);
+  const d = parseDate(iso);
+  const months = unit === 'year' ? 12 * n : n;
+  const y = d.getFullYear(), m = d.getMonth() + months;
+  const key = toISODate(new Date(y, m, 1)).slice(0, 7);
+  return `${key}-${String(Math.min(d.getDate(), daysInMonth(key))).padStart(2, '0')}`;
+}
+
+export const tasks = () => store.list('shared').filter((x) => x.kind === 'task');
+export const openTasks = () => tasks().filter((x) => !x.done).sort((a, b) => a.due.localeCompare(b.due) || a.name.localeCompare(b.name, 'ru'));
+export const doneTasks = () => tasks().filter((x) => x.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+
+/** Чья очередь: человек, «по очереди» — тот, чья сейчас очередь, или '' — кто угодно. */
+export const taskWho = (x) => (x.who === 'turns' ? x.turn || store.shared().people[0]?.id || '' : x.who || '');
+
+/** Состояние дела на сегодня: overdue / today / soon (в ближайшие дни или в окне предупреждения) / later. */
+export function taskState(x, t = today()) {
+  const d = daysTo(t, x.due);
+  return { days: d, state: d < 0 ? 'overdue' : d === 0 ? 'today' : d <= Math.max(2, x.warn || 0) ? 'soon' : 'later' };
+}
+
+export function saveTask(data) {
+  const cur = data.id ? store.get('shared', data.id) : null;
+  const who = data.who ?? cur?.who ?? '';
+  return store.put('shared', {
+    ...(cur || {}), id: cur?.id || 'task_' + uid(), kind: 'task',
+    name: cap(String(data.name).trim()).slice(0, 60), icon: data.icon || cur?.icon || '✅',
+    every: data.unit ? Math.max(1, Math.round(Number(data.every) || 1)) : 0, unit: data.unit || '',
+    due: data.due || cur?.due || today(), who, turn: who === 'turns' ? cur?.turn || data.turn || store.me() : '',
+    warn: Math.max(0, Math.round(Number(data.warn) || 0)), fromDue: !!data.fromDue, note: String(data.note || '').trim().slice(0, 300),
+    done: false, doneAt: null, createdAt: cur?.createdAt || Date.now(),
+  });
+}
+
+/** Следующий срок после выполнения: от дня выполнения (уборка) или от прежнего срока (страховка, техосмотр). */
+export function nextDue(x, doneOn = today()) {
+  if (!x.unit) return null;
+  if (!x.fromDue) return addPeriod(doneOn, x.every, x.unit);
+  let d = addPeriod(x.due, x.every, x.unit);
+  for (let i = 0; d <= doneOn && i < 500; i++) d = addPeriod(d, x.every, x.unit);
+  return d;
+}
+
+/** Сделано: повторяющееся — переносится на следующий срок (очередь переходит ко второму), разовое — в «сделано». */
+export function completeTask(id, by = store.me(), on = today()) {
+  const x = store.get('shared', id);
+  if (!x) return null;
+  const base = { ...x, lastDone: on, lastBy: by, prev: { due: x.due, turn: x.turn || '', lastDone: x.lastDone || '', lastBy: x.lastBy || '' } };
+  if (!x.unit) return store.put('shared', { ...base, done: true, doneAt: on });
+  const people = store.shared().people.map((p) => p.id);
+  const turn = x.who === 'turns' ? people.find((p) => p !== by) || by : '';
+  return store.put('shared', { ...base, due: nextDue(x, on), turn });
+}
+
+/** Отменить последнее «сделано» (по ошибке нажали). */
+export function undoTask(id) {
+  const x = store.get('shared', id);
+  if (!x?.prev) return;
+  const { prev, ...rest } = x;
+  store.put('shared', { ...rest, due: prev.due, turn: prev.turn, lastDone: prev.lastDone, lastBy: prev.lastBy, done: false, doneAt: null });
+}
+
+/** Перенести срок (не успеваем — сделаем завтра или на выходных). */
+export function snoozeTask(id, days) {
+  const x = store.get('shared', id);
+  if (x) store.put('shared', { ...x, due: addDays(today() > x.due ? today() : x.due, days) });
+}
+
+/** Что сделать сегодня этому человеку: просроченное и на сегодня (его, по очереди его, или кого угодно)
+ *  и сроки документов, которые уже в окне предупреждения. */
+export function tasksDueFor(person = store.me(), t = today()) {
+  return openTasks().filter((x) => {
+    const who = taskWho(x);
+    if (who && who !== person) return false;
+    const { days } = taskState(x, t);
+    return days <= 0 || (x.warn > 0 && days <= x.warn);
+  });
+}
+
+/** Готовые дела: уборка (от дня выполнения) и сроки — машина, документы (от прежнего срока, с предупреждением заранее). */
+export const TASK_TEMPLATES = [
+  { group: 'home', name: 'Пропылесосить', icon: '🧹', every: 1, unit: 'week' },
+  { group: 'home', name: 'Помыть полы', icon: '🧽', every: 1, unit: 'week' },
+  { group: 'home', name: 'Поменять постельное бельё', icon: '🛏️', every: 2, unit: 'week' },
+  { group: 'home', name: 'Полить цветы', icon: '🪴', every: 4, unit: 'day' },
+  { group: 'home', name: 'Почистить холодильник', icon: '🧊', every: 1, unit: 'month' },
+  { group: 'home', name: 'Почистить стиральную машину', icon: '🫧', every: 1, unit: 'month' },
+  { group: 'home', name: 'Поменять фильтр для воды', icon: '💧', every: 2, unit: 'month' },
+  { group: 'car', name: 'Техосмотр машины', icon: '🚗', every: 1, unit: 'year', fromDue: true, warn: 14, askDate: true },
+  { group: 'car', name: 'Страховка машины (OC)', icon: '🛡️', every: 1, unit: 'year', fromDue: true, warn: 21, askDate: true },
+  { group: 'car', name: 'Поменять масло', icon: '🛢️', every: 1, unit: 'year', fromDue: true, warn: 14, askDate: true },
+  { group: 'car', name: 'Сменить шины', icon: '🛞', every: 6, unit: 'month', fromDue: true, warn: 7, askDate: true },
+  { group: 'docs', name: 'Карта побыта', icon: '🪪', every: 0, unit: '', warn: 90, askDate: true },
+  { group: 'docs', name: 'Паспорт', icon: '🛂', every: 0, unit: '', warn: 120, askDate: true },
+  { group: 'docs', name: 'Водительские права', icon: '🚘', every: 0, unit: '', warn: 60, askDate: true },
+];

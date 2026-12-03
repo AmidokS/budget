@@ -82,6 +82,7 @@ function quickMenu() {
       ${menuBtn('fixed', '<span>📌</span>Обязательная')}
       ${menuBtn('shop', '<span>🛒</span>В покупки')}
       ${menuBtn('shoplist', '<span>📝</span>Список покупок')}
+      ${menuBtn('task', '<span>✅</span>Дело')}
       ${voiceAvailable() ? menuBtn('voice', '<span>🎙️</span>Голосом') : ''}
       ${menuBtn('canbuy', '<span>🤔</span>Можно ли купить?')}
     </div>`,
@@ -96,6 +97,7 @@ function quickMenu() {
         if (m === 'pocket') forms.pocketTopupSheet();
         if (m === 'shop') import('./shop.js').then((s) => s.quickAddSheet());
         if (m === 'shoplist') location.hash = '#/shop';
+        if (m === 'task') import('./house-views.js').then((h) => h.taskSheet());
         if (m === 'wish') import('./wishes.js').then((w) => w.wishSheet());
         if (m === 'voice') forms.transactionSheet(null, { type: 'expense', voice: true });
         if (m === 'canbuy') import('./plan-views.js').then((p) => p.canBuySheet());

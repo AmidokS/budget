@@ -197,7 +197,53 @@ await visit('#/analytics', 'Анализ · календарь', () => click('[d
 await visit('#/analytics', 'Анализ · год', () => page.evaluate(() => { document.querySelector('[data-action="analyticsMode"][data-v="month"]')?.click(); document.querySelector('[data-action="analyticsMode"][data-v="year"]')?.click(); }));
 await page.evaluate(() => document.querySelector('[data-action="analyticsMode"][data-v="month"]')?.click());
 await visit('#/wishes', 'Желания');
-await visit('#/shop', 'Покупки');
+await visit('#/shop', 'Дом · Покупки');
+await visit('#/shop/menu', 'Дом · Меню (пусто)');
+await visit('#/shop/tasks', 'Дом · Дела (пусто)');
+step = 'дом: меню → покупки';
+ok('Меню: привычные блюда, блюдо на сегодня, продукты — в список покупок с заметкой «для: …»', await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  const house = await import('/js/house.js');
+  const { today } = await import('/js/utils.js');
+  location.hash = '#/shop/menu'; await wait();
+  document.querySelector('#view [data-action="dishStarter"]')?.click(); await wait();
+  const plov = house.dishes().find((d) => d.name === 'Плов');
+  if (!plov) return false;
+  house.addMeal(today(), plov.id); await wait();
+  document.querySelector('#view [data-action="menuToShop"]')?.click(); await wait(400);
+  const d = document.querySelector('dialog[open]');
+  if (!d || d.querySelectorAll('input[type=checkbox]').length !== plov.items.length) return false;
+  d.querySelector('input[type=checkbox]').checked = false; // «рис уже есть дома»
+  d.querySelector('button[type=submit]').click(); await wait();
+  const store = await import('/js/store.js');
+  const shop = store.list('shared').filter((x) => x.kind === 'shop' && /для: плов/.test(x.note || ''));
+  return shop.length === plov.items.length - 1 && !shop.some((x) => x.name === plov.items[0]);
+}));
+step = 'дом: дела';
+ok('Дела: по очереди — «сделано» переносит срок и передаёт очередь; на главной — карточка дел', await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  const house = await import('/js/house.js');
+  const store = await import('/js/store.js');
+  const { today, addDays } = await import('/js/utils.js');
+  const x = house.saveTask({ name: 'Пропылесосить', icon: '🧹', every: 1, unit: 'week', due: addDays(today(), -1), who: 'turns' });
+  location.hash = '#/home'; await wait();
+  const onHome = /дела · 1/i.test(document.getElementById('view').innerText);
+  location.hash = '#/shop/tasks'; await wait();
+  const late = /просрочено/i.test(document.getElementById('view').innerText);
+  document.querySelector(`#view [data-action="taskDone"][data-id="${x.id}"]`)?.click(); await wait();
+  const after = store.get('shared', x.id);
+  return onHome && late && after.due === addDays(today(), 7) && after.turn === 'lera';
+}));
+ok('Дом: переключатель «Покупки / Меню / Дела» не копит историю — «Назад» ведёт туда, откуда пришли', await page.evaluate(async () => {
+  const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+  location.hash = '#/money'; await wait();
+  location.hash = '#/shop'; await wait();
+  document.querySelector('#view [data-action="houseTab"][data-v="menu"]')?.click(); await wait();
+  document.querySelector('#view [data-action="houseTab"][data-v="tasks"]')?.click(); await wait();
+  const there = location.hash;
+  history.back(); await wait();
+  return there === '#/shop/tasks' && location.hash === '#/money';
+}));
 for (const sub of ['', 'family', 'money', 'categories', 'budgets', 'recurring', 'import', 'backups', 'general']) {
   await visit(`#/settings${sub ? '/' + sub : ''}`, `Настройки${sub ? ' · ' + sub : ''}`);
 }
@@ -247,7 +293,7 @@ async function sheets(hash, name, before) {
   const actions = await page.evaluate(() => [...new Set([...document.querySelectorAll('#view [data-action]')].map((b) => b.dataset.action))]);
   // открывают окна, ничего не меняя в данных
   const SHEETS = ['pocketTopup', 'transfer', 'canBuy', 'addSalary', 'salaryPlan', 'newGoal', 'editGoal', 'goalIn', 'envelopePay', 'newEnvelope',
-    'salaryMoves', 'monthClose', 'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
+    'salaryMoves', 'monthClose', 'mealAdd', 'mealOpen', 'dishEdit', 'menuToShop', 'taskEdit', 'taskTemplates', 'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
   for (const a of actions.filter((x) => SHEETS.includes(x))) {
     step = `${name} → ${a}`;
     await click(`#view [data-action="${a}"]`);
@@ -269,6 +315,8 @@ await sheets('#/wishes', 'Желания');
 await sheets('#/ops', 'История');
 await sheets('#/settings/recurring', 'Регулярные');
 await sheets('#/settings/categories', 'Категории');
+await sheets('#/shop/menu', 'Дом · Меню');
+await sheets('#/shop/tasks', 'Дом · Дела');
 
 // ---------- Касание графика ----------
 
@@ -308,7 +356,7 @@ await story('Итоги месяца', () => page.evaluate(async () => (await im
 // ---------- Компьютер: боковое меню, страницы не растягиваются, ничего не вылезает вбок ----------
 
 await page.setViewportSize({ width: 1440, height: 900 });
-for (const [hash, name] of [['#/home', 'Главная'], ['#/money', 'Деньги'], ['#/money/debts', 'Долги'], ['#/money/budget', 'Бюджет месяца'], ['#/ops', 'История'], ['#/analytics', 'Анализ'], ['#/settings', 'Настройки']]) {
+for (const [hash, name] of [['#/home', 'Главная'], ['#/money', 'Деньги'], ['#/money/debts', 'Долги'], ['#/money/budget', 'Бюджет месяца'], ['#/ops', 'История'], ['#/analytics', 'Анализ'], ['#/shop/menu', 'Меню'], ['#/settings', 'Настройки']]) {
   await visit(hash, `ПК · ${name}`);
   const d = await page.evaluate(() => {
     const tb = document.querySelector('.tabbar').getBoundingClientRect();

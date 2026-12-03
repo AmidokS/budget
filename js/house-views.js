@@ -1,0 +1,385 @@
+// Экраны раздела «Дом»: меню на неделю (#/shop/menu) и дела со сроками (#/shop/tasks), карточка на главной.
+// Расчёты — в house.js, список покупок — в shop.js.
+
+import * as store from './store.js';
+import { openSheet, closeSheet, toast, haptic, confirmDialog, icon } from './ui.js';
+import { card, empty, houseTabs } from './view-kit.js';
+import { picks, radioValue, shake, actions } from './form-kit.js';
+import { addProducts } from './shop.js';
+import * as house from './house.js';
+import { esc, plural, shortDate, today, addDays, parseDate } from './utils.js';
+
+const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+const WD_NOM = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+const WD_ACC = ['воскресенье', 'понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу'];
+const MON_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const daysTo = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 864e5);
+const dayNum = (iso) => `${parseDate(iso).getDate()} ${MON_GEN[parseDate(iso).getMonth()]}`;
+/** «на сегодня», «на завтра», «на пятницу». */
+const onDay = (iso) => (iso === today() ? 'на сегодня' : iso === addDays(today(), 1) ? 'на завтра' : `на ${WD_ACC[parseDate(iso).getDay()]}`);
+/** «через 3 дня», «завтра», «2 марта». */
+const when = (iso) => { const n = daysTo(today(), iso); return n === 0 ? 'сегодня' : n === 1 ? 'завтра' : n < 0 ? shortDate(iso) : n <= 14 ? `через ${n} ${plural(n, 'день', 'дня', 'дней')}` : shortDate(iso); };
+
+/** Значки одной прокручиваемой строкой. */
+const iconPicks = (list, sel) => picks('icon', (list.includes(sel) ? list : [sel, ...list]).map((e) => ({ v: e, label: e })), sel).replace('class="chips"', 'class="chips scroll"');
+const FOOD = ['🍽️', '🍲', '🍛', '🍝', '🍗', '🥩', '🍖', '🐟', '🥗', '🥞', '🍳', '🥣', '🍕', '🍔', '🌯', '🥟', '🍜', '🍚', '🥘', '🧁'];
+const TASK_ICONS = ['✅', '🧹', '🧽', '🛏️', '🪴', '🧊', '🫧', '💧', '🗑️', '🧺', '🔧', '🚗', '🛡️', '🛢️', '🛞', '🪪', '🛂', '🚘', '💊', '🦷', '🐶', '📄'];
+
+// ---------- Меню на неделю ----------
+
+let weekOff = 0; // 0 — эта неделя, 1 — следующая, -1 — прошлая
+
+export function menuWeek(d) { weekOff = Math.max(-4, Math.min(8, weekOff + Number(d))); }
+
+function weekTitle(start) {
+  const end = addDays(start, 6);
+  const range = parseDate(start).getMonth() === parseDate(end).getMonth()
+    ? `${parseDate(start).getDate()}–${dayNum(end)}` : `${dayNum(start)} – ${dayNum(end)}`;
+  return { title: weekOff === 0 ? 'Эта неделя' : weekOff === 1 ? 'Следующая неделя' : weekOff === -1 ? 'Прошлая неделя' : range, range };
+}
+
+export function menuView() {
+  house.pruneMeals();
+  const list = house.dishes();
+  if (!list.length) {
+    return `<div class="view">${houseTabs('menu')}
+      ${empty('🍲', 'Меню на неделю', 'Запишите блюда, которые вы обычно готовите, и что для них нужно. Потом расставьте их по дням — и все продукты одним нажатием попадут в список покупок.',
+        `<div class="row gap" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" data-action="dishStarter">Добавить 8 привычных блюд</button><button class="btn ghost" data-action="dishEdit">Своё блюдо</button></div>`)}
+    </div>`;
+  }
+  const t = today();
+  const start = addDays(house.weekStart(), 7 * weekOff);
+  const wt = weekTitle(start);
+  const days = house.weekDays(start).map((d) => {
+    const meals = house.mealsOn(d);
+    return `<div class="menu-day ${d === t ? 'today' : ''} ${d < t ? 'past' : ''}">
+      <div class="md-head"><b>${WD[parseDate(d).getDay()]}</b><small>${parseDate(d).getDate()}</small></div>
+      <div class="md-dishes">${meals.map((m) => `<button class="chip" data-action="mealOpen" data-date="${d}" data-id="${m.id}">${esc(m.icon)} ${esc(m.name)}</button>`).join('')}
+        <button class="chip md-add" data-action="mealAdd" data-date="${d}" aria-label="Добавить блюдо ${onDay(d)}">${meals.length ? '+' : '+ блюдо'}</button></div>
+    </div>`;
+  }).join('');
+  const from = weekOff === 0 ? t : start;
+  const prods = weekOff < 0 ? [] : house.weekProducts(start, from);
+  const need = prods.filter((p) => !p.inList);
+  const nDishes = new Set(house.weekDays(start).filter((d) => d >= from).flatMap((d) => house.mealsOn(d).map((m) => m.id))).size;
+  const noItems = house.weekDays(start).filter((d) => d >= from).flatMap((d) => house.mealsOn(d)).filter((m) => !m.items?.length);
+  return `<div class="view">
+    ${houseTabs('menu')}
+    <div class="row between week-nav">
+      <button class="icon-btn" data-action="menuWeek" data-d="-1" aria-label="Неделя назад" ${weekOff <= -4 ? 'disabled' : ''}>${icon('left')}</button>
+      <div class="center"><b>${wt.title}</b>${weekOff >= -1 && weekOff <= 1 ? `<small class="dim" style="display:block">${wt.range}</small>` : ''}</div>
+      <button class="icon-btn" data-action="menuWeek" data-d="1" aria-label="Неделя вперёд" style="transform:scaleX(-1)">${icon('left')}</button>
+    </div>
+    <section class="card tight menu-week">${days}</section>
+    ${weekOff < 0 ? '' : card(weekOff === 0 ? 'Продукты до конца недели' : 'Продукты на неделю', '', `
+      <p class="small muted" style="margin:0 0 ${need.length ? 12 : 2}px">${need.length
+        ? `${need.length} ${plural(need.length, 'продукт', 'продукта', 'продуктов')} для ${nDishes} ${plural(nDishes, 'блюда', 'блюд', 'блюд')}${prods.length > need.length ? ` · ещё ${prods.length - need.length} уже в списке покупок` : ''}`
+        : prods.length ? 'Всё нужное уже в списке покупок 👍' : 'Расставьте блюда по дням — здесь соберутся продукты.'}</p>
+      ${noItems.length ? `<p class="small warn-text" style="margin:0 0 10px">У ${noItems.length > 1 ? 'блюд' : 'блюда'} ${noItems.slice(0, 3).map((m) => `«${esc(m.name)}»`).join(', ')} не записаны продукты — нажмите на него, чтобы добавить.</p>` : ''}
+      ${need.length ? `<button class="btn primary full" data-action="menuToShop" data-start="${start}" data-from="${from}">🛒 В список покупок</button>` : ''}`)}
+    ${card(`Наши блюда · ${list.length}`, '<button class="link" data-action="dishEdit">+ Блюдо</button>', list.map((d) => {
+      const last = house.lastCooked(d.id);
+      const items = d.items || [];
+      return `<button class="item" data-action="dishEdit" data-id="${d.id}"><span class="em sm">${esc(d.icon)}</span>
+        <span class="t"><b>${esc(d.name)}</b><small>${items.length ? esc(items.slice(0, 4).join(', ')) + (items.length > 4 ? ` и ещё ${items.length - 4}` : '') : 'продукты не записаны'}${last ? ` · готовили ${shortDate(last)}` : ''}</small></span></button>`;
+    }).join(''), { tight: true })}
+  </div>`;
+}
+
+/** Добавить блюдо на день: сначала то, что давно не готовили, потом все, или новое. */
+export function mealAddSheet(date) {
+  const start = house.weekStart(date);
+  const on = new Set(house.mealsOn(date).map((d) => d.id));
+  const sug = house.suggestDishes(start, 3).filter((d) => !on.has(d.id));
+  const rest = house.dishes().filter((d) => !on.has(d.id) && !sug.some((s) => s.id === d.id));
+  const btn = (d) => `<button type="button" class="chip" data-dish="${d.id}">${esc(d.icon)} ${esc(d.name)}</button>`;
+  openSheet({
+    title: `🍲 ${date === today() ? 'Сегодня' : date === addDays(today(), 1) ? 'Завтра' : WD_NOM[parseDate(date).getDay()]}, ${dayNum(date)}`,
+    body: `<form autocomplete="off">
+      ${sug.length ? `<div class="label">Давно не готовили</div><div class="chips">${sug.map(btn).join('')}</div>` : ''}
+      ${rest.length ? `<div class="label" style="margin-top:14px">Все блюда</div><div class="chips">${rest.map(btn).join('')}</div>` : ''}
+      <div class="label" style="margin-top:14px">Новое блюдо</div>
+      <div class="shop-add"><input class="input" name="name" maxlength="50" placeholder="Например, голубцы" enterkeyhint="done"><button class="btn primary" type="submit" aria-label="Добавить">+</button></div>
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      body.addEventListener('click', (e) => {
+        const id = e.target.closest('[data-dish]')?.dataset.dish;
+        if (!id) return;
+        house.addMeal(date, id); haptic(); closeSheet();
+        toast(`${house.dish(id)?.name} — ${onDay(date)}`, { type: 'success' });
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = form.name.value.trim();
+        if (!name) { form.name.focus(); shake(form.name); return; }
+        const same = house.dishes().find((d) => d.name.toLowerCase() === name.toLowerCase());
+        const d = same || house.saveDish({ name, items: [] });
+        house.addMeal(date, d.id);
+        closeSheet(true);
+        if (same) toast(`${same.name} — ${onDay(date)}`, { type: 'success' });
+        else dishSheet(d.id, { fresh: true });
+      });
+    },
+  });
+}
+
+/** Блюдо в меню: что нужно, как готовить; убрать с этого дня. */
+export function mealSheet(date, id) {
+  const d = house.dish(id);
+  if (!d) return;
+  openSheet({
+    title: `${esc(d.icon)} ${esc(d.name)}`,
+    body: `<p class="small muted" style="margin:0 0 10px">${onDay(date)[0].toUpperCase()}${onDay(date).slice(1)}, ${dayNum(date)}</p>
+      ${d.items?.length ? `<div class="label">Что нужно</div><p style="margin:4px 0 12px;line-height:1.5">${esc(d.items.join(', '))}</p>` : '<p class="small warn-text">Продукты не записаны — нажмите «Изменить блюдо».</p>'}
+      ${d.note ? `<div class="label">Как готовить</div><p class="small" style="white-space:pre-line;margin:4px 0 12px">${esc(d.note)}</p>` : ''}
+      <div class="form-actions"><button class="btn ghost grow" id="mRemove">Убрать ${onDay(date)}</button><button class="btn primary grow" id="mEdit">Изменить блюдо</button></div>`,
+    onMount(body) {
+      body.querySelector('#mRemove').addEventListener('click', () => {
+        house.removeMeal(date, id); closeSheet();
+        toast('Убрано', { action: 'Вернуть', onAction: () => house.addMeal(date, id), timeout: 5000 });
+      });
+      body.querySelector('#mEdit').addEventListener('click', () => { closeSheet(true); dishSheet(id); });
+    },
+  });
+}
+
+/** Новое блюдо или изменить: название, значок, продукты (по строке), как готовить. */
+export function dishSheet(id, { fresh = false } = {}) {
+  const d = id ? house.dish(id) : null;
+  openSheet({
+    title: fresh ? `Что нужно для «${esc(d.name)}»?` : d ? 'Блюдо' : 'Новое блюдо',
+    body: `<form autocomplete="off" novalidate>
+      <label class="field"><span class="label">Название</span><input class="input" name="name" maxlength="50" value="${esc(d?.name || '')}" placeholder="Например, плов"></label>
+      <div class="field"><div class="label">Значок</div>${iconPicks(FOOD, d?.icon || '🍽️')}</div>
+      <label class="field"><span class="label">Продукты — каждый с новой строки или через запятую</span><textarea class="input" name="items" rows="5" placeholder="Курица&#10;Рис&#10;Морковь">${esc((d?.items || []).join('\n'))}</textarea></label>
+      <p class="hint">Пишите так, как пишете в список покупок: «Фарш», «Сметана». Одинаковые продукты разных блюд сольются в одну строку.</p>
+      <label class="field"><span class="label">Как готовить (по желанию)</span><textarea class="input" name="note" rows="3" placeholder="Рецепт, ссылка, секрет бабушки">${esc(d?.note || '')}</textarea></label>
+      ${actions(!!d && !fresh, 'Сохранить', 'dDel')}
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      if (fresh) setTimeout(() => form.items.focus(), 280);
+      else if (!d) setTimeout(() => form.name.focus(), 280);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!form.name.value.trim()) { form.name.focus(); shake(form.name); return; }
+        house.saveDish({ id: d?.id, name: form.name.value, icon: radioValue(form, 'icon'), items: form.items.value, note: form.note.value });
+        closeSheet(); toast(d ? 'Блюдо сохранено' : 'Блюдо добавлено', { type: 'success' });
+      });
+      body.querySelector('#dDel')?.addEventListener('click', async () => {
+        if (!await confirmDialog(`Удалить «${d.name}»? Из меню оно тоже пропадёт.`)) return;
+        store.remove('shared', d.id); closeSheet(true);
+        toast('Блюдо удалено', { action: 'Вернуть', onAction: () => store.put('shared', { ...d }), timeout: 5000 });
+      });
+    },
+  });
+}
+
+export function addStarter() {
+  const n = house.addStarterDishes();
+  toast(n ? `Добавлено блюд: ${n}. Поправьте продукты под себя — нажмите на блюдо` : 'Эти блюда уже есть', { type: 'success', timeout: 5000 });
+}
+
+/** Продукты недели → в список покупок: снимите галочки с того, что уже есть дома. */
+export function menuToShopSheet(start, from) {
+  const need = house.weekProducts(start, from).filter((p) => !p.inList);
+  if (!need.length) { toast('Всё уже в списке'); return; }
+  openSheet({
+    title: '🛒 В список покупок',
+    body: `<form autocomplete="off">
+      <p class="hint" style="margin-top:0">Снимите галочки с того, что уже есть дома.</p>
+      <div class="menu-prods">${need.map((p, i) => `<label class="switch-row"><input type="checkbox" name="p${i}" checked><span>${esc(p.name)}<small class="dim"> · ${esc(p.dishes.join(', '))}</small></span></label>`).join('')}</div>
+      <div class="form-actions"><button class="btn primary grow" type="submit">Добавить</button></div>
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pick = need.filter((_, i) => form[`p${i}`].checked).map((p) => ({ name: p.name, note: `для: ${p.dishes.join(', ').toLowerCase()}` }));
+        const n = addProducts(pick);
+        closeSheet();
+        toast(n ? `В списке покупок +${n}` : 'Ничего не добавлено', { type: 'success', action: n ? 'Открыть' : undefined, onAction: () => { location.hash = '#/shop'; } });
+      });
+    },
+  });
+}
+
+// ---------- Дела и сроки ----------
+
+const unitWord = (n, u) => { const x = house.UNITS.find((y) => y.v === u); return x ? plural(n, x.one, x.few, x.many) : ''; };
+/** «каждую неделю», «каждые 2 недели», «раз в год». */
+function every(x) {
+  if (!x.unit) return x.warn > 0 ? `действует до ${shortDate(x.due)}` : 'один раз';
+  if (x.every === 1) return { day: 'каждый день', week: 'каждую неделю', month: 'каждый месяц', year: 'раз в год' }[x.unit];
+  return `каждые ${x.every} ${unitWord(x.every, x.unit)}`;
+}
+const dueText = (x) => {
+  const { days, state } = house.taskState(x);
+  if (state === 'overdue') return -days === 1 ? 'вчера' : `${-days} ${plural(-days, 'день', 'дня', 'дней')} назад`;
+  // срок документа — дата уже в описании, справа — сколько осталось
+  if (x.warn > 0 && days > 14 && days <= Math.max(x.warn, 60)) return `через ${days} ${plural(days, 'день', 'дня', 'дней')}`;
+  return when(x.due);
+};
+
+function taskRow(x) {
+  const { state } = house.taskState(x);
+  const who = house.taskWho(x);
+  const meta = [every(x), x.who === 'turns' ? `очередь: ${esc(store.personName(who))}` : who ? esc(store.personName(who)) : '',
+    x.lastDone ? `в прошлый раз ${esc(store.personName(x.lastBy))}, ${shortDate(x.lastDone)}` : '', x.note ? esc(x.note) : ''].filter(Boolean).join(' · ');
+  return `<div class="shop-row task-row">
+    <button class="shop-check" data-action="taskDone" data-id="${x.id}" aria-label="Сделано: ${esc(x.name)}"></button>
+    <button class="shop-name" data-action="taskEdit" data-id="${x.id}"><b><span class="nw">${esc(x.icon)}&nbsp;</span>${esc(x.name)}</b><small>${meta}</small></button>
+    <span class="task-due ${state}">${dueText(x)}</span>
+  </div>`;
+}
+
+export function tasksView() {
+  const open = house.openTasks();
+  const done = house.doneTasks().slice(0, 10);
+  const head = `${houseTabs('tasks')}
+    <div class="row gap"><button class="btn primary grow" data-action="taskEdit">+ Дело</button><button class="btn ghost grow" data-action="taskTemplates">📋 Готовые</button></div>`;
+  if (!open.length && !done.length) {
+    return `<div class="view">${head}
+      ${empty('✅', 'Дела и сроки', 'Уборка по очереди, фильтр для воды, страховка и техосмотр машины, сроки карты побыта и паспорта — приложение напомнит, когда пора, и покажет, чья очередь.',
+        '<button class="btn primary" data-action="taskTemplates">Выбрать из готовых</button>')}</div>`;
+  }
+  const by = { overdue: [], today: [], soon: [], later: [] };
+  for (const x of open) by[house.taskState(x).state].push(x);
+  const group = (k, title) => (by[k].length ? card(`${title} · ${by[k].length}`, '', by[k].map(taskRow).join(''), { tight: true }) : '');
+  return `<div class="view">${head}
+    ${group('overdue', '⏰ Просрочено')}${group('today', 'Сегодня')}${group('soon', 'Скоро')}${group('later', 'Потом')}
+    ${done.length ? card('Сделано', '', done.map((x) => `<div class="shop-row done"><button class="shop-check" data-action="taskUndo" data-id="${x.id}" aria-label="Вернуть: ${esc(x.name)}">✓</button>
+      <span class="shop-name"><b>${esc(x.icon)} ${esc(x.name)}</b><small>${esc(store.personName(x.lastBy))}, ${shortDate(x.doneAt)}</small></span></div>`).join(''), { tight: true }) : ''}
+    <p class="hint">💡 Нажмите на кружок — дело сделано, следующий срок посчитается сам${store.shared().people.length > 1 ? ', а очередь перейдёт ко второму' : ''}. Напоминания на телефоне — в Настройках → Уведомления.</p>
+  </div>`;
+}
+
+/** Сделано: повторяющееся — на следующий срок, документ — спросить новую дату. */
+export function taskDone(id) {
+  const x = store.get('shared', id);
+  if (!x) return;
+  if (!x.unit && x.warn > 0) { docRenewSheet(x); return; }
+  haptic();
+  const after = house.completeTask(id);
+  const next = after.unit ? ` Следующий раз — ${when(after.due)}${after.who === 'turns' ? `, очередь: ${store.personName(after.turn)}` : ''}.` : '';
+  toast(`Сделано 👍${next}`, { type: 'success', action: 'Вернуть', onAction: () => house.undoTask(id), timeout: 5000 });
+}
+
+function docRenewSheet(x) {
+  openSheet({
+    title: `${esc(x.icon)} ${esc(x.name)}`,
+    body: `<form autocomplete="off" novalidate>
+      <p class="lead" style="margin-top:0">Продлили? Укажите, до какого числа теперь действует, — напомню заранее и в следующий раз.</p>
+      <label class="field"><span class="label">Действует до</span><input class="input" type="date" name="due" value="" min="${today()}" style="color-scheme:dark"></label>
+      <div class="form-actions"><button type="button" class="btn ghost grow" id="docDone">Больше не нужно</button><button class="btn primary grow" type="submit">Сохранить</button></div>
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!form.due.value) { form.due.focus(); shake(form.due); return; }
+        house.saveTask({ ...x, due: form.due.value });
+        closeSheet(); toast(`Сохранено: до ${shortDate(form.due.value)}`, { type: 'success' });
+      });
+      body.querySelector('#docDone').addEventListener('click', () => {
+        house.completeTask(x.id); closeSheet();
+        toast('Убрано в «Сделано»', { action: 'Вернуть', onAction: () => house.undoTask(x.id), timeout: 5000 });
+      });
+    },
+  });
+}
+
+export function taskUndo(id) { house.undoTask(id); haptic(); }
+
+/** Готовые дела: дом, машина, документы. */
+export function templatesSheet() {
+  const have = new Set(house.openTasks().map((x) => x.name.toLowerCase()));
+  const groups = [['home', '🏠 Дом'], ['car', '🚗 Машина'], ['docs', '🪪 Документы']];
+  openSheet({
+    title: '📋 Готовые дела',
+    body: `${groups.map(([g, title]) => `<div class="label" style="margin-top:${g === 'home' ? 0 : 14}px">${title}</div>
+      <div class="chips">${house.TASK_TEMPLATES.map((x, i) => (x.group !== g ? '' : `<button class="chip" data-tpl="${i}" ${have.has(x.name.toLowerCase()) ? 'disabled' : ''}>${x.icon} ${x.name}${have.has(x.name.toLowerCase()) ? ' ✓' : ''}</button>`)).join('')}</div>`).join('')}
+      <p class="hint">Нажмите — откроется с готовыми настройками: поправьте срок и кто делает.</p>`,
+    onMount(body) {
+      body.addEventListener('click', (e) => {
+        const i = e.target.closest('[data-tpl]')?.dataset.tpl;
+        if (i == null) return;
+        closeSheet(true);
+        const tpl = house.TASK_TEMPLATES[Number(i)];
+        taskSheet(null, { ...tpl, due: tpl.askDate ? '' : today() });
+      });
+    },
+  });
+}
+
+/** Новое дело или изменить: что, как часто, когда, кто, напомнить заранее. */
+export function taskSheet(id, preset = {}) {
+  const x = id ? store.get('shared', id) : null;
+  const v = { name: '', icon: '✅', every: 1, unit: 'week', due: today(), who: '', warn: 0, fromDue: false, note: '', ...preset, ...(x || {}) };
+  const repeat = !!v.unit;
+  const people = store.shared().people;
+  openSheet({
+    title: x ? `${esc(x.icon)} ${esc(x.name)}` : 'Новое дело',
+    body: `<form autocomplete="off" novalidate>
+      <label class="field"><span class="label">Что сделать</span><input class="input" name="name" maxlength="60" value="${esc(v.name)}" placeholder="Например, полить цветы"></label>
+      <div class="field"><div class="label">Значок</div>${iconPicks(TASK_ICONS, v.icon)}</div>
+      <div class="field"><div class="label">Как часто</div>${picks('rep', [{ v: 'once', label: 'Один раз' }, { v: 'repeat', label: 'Повторять' }], repeat ? 'repeat' : 'once')}</div>
+      <div class="row gap" id="tRepeat" ${repeat ? '' : 'hidden'}>
+        <label class="field" style="width:96px"><span class="label">Каждые</span><input class="input num" name="every" inputmode="numeric" value="${v.every || 1}"></label>
+        <div class="field grow"><div class="label">&nbsp;</div>${picks('unit', [['day', 'дни'], ['week', 'недели'], ['month', 'месяцы'], ['year', 'годы']].map(([u, label]) => ({ v: u, label })), v.unit || 'week')}</div>
+      </div>
+      <label class="field"><span class="label" id="tDueL">${repeat ? 'Следующий раз' : v.warn > 0 ? 'Срок (действует до)' : 'Когда'}</span><input class="input" type="date" name="due" value="${esc(v.due || '')}" style="color-scheme:dark"></label>
+      ${people.length > 1 ? `<div class="field"><div class="label">Кто делает</div>${picks('who', [{ v: '', label: 'Кто угодно' }, ...people.map((p) => ({ v: p.id, label: esc(p.name) })), { v: 'turns', label: '🔄 По очереди' }], v.who || '')}</div>` : ''}
+      <label class="field"><span class="label">Напомнить заранее, за сколько дней</span><input class="input num" name="warn" inputmode="numeric" value="${v.warn || ''}" placeholder="не нужно — в сам день"></label>
+      <label class="switch-row" id="tFromDue" ${repeat ? '' : 'hidden'}><input type="checkbox" name="fromDue" ${v.fromDue ? 'checked' : ''}><span>Считать от срока, а не от дня, когда сделали<small class="dim" style="display:block;font-weight:500">для страховки, техосмотра — у них своя дата каждый год</small></span></label>
+      <label class="field" style="margin-top:14px"><span class="label">Заметка</span><input class="input" name="note" maxlength="300" value="${esc(v.note || '')}" placeholder="номер полиса, где купить фильтр…"></label>
+      ${actions(!!x, x ? 'Сохранить' : 'Добавить', 'tDel')}
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      const sync = () => {
+        const r = radioValue(form, 'rep') === 'repeat';
+        body.querySelector('#tRepeat').hidden = !r;
+        body.querySelector('#tFromDue').hidden = !r;
+        body.querySelector('#tDueL').textContent = r ? 'Следующий раз' : Number(form.warn.value) > 0 ? 'Срок (действует до)' : 'Когда';
+      };
+      form.addEventListener('change', sync);
+      form.addEventListener('input', sync);
+      if (!x && !v.name) setTimeout(() => form.name.focus(), 280);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!form.name.value.trim()) { form.name.focus(); shake(form.name); return; }
+        if (!form.due.value) { form.due.focus(); shake(form.due); return; }
+        const r = radioValue(form, 'rep') === 'repeat';
+        const saved = house.saveTask({
+          id: x?.id, name: form.name.value, icon: radioValue(form, 'icon'), every: r ? form.every.value : 0, unit: r ? radioValue(form, 'unit') : '',
+          due: form.due.value, who: people.length > 1 ? radioValue(form, 'who') || '' : '', warn: form.warn.value, fromDue: r && form.fromDue.checked, note: form.note.value,
+        });
+        closeSheet();
+        toast(x ? 'Сохранено' : `Добавлено: ${when(saved.due)}`, { type: 'success' });
+      });
+      body.querySelector('#tDel')?.addEventListener('click', async () => {
+        if (!await confirmDialog(`Удалить «${x.name}»?`)) return;
+        store.remove('shared', x.id); closeSheet(true);
+        toast('Удалено', { action: 'Вернуть', onAction: () => store.put('shared', { ...x }), timeout: 5000 });
+      });
+    },
+  });
+}
+
+// ---------- Главная ----------
+
+/** Карточка на главной: что готовим сегодня и какие дела пора сделать (мои, по моей очереди или чьи угодно). */
+export function houseCard() {
+  const meals = house.mealsOn(today());
+  const due = house.tasksDueFor(store.me());
+  if (!meals.length && !due.length) return '';
+  const names = due.slice(0, 3).map((x) => `${esc(x.icon)} ${esc(x.name)}`).join(', ') + (due.length > 3 ? ` и ещё ${due.length - 3}` : '');
+  const late = due.filter((x) => house.taskState(x).days < 0).length;
+  return `<button class="shop-card" data-action="go" data-to="${due.length ? 'shop/tasks' : 'shop/menu'}">
+    <span class="em">${due.length ? '✅' : '🍲'}</span>
+    <span class="t">${due.length ? `<b>Дела · ${due.length}${late ? ` <span class="badge warn">${late} просрочено</span>` : ''}</b><small>${names}</small>` : ''}
+      ${meals.length ? `<${due.length ? 'small' : 'b'}>🍲 Сегодня: ${meals.map((m) => esc(m.name)).join(', ')}</${due.length ? 'small' : 'b'}>` : ''}</span>
+    <span class="rc-go">›</span></button>`;
+}

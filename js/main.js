@@ -17,6 +17,7 @@ import * as planViews from './plan-views.js';
 import { pathView, debtsView, budgetView, fixedView } from './path-views.js';
 import { incomeView } from './income-views.js';
 import * as tools from './tools-views.js';
+import * as houseViews from './house-views.js';
 import { moveDebt } from './debts.js';
 import { weekStart, weekStreak } from './plan.js';
 import { bindImport } from './import-view.js';
@@ -37,7 +38,7 @@ navigator.storage?.persist?.().catch(() => {});
 setCurrency(store.getLocal('currency') || 'PLN');
 
 let syncState = { status: 'off', pending: 0 };
-const TITLES = { home: 'Главная', ops: 'История', wishes: 'Желания', shop: 'Покупки', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
+const TITLES = { home: 'Главная', ops: 'История', wishes: 'Желания', shop: 'Дом', money: 'Деньги', analytics: 'Анализ', settings: 'Настройки' };
 
 const route = () => {
   const [page = 'home', sub = ''] = location.hash.replace(/^#\/?/, '').split('/');
@@ -63,7 +64,7 @@ function render() {
     case 'ops': html = opsView(); break;
     case 'analytics': html = analyticsView(); break;
     case 'wishes': html = wishesView(); break;
-    case 'shop': html = shop.shopView(); break;
+    case 'shop': html = sub === 'menu' ? houseViews.menuView() : sub === 'tasks' ? houseViews.tasksView() : shop.shopView(); break;
     case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
       : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : sub === 'whatif' ? tools.whatIfView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
@@ -299,6 +300,18 @@ registerActions({
   shopClear: () => shop.clearDone(),
   shopToExpense: () => shop.doneToExpense(),
   shopAdd: () => shop.quickAddSheet(),
+  // Дом: покупки / меню / дела — переключатель не копит историю («Назад» ведёт туда, откуда пришли в раздел)
+  houseTab: ({ v }) => { nav.replace = true; location.replace('#/shop' + (v ? '/' + v : '')); },
+  menuWeek: ({ d }) => { houseViews.menuWeek(d); render(); },
+  mealAdd: ({ date }) => houseViews.mealAddSheet(date),
+  mealOpen: ({ date, id }) => houseViews.mealSheet(date, id),
+  dishEdit: ({ id }) => houseViews.dishSheet(id),
+  dishStarter: () => houseViews.addStarter(),
+  menuToShop: ({ start, from }) => houseViews.menuToShopSheet(start, from),
+  taskEdit: ({ id }) => houseViews.taskSheet(id),
+  taskTemplates: () => houseViews.templatesSheet(),
+  taskDone: ({ id }) => houseViews.taskDone(id),
+  taskUndo: ({ id }) => houseViews.taskUndo(id),
   wishTab: ({ v }) => { ui.wishTab = v; render(); },
   aiReview: async ({ k }) => {
     if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }
@@ -428,10 +441,11 @@ sync.onStatus((s) => {
 
 // Откуда пришли: «Назад» возвращает на предыдущий экран (бюджет → карманные → назад = бюджет), а не в раздел по умолчанию.
 // Стек повторяет историю браузера: переход на экран с вершины стека — это шаг назад (кнопкой или системной «Назад»).
-const nav = { stack: [], last: location.hash };
+const nav = { stack: [], last: location.hash, replace: false };
 function trackNav() {
   const h = location.hash;
   if (h === nav.last) return;
+  if (nav.replace) { nav.replace = false; nav.last = h; return; } // переход внутри раздела без новой записи в истории
   if (nav.stack[nav.stack.length - 1] === h) nav.stack.pop();
   else { nav.stack.push(nav.last); if (nav.stack.length > 40) nav.stack.shift(); }
   nav.last = h;
