@@ -30,7 +30,7 @@ export function incomeFor(mk, person) {
 }
 
 /** Первый полностью учтённый месяц: месяц первой операции, если она 1-го числа, иначе следующий. */
-function firstFullMonth() {
+export function firstFullMonth() {
   const first = store.list('transactions').reduce((m, t) => (t.date && t.date < m ? t.date : m), today());
   return first.endsWith('-01') ? first.slice(0, 7) : shiftMonth(first.slice(0, 7), 1);
 }

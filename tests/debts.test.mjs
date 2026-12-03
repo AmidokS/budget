@@ -367,3 +367,26 @@ test('что если: больше на долги — раньше без до
   assert.equal(more.debtMonths, 3);
   assert.equal(Math.round((now.free - more.free) * 100) / 100, 500);
 });
+
+test('зарплата с 25-го — на следующий месяц, до 24-го — на свой, в любом месяце', () => {
+  assert.equal(store.fundsMonth('2027-06-24'), '2027-06'); // в июне 30 дней — всё равно на июнь
+  assert.equal(store.fundsMonth('2027-01-24'), '2027-01');
+  assert.equal(store.fundsMonth('2027-06-25'), '2027-07');
+  assert.equal(store.fundsMonth('2027-02-28'), '2027-03'); // 30-е в феврале
+  assert.equal(store.fundsMonth('2027-12-30'), '2028-01');
+  assert.equal(store.fundsMonth('2027-03-15'), '2027-03');
+});
+
+test('закрытие месяца: месяц, в котором учёт только начался, не предлагаем закрывать', () => {
+  const prev = shiftMonth(mk, -1);
+  const put = (t) => store.put('transactions', { createdAt: Date.now(), person: 'arthur', wallet: 'w_cash', ...t });
+  put({ type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 5000, date: `${prev}-16` });
+  assert.equal(path.monthClose(prev).partial, true, 'учёт начался 16-го — траты до него не записаны');
+  put({ type: 'expense', scope: 'shared', categoryId: store.categoryId('expense', 'Продукты'), amount: 10, date: `${prev}-01` });
+  assert.equal(path.monthClose(prev).partial, false);
+});
+
+test('что если: у кого нет истории доходов — берём сумму зарплаты из настроек', () => {
+  store.setShared({ paydays: [{ person: 'arthur', day: 15, amount: 3000 }, { person: 'arthur', day: 30, amount: 2000 }, { person: 'lera', day: 10, amount: 4000 }] });
+  assert.equal(path.whatIfBase().income, 9000);
+});

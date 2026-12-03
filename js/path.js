@@ -5,7 +5,7 @@ import * as store from './store.js';
 import * as plan from './plan.js';
 import { debtPlan, debtTotals, debtIcon, isQuickWin, debtFrees, debtStops, perMonth, activeDebts, payFromOf } from './debts.js';
 import { upcomingEvents } from './extras.js';
-import { incomeFor, incomeStats } from './income.js';
+import { incomeFor, incomeStats, firstFullMonth } from './income.js';
 import { today, addDays, parseDate, monthKey, shiftMonth, daysInMonth, money, plural } from './utils.js';
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -378,7 +378,9 @@ export function monthClose(mk = shiftMonth(monthKey(), -1)) {
   const u = untilPayday();
   const safe = u ? Math.max(0, Math.floor((u.free - sharedPerDay() * u.days) / 10) * 10) : 0;
   const move = Math.max(0, Math.min(Math.floor(left / 10) * 10, safe));
-  return { mk, income, spent, out, left, safe, move, closed: store.get('shared', 'close_' + mk) };
+  // месяц, в котором учёт только начался: траты записаны не все — «остаток» был бы выдуманным
+  const partial = mk < firstFullMonth();
+  return { mk, income, spent, out, left, safe, move, partial, closed: store.get('shared', 'close_' + mk) };
 }
 
 // ---------- Что если ----------
@@ -387,7 +389,8 @@ export function monthClose(mk = shiftMonth(monthKey(), -1)) {
 export function whatIfBase() {
   const s = store.shared();
   const usual = sharedPerMonth();
-  const plans = s.people.map((p) => incomeStats(p.id).plan);
+  // доход каждого: по истории, а у кого её ещё нет — суммы зарплат из настроек
+  const plans = s.people.map((p) => { const h = incomeStats(p.id); return h.n ? h.plan : sum(s.paydays.filter((w) => w.person === p.id), (w) => Number(w.amount) || 0); });
   const income = plans.some((x) => x > 0) ? round(sum(plans)) : incomePerMonth();
   const fixed = round(sum(store.recurring().filter((r) => r.active && r.type === 'expense'), (r) => {
     const scope = r.loanId ? 'fixed' : r.scope || store.get('categories', r.categoryId)?.scope || 'personal';

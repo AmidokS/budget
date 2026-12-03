@@ -56,7 +56,7 @@ export function todayCard() {
 export function monthCloseCard() {
   if (new Date().getDate() > 10) return '';
   const c = monthClose();
-  if (c.closed || c.income <= 0) return '';
+  if (c.closed || c.partial || c.income <= 0) return '';
   return `<button class="insight info plan-cta" data-action="monthClose" data-mk="${c.mk}">
     <span class="spark">📕</span>
     <p>Закрыть ${monthName(c.mk)}: ${c.left > 0 ? `осталось ≈ ${short(c.left)}` : c.left < 0 ? `потратили больше на ${short(-c.left)}` : 'всё сошлось'}<small>${c.left > 0 ? 'Направьте остаток на долг или в запас, пока он не растворился' : 'Посмотрите, куда ушли деньги, и закройте месяц'}</small></p>
