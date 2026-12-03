@@ -209,26 +209,50 @@ export const TASK_TEMPLATES = [
 const tplItems = () => store.list('shared').filter((x) => x.kind === 'tasktpl');
 const low = (s) => String(s || '').trim().toLowerCase();
 
-/** Список «Готовых дел»: встроенные (кроме убранных) и свои. */
+/** Список «Готовых дел»: встроенные (кроме убранных и тех, что заменены своими) и свои. */
 export function taskTemplates() {
   const items = tplItems();
-  const hidden = new Set(items.filter((x) => x.hidden).map((x) => low(x.name)));
+  const skip = new Set(items.map((x) => low(x.name)));
   const own = items.filter((x) => !x.hidden).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  return [...TASK_TEMPLATES.filter((t) => !hidden.has(low(t.name))), ...own];
+  return [...TASK_TEMPLATES.filter((t) => !skip.has(low(t.name))), ...own];
 }
 /** Сколько встроенных убрано (чтобы предложить вернуть). */
-export const hiddenTemplates = () => tplItems().filter((x) => x.hidden).length;
+export const hiddenTemplates = () => tplItems().filter((x) => x.hidden && TASK_TEMPLATES.some((t) => low(t.name) === low(x.name))).length;
 
-/** Сохранить своё дело в «Готовые» (если такого ещё нет). */
-export function saveTemplate(d) {
-  const name = String(d.name || '').trim().slice(0, 60);
-  if (!name || taskTemplates().some((t) => low(t.name) === low(name))) return null;
+/** Значок по названию своего дела («вынести мусор» → 🗑️). */
+const ICON_WORDS = [['мусор', '🗑️'], ['посуд', '🍽️'], ['стир', '🧺'], ['бель', '🧺'], ['глад', '👕'], ['пыл', '🧹'], ['подмест', '🧹'], ['пол', '🧽'], ['ванн', '🛁'], ['туалет', '🚽'],
+  ['унитаз', '🚽'], ['окн', '🪟'], ['цвет', '🪴'], ['кот', '🐈'], ['лоток', '🐈'], ['собак', '🐶'], ['выгул', '🐶'], ['корм', '🐾'], ['готов', '🍳'], ['продукт', '🛒'], ['магазин', '🛒'],
+  ['оплат', '💳'], ['счёт', '💳'], ['счет', '💳'], ['таблет', '💊'], ['лекарств', '💊'], ['холодильн', '🧊'], ['машин', '🚗'], ['пылесос', '🧹']];
+export const guessTaskIcon = (name) => { const n = low(name); return ICON_WORDS.find(([w]) => n.includes(w))?.[1] || '✅'; };
+
+/** Сохранить в «Готовые»: новое своё или изменить (cur — то, что меняем, своё или встроенное). Null — такое название уже есть. */
+export function saveTemplate(d, cur = null) {
+  const name = cap(String(d.name || '').trim()).slice(0, 60);
+  if (!name) return null;
+  if (taskTemplates().some((t) => low(t.name) === low(name) && !(cur && low(cur.name) === low(t.name)))) return null;
+  // встроенное с таким же названием, убранное раньше, — заменяется своим
   for (const x of tplItems()) if (x.hidden && low(x.name) === low(name)) store.remove('shared', x.id);
-  if (TASK_TEMPLATES.some((t) => low(t.name) === low(name))) return name;
+  // встроенное переименовали — прежнее название убрать из списка
+  if (cur && !cur.id && low(cur.name) !== low(name)) store.put('shared', { id: 'tpl_' + uid(), kind: 'tasktpl', hidden: true, name: cur.name, createdAt: Date.now() });
+  const unit = d.unit ?? '';
   return store.put('shared', {
-    id: 'tpl_' + uid(), kind: 'tasktpl', name, icon: d.icon || '✅', every: Number(d.every) || 0, unit: d.unit || '',
-    who: d.who || '', warn: Number(d.warn) || 0, fromDue: !!d.fromDue, note: String(d.note || '').slice(0, 300), createdAt: Date.now(),
+    ...(cur?.id ? cur : {}), id: cur?.id || 'tpl_' + uid(), kind: 'tasktpl', name, icon: d.icon || guessTaskIcon(name),
+    every: unit ? Math.max(1, Math.round(Number(d.every) || 1)) : 0, unit,
+    who: d.who || '', warn: Math.max(0, Math.round(Number(d.warn) || 0)), fromDue: !!d.fromDue, note: String(d.note || '').trim().slice(0, 300),
+    createdAt: cur?.createdAt || Date.now(),
   });
+}
+
+/** Несколько своих сразу: «вынести мусор, помыть посуду» — сколько добавилось. */
+export function addTemplates(text) {
+  let n = 0;
+  for (const name of String(text || '').split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).slice(0, 20)) if (saveTemplate({ name })) n++;
+  return n;
+}
+
+/** Нажали на готовое — сразу в список дел (на сегодня). */
+export function taskFromTemplate(t) {
+  return saveTask({ name: t.name, icon: t.icon, every: t.every, unit: t.unit || '', due: today(), who: t.who || '', warn: t.warn, fromDue: t.fromDue, note: t.note });
 }
 
 /** Убрать из «Готовых»: своё — удалить, встроенное — запомнить, что убрано. Возвращает, как вернуть. */

@@ -148,3 +148,29 @@ test('готовые дела: своё добавляется один раз, 
   house.saveTemplate({ name: house.TASK_TEMPLATES[2].name });
   assert.equal(house.taskTemplates().length, n0);
 });
+
+test('свои готовые: несколько через запятую, значок по названию; нажал — дело на сегодня; поменяли встроенное — заменилось своим', () => {
+  const n0 = house.taskTemplates().length;
+  assert.equal(house.addTemplates('вынести мусор, Помыть посуду; вынести мусор'), 2);
+  const trash = house.taskTemplates().find((t) => t.name === 'Вынести мусор');
+  assert.equal(trash.icon, '🗑️');
+  assert.equal(trash.unit, '');
+  const x = house.taskFromTemplate(trash);
+  assert.equal(x.due, today());
+  assert.equal(x.kind, 'task');
+  assert.equal(house.openTasks().length, 1);
+  // изменили встроенное «Полить цветы»: раз в 3 дня — в списке одно, уже своё
+  const flowers = house.TASK_TEMPLATES.find((t) => t.name === 'Полить цветы');
+  const own = house.saveTemplate({ ...flowers, every: 3, unit: 'day' }, flowers);
+  assert.ok(own.id);
+  assert.equal(house.taskTemplates().filter((t) => t.name === 'Полить цветы').length, 1);
+  assert.equal(house.taskTemplates().find((t) => t.name === 'Полить цветы').every, 3);
+  assert.equal(house.taskTemplates().length, n0 + 2);
+  // переименовали встроенное — старое название ушло
+  const vac = house.TASK_TEMPLATES[0];
+  house.saveTemplate({ ...vac, name: 'Пропылесосить ковёр' }, vac);
+  assert.ok(!house.taskTemplates().some((t) => t.name === vac.name));
+  assert.equal(house.taskTemplates().length, n0 + 2);
+  // нельзя назвать своё так же, как другое готовое
+  assert.equal(house.saveTemplate({ name: 'помыть посуду' }, trash), null);
+});
