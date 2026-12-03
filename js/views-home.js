@@ -12,6 +12,7 @@ import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parse
 import { goalRow } from './views-money.js';
 import { pathCard, paydayVerdict, debtRow } from './path-views.js';
 import { untilPayday } from './path.js';
+import { todayCard, monthCloseCard } from './tools-views.js';
 import { expectedForWindow } from './work.js';
 
 // ---------- Главная ----------
@@ -57,8 +58,10 @@ function homeMe(meId) {
       <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
       ${sm ? `<span class="chip">🚭 Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')} · +${money(sm.saved, { compact: true })}</span>` : `<button class="chip" data-action="go" data-to="settings">🚭 Счётчик «без сигарет»</button>`}
     </div>
+    ${todayCard()}
     ${salaryPlanCard(meId)}
     ${salaryMovesCard()}
+    ${monthCloseCard()}
     ${pathCard()}
     ${moneyDateCard()}
     ${yearRecapCard()}
@@ -141,7 +144,9 @@ function homeCommon() {
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
       ${shopCard() ? '' : '<button class="chip" data-action="go" data-to="shop">🛒 Список покупок</button>'}
     </div>
+    ${todayCard()}
     ${salaryMovesCard()}
+    ${monthCloseCard()}
     ${shopCard()}
     ${insightCard(ins)}
     ${sharedTx.length ? fairShareCard(mk) : ''}

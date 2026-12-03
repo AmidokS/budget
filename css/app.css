@@ -807,3 +807,16 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .inc-split { display: flex; height: 8px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 12px 0 6px; max-width: 560px; }
 .inc-split span { min-width: 4px; }
 .inc-src .t small { white-space: normal; }
+
+/* Сегодня на общее, «Что если» */
+.today-card { width: 100%; text-align: left; color: inherit; font: inherit; gap: 8px; cursor: pointer; }
+.today-card.warn { border-color: var(--warn, #f59e0b); }
+.today-card small { font-size: 13px; }
+.wi-card { gap: 18px; }
+.wi-row { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.wi-row input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+.wi-row small { font-size: 12px; }
+.wi-res { display: flex; gap: 12px; align-items: flex-start; }
+.wi-res > span { font-size: 20px; line-height: 1.2; }
+.wi-res b { font-size: 16px; }
+.wi-res small { display: block; font-size: 13px; color: var(--text2); margin-top: 2px; }

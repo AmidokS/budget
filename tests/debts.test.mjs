@@ -323,3 +323,47 @@ test('долг в приложении с датой начала: план, «�
   assert.equal(debts.payFromOf(store.get('loans', dad.id)), '');
   assert.ok(debts.debtPlan().thisMonth.some((x) => x.id === dad.id));
 });
+
+test('сегодня на общее: свободные до зарплаты деньги поровну на дни; сегодняшние траты уменьшают остаток дня, а не лимит', () => {
+  store.setShared({ paydays: [{ person: 'arthur', day: 15 }], pocket: { arthur: 0, lera: 0 } });
+  const cat = store.categoryId('expense', 'Продукты');
+  store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Подработка'), amount: 3000, person: 'arthur', wallet: 'w_cash', date: addDays(today(), -40), createdAt: Date.now() });
+  const a0 = path.todayAllowance();
+  assert.ok(a0 && a0.limit > 0);
+  store.put('transactions', { type: 'expense', scope: 'shared', categoryId: cat, amount: 20, person: 'arthur', wallet: 'w_cash', date: today(), createdAt: Date.now() });
+  const a1 = path.todayAllowance();
+  assert.equal(a1.limit, a0.limit, 'лимит дня тот же');
+  assert.equal(a1.spent, 20);
+  assert.equal(a1.left, Math.round((a0.limit - 20) * 100) / 100);
+});
+
+test('закрытие месяца: было на месяц, куда ушло, остаток; сколько можно направить без ущерба', () => {
+  store.setShared({ paydays: [{ person: 'arthur', day: 15 }], pocket: { arthur: 0, lera: 0 } });
+  const prev = shiftMonth(mk, -1);
+  const put = (t) => store.put('transactions', { createdAt: Date.now(), person: 'arthur', wallet: 'w_cash', date: `${prev}-16`, ...t });
+  put({ type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 5000 });
+  put({ type: 'expense', scope: 'shared', categoryId: store.categoryId('expense', 'Продукты'), amount: 1200 });
+  put({ type: 'expense', scope: 'fixed', categoryId: store.categoryId('expense', 'Транспорт'), amount: 1000, recurringId: 'r1' });
+  const c = path.monthClose(prev);
+  assert.equal(c.income, 5000);
+  assert.equal(c.spent.shared, 1200);
+  assert.equal(c.spent.fixed, 1000);
+  assert.equal(c.left, 2800);
+  assert.ok(c.move <= c.left && c.move <= c.safe);
+  assert.equal(c.closed, null);
+  store.put('shared', { id: 'close_' + prev, at: Date.now(), to: 'keep', amount: 0 });
+  assert.ok(path.monthClose(prev).closed);
+});
+
+test('что если: больше на долги — раньше без долгов и меньше свободно в месяц', () => {
+  store.setShared({ debtExtra: 500, sharedLimit: 1000, pocket: { arthur: 300, lera: 300 } });
+  store.put('loans', { name: 'Папе', kind: 'person', total: 3000, monthly: 0, order: 0 });
+  const base = path.whatIfBase();
+  assert.equal(base.extra, 500);
+  assert.equal(base.shared, 1000);
+  const now = path.whatIf({ extra: 500, shared: 1000, pockets: base.pockets });
+  const more = path.whatIf({ extra: 1000, shared: 1000, pockets: base.pockets });
+  assert.equal(now.debtMonths, 6);
+  assert.equal(more.debtMonths, 3);
+  assert.equal(Math.round((now.free - more.free) * 100) / 100, 500);
+});

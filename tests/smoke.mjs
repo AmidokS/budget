@@ -134,6 +134,24 @@ for (const v of ['avalanche', 'manual', 'snowball']) await visit('#/money/debts'
 await visit('#/money/budget', 'Бюджет месяца');
 await visit('#/money/fixed', 'Обязательные платежи');
 await visit('#/money/income', 'Доходы');
+await visit('#/money/whatif', 'Что если');
+step = 'что если';
+ok('Что если: ползунок сразу меняет результат, настройки не трогает', await page.evaluate(async () => {
+  location.hash = '#/money/whatif'; await new Promise((r) => setTimeout(r, 300));
+  const store = await import('/js/store.js');
+  const before = JSON.stringify(store.shared().pocket);
+  const res = () => document.getElementById('wiResult')?.innerText || '';
+  const r0 = res();
+  const inp = document.querySelector('[data-wi^="p:"]');
+  if (!inp) return false;
+  inp.value = String(Number(inp.max)); inp.dispatchEvent(new Event('input', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 100));
+  return res() !== r0 && !document.getElementById('wiSave').disabled && JSON.stringify(store.shared().pocket) === before;
+}));
+ok('Главная: «Сегодня на общее можно»', await page.evaluate(async () => {
+  location.hash = '#/home'; await new Promise((r) => setTimeout(r, 300));
+  return /сегодня на общее/i.test(document.getElementById('view').innerText);
+}));
 step = 'доходы: по истории';
 ok('Доходы: разбор по людям и источникам, переключатель «по истории» меняет бюджет', await page.evaluate(async () => {
   const wait = () => new Promise((r) => setTimeout(r, 300));
@@ -229,7 +247,7 @@ async function sheets(hash, name, before) {
   const actions = await page.evaluate(() => [...new Set([...document.querySelectorAll('#view [data-action]')].map((b) => b.dataset.action))]);
   // открывают окна, ничего не меняя в данных
   const SHEETS = ['pocketTopup', 'transfer', 'canBuy', 'addSalary', 'salaryPlan', 'newGoal', 'editGoal', 'goalIn', 'envelopePay', 'newEnvelope',
-    'salaryMoves', 'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
+    'salaryMoves', 'monthClose', 'editWallet', 'editLoan', 'newLoan', 'debtPay', 'debtExtra', 'starterBuffer', 'sharedLimit', 'newWish', 'editWish', 'editRecurring', 'newRecurring', 'editCategory', 'newCategory', 'editBudget', 'newBudget', 'editTx'];
   for (const a of actions.filter((x) => SHEETS.includes(x))) {
     step = `${name} → ${a}`;
     await click(`#view [data-action="${a}"]`);

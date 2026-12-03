@@ -339,3 +339,78 @@ export function monthBudget() {
 
 /** Для экрана долгов: сколько в месяц уходит из-за долга (аренда, пока не сделан ремонт). */
 export const debtLeak = (l) => { const r = debtStops(l); return r ? perMonth(r) : Number(l.frees) || 0; };
+
+// ---------- Сегодня на общее ----------
+
+/** Сколько можно потратить на общее сегодня: свободные до зарплаты деньги (после платежей и карманных) поровну на каждый день.
+ *  Потратили меньше — завтрашний лимит вырастет, больше — уменьшится. */
+export function todayAllowance() {
+  const u = untilPayday();
+  if (!u) return null;
+  const t = today();
+  const spent = round(sum(store.txInMonth(monthKey()).filter((x) => sharedFlex(x) && x.date === t), (x) => x.amount));
+  const pool = u.free + spent; // утром, до сегодняшних трат
+  const limit = round(Math.max(0, pool / u.days));
+  return { limit, spent, left: round(limit - spent), days: u.days, next: u.next, short: pool < 0 ? round(-pool) : 0 };
+}
+
+// ---------- Закрытие месяца ----------
+
+/** Куда отнести трату в бюджете месяца: обязательные, долги, общие, карманные, запас. */
+function spendKind(x) {
+  if (x.type === 'goal') return x.wishId ? 'pocket' : 'save';
+  if (x.type !== 'expense') return null;
+  const sc = store.scopeOf(x);
+  if (x.loanId) return x.recurringId ? 'fixed' : 'debts';
+  if (sc === 'fixed' || (x.recurringId && sc !== 'personal')) return 'fixed';
+  return sc === 'personal' ? 'pocket' : 'shared';
+}
+
+/** Итоги месяца: сколько было на него, куда ушло и сколько осталось — и сколько из остатка можно направить сейчас,
+ *  не задев платежи и общие траты до зарплаты. */
+export function monthClose(mk = shiftMonth(monthKey(), -1)) {
+  const income = round(sum(incomeFor(mk), (x) => x.amount));
+  const spent = { fixed: 0, debts: 0, shared: 0, pocket: 0, save: 0 };
+  for (const x of store.txInMonth(mk)) { const k = spendKind(x); if (k) spent[k] += x.amount; }
+  for (const k of Object.keys(spent)) spent[k] = round(spent[k]);
+  const out = round(spent.fixed + spent.debts + spent.shared + spent.pocket + spent.save);
+  const left = round(income - out);
+  const u = untilPayday();
+  const safe = u ? Math.max(0, Math.floor((u.free - sharedPerDay() * u.days) / 10) * 10) : 0;
+  const move = Math.max(0, Math.min(Math.floor(left / 10) * 10, safe));
+  return { mk, income, spent, out, left, safe, move, closed: store.get('shared', 'close_' + mk) };
+}
+
+// ---------- Что если ----------
+
+/** Сейчас: сколько на долги сверх платежей, на общее, карманные, доход и обязательные в месяц. */
+export function whatIfBase() {
+  const s = store.shared();
+  const usual = sharedPerMonth();
+  const plans = s.people.map((p) => incomeStats(p.id).plan);
+  const income = plans.some((x) => x > 0) ? round(sum(plans)) : incomePerMonth();
+  const fixed = round(sum(store.recurring().filter((r) => r.active && r.type === 'expense'), (r) => {
+    const scope = r.loanId ? 'fixed' : r.scope || store.get('categories', r.categoryId)?.scope || 'personal';
+    return scope === 'personal' ? 0 : perMonth(r);
+  }));
+  return {
+    extra: s.debtExtra || 0, shared: s.sharedLimit || Math.round(usual / 50) * 50, usual,
+    pockets: Object.fromEntries(s.people.map((p) => [p.id, store.pocketLimit(p.id)])), income, fixed, hasDebts: activeDebts().length > 0,
+  };
+}
+
+/** Что будет, если отдавать на долги, тратить на общее и на карманные столько: когда без долгов, сколько свободно в месяц, когда подушка. */
+export function whatIf(v) {
+  const b = whatIfBase();
+  const dp = debtPlan({ extra: v.extra });
+  const cur = debtPlan();
+  const pockets = sum(Object.values(v.pockets || {}));
+  const free = round(b.income - b.fixed - (b.hasDebts ? v.extra : 0) - v.shared - pockets);
+  const cs = plan.cushionState();
+  const need = round(Math.max(0, cs.target3 - cs.saved));
+  return {
+    ...b, pockets, free,
+    debtEnd: dp.end, debtMonths: dp.months, interest: dp.interest, curEnd: cur.end, curMonths: cur.months, curInterest: cur.interest,
+    cushionNeed: need, cushionMonths: need > 0 && free > 0 ? Math.ceil(need / free) : need > 0 ? null : 0,
+  };
+}

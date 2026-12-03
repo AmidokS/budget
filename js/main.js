@@ -16,6 +16,7 @@ import { requestReview, requestWeekReview } from './ai.js';
 import * as planViews from './plan-views.js';
 import { pathView, debtsView, budgetView, fixedView } from './path-views.js';
 import { incomeView } from './income-views.js';
+import * as tools from './tools-views.js';
 import { moveDebt } from './debts.js';
 import { weekStart, weekStreak } from './plan.js';
 import { bindImport } from './import-view.js';
@@ -51,6 +52,7 @@ function render() {
   if (document.hidden) { renderPending = true; return; }
   renderPending = false;
   const { page, sub } = route();
+  if (!(page === 'money' && sub === 'whatif')) tools.whatIfLeave();
   const view = document.getElementById('view');
   const active = document.activeElement;
   const focusId = active?.id && view.contains(active) ? active.id : null;
@@ -63,7 +65,7 @@ function render() {
     case 'wishes': html = wishesView(); break;
     case 'shop': html = shop.shopView(); break;
     case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
-      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : moneyView(); break;
+      : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : sub === 'whatif' ? tools.whatIfView() : moneyView(); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
   }
@@ -175,6 +177,7 @@ function bindViewInputs(view) {
     }
     e.target.value = '';
   });
+  view.querySelectorAll('[data-wi]').forEach((inp) => inp.addEventListener('input', () => tools.whatIfInput(view, inp)));
   view.querySelectorAll('[data-income-auto]').forEach((inp) => inp.addEventListener('change', () => {
     const p = inp.dataset.incomeAuto;
     store.setShared({ incomeAuto: { ...store.shared().incomeAuto, [p]: inp.checked } });
@@ -238,6 +241,9 @@ function handleJoinLink() {
 registerActions({
   go: ({ to }) => { location.hash = '#/' + to; },
   // На предыдущий экран; если пришли не из приложения (открыли ссылку, обновили страницу) — в раздел по умолчанию
+  monthClose: ({ mk }) => tools.monthCloseSheet(mk),
+  whatIfSave: () => tools.whatIfSave(),
+  whatIfReset: () => { tools.whatIfReset(); render(); },
   back: ({ to }) => { if (nav.stack.length && nav.stack[nav.stack.length - 1]) history.back(); else location.hash = '#/' + to; },
   tab: ({ tab }, el) => { location.hash = '#/' + tab; fx.bounceTab(el); },
   month: ({ d }) => { const next = shiftMonth(ui.month, Number(d)); if (next <= monthKey()) { ui.month = next; render(); } },

@@ -2,13 +2,13 @@
 // Файлы приложения — «сначала сеть, при ошибке кэш» (чтобы обновления приходили сразу),
 // библиотеки Firebase с CDN — «сначала кэш».
 
-const VERSION = 'v3.18.0';
+const VERSION = 'v3.19.0';
 const CACHE = `budget-${VERSION}`;
 const APP_SHELL = [
   './', './index.html', './manifest.json', './css/app.css',
   './js/main.js', './js/store.js', './js/sync.js', './js/ui.js', './js/views.js', './js/forms.js', './js/charts.js', './js/utils.js', './js/insights.js', './js/ai.js', './js/extras.js', './js/views-more.js', './js/work.js', './js/fx.js', './js/rates.js', './js/wishes.js', './js/gestures.js', './js/recap.js', './js/shop.js',
   './js/form-kit.js', './js/forms-money.js', './js/forms-settings.js', './js/plan.js', './js/plan-views.js', './js/categorize.js', './js/importer.js', './js/import-view.js', './js/voice.js', './js/db.js', './js/backup.js', './js/notify.js',
-  './js/view-kit.js', './js/views-home.js', './js/views-money.js', './js/views-analytics.js', './js/views-settings.js', './js/debts.js', './js/path.js', './js/path-views.js', './js/forms-debts.js', './js/flow.js', './js/income.js', './js/income-views.js',
+  './js/view-kit.js', './js/views-home.js', './js/views-money.js', './js/views-analytics.js', './js/views-settings.js', './js/debts.js', './js/path.js', './js/path-views.js', './js/forms-debts.js', './js/flow.js', './js/income.js', './js/income-views.js', './js/tools-views.js',
   './icons/app.svg', './icons/icon-192.png',
 ];
 

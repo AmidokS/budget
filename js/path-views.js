@@ -236,7 +236,7 @@ export function budgetView() {
       </button>`).join(''), { tight: true })}
     ${b.unassigned > 1 ? `<div class="pay-block"><b>Не распределено: ${short(b.unassigned)}</b>
         <span class="small dim">У каждого злотого должна быть работа — иначе он «растворится». Направьте их на долги или в запас.</span>
-        <div class="row gap">${debts().some((l) => !store.loanState(l).done) ? '<button class="btn primary sm grow" data-action="debtExtra">На долги</button>' : ''}<button class="btn ghost sm grow" data-action="go" data-to="money/path">Наш путь</button></div></div>`
+        <div class="row gap">${debts().some((l) => !store.loanState(l).done) ? '<button class="btn primary sm grow" data-action="debtExtra">На долги</button>' : ''}<button class="btn ghost sm grow" data-action="go" data-to="money/whatif">🔮 Что если</button></div></div>`
       : b.unassigned < -1 ? `<div class="pay-block warn"><b>План больше дохода на ${short(-b.unassigned)}</b>
         <span class="small dim">Так появляются новые долги. Урежьте общие траты или карманные — или отложите что-то до следующей зарплаты.</span>
         <div class="row gap"><button class="btn ghost sm grow" data-action="sharedLimit">Общие траты</button><button class="btn ghost sm grow" data-action="go" data-to="settings/money">Карманные</button></div></div>`
