@@ -259,7 +259,7 @@ export function canBuy({ amount, scope = 'personal', person = store.me() }) {
     if (after >= 0) lines.push(`После покупки останется ${money(after)} — это ≈ ${money(after / daysLeft, { compact: true })} в день до конца месяца.`);
     else {
       waitDate = toISODate(new Date(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 1));
-      lines.push(`Не хватает ${money(-after)}. ${ps.blockedBy === 'limit' && ps.limit ? `Новый лимит — с ${shortDate(waitDate)}.` : 'Можно пополнить карманные из котла или подождать.'}`);
+      lines.push(`Не хватает ${money(-after)}. ${ps.blockedBy === 'limit' && ps.limit ? `Новый лимит — с ${shortDate(waitDate)}.` : 'Можно пополнить карманные или подождать.'}`);
     }
   } else {
     const pot = store.potBalance();

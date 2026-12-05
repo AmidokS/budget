@@ -383,7 +383,10 @@ const legacyPotLeft = () => cached('legacyPotLeft', () => {
   }
   return Math.round(b * 100) / 100;
 });
+/** Старое имя «Общий котёл» показываем понятнее: это кошелёк из прежнего учёта, а не «все общие деньги». */
+export const walletLabel = (w) => (w?.id === POT && (!w.name || w.name === 'Общий котёл') ? 'Старый кошелёк' : w?.name || '');
 const walletList = () => cached('wallets', () => live('wallets').filter((w) => w.id !== POT || Math.abs(legacyPotLeft()) >= 0.01)
+  .map((w) => (w.id === POT ? { ...w, name: walletLabel(w) } : w))
   .sort((a, b) => (a.order ?? 99) - (b.order ?? 99)));
 export const wallets = () => walletList().slice();
 /** Кошелёк по умолчанию для человека: его карта, иначе наличные. */

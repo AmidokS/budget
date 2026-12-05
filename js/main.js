@@ -75,6 +75,7 @@ function render() {
   view.dataset.page = page;
   view.dataset.sub = sub;
   hydratePhotos(view);
+  tidyTips(view, page);
   shop.bindShop(view);
   pantryViews.bindPantry(view, render);
   fx.afterRender(view, `${page}/${sub}/${ui.month}/${ui.analyticsType || ''}/${ui.homeScope || ''}/${ui.moneyTab || ''}/${ui.analyticsScope || ''}/${ui.analyticsMode || ''}/${ui.year || ''}/${ui.fc?.days || ''}`);
@@ -101,6 +102,26 @@ function render() {
   bindImport(view);
 }
 
+/** Подсказки «💡»: прочитали — ✕, и больше на этом экране не показываем (вернуть — Настройки → Общее). */
+function tidyTips(view, page) {
+  const seen = store.getLocal('tipsSeen') || {};
+  view.querySelectorAll('p.hint, p.small').forEach((p) => {
+    const text = p.textContent.trim();
+    if (!text.startsWith('💡')) return;
+    const key = page + ':' + text.replace(/[\d\s.,]+/g, '').slice(0, 40);
+    if (seen[key]) { p.remove(); return; }
+    p.classList.add('tip');
+    const x = document.createElement('button');
+    x.className = 'tip-x'; x.type = 'button'; x.setAttribute('aria-label', 'Понятно, скрыть'); x.textContent = '✕';
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
+      store.setLocalQuiet('tipsSeen', { ...(store.getLocal('tipsSeen') || {}), [key]: Date.now() });
+      p.remove();
+    });
+    p.append(x);
+  });
+}
+
 function renderTopbar() {
   document.getElementById('topbar').innerHTML = topbar(route().page, syncStatusText(syncState).cls);
 }
@@ -122,12 +143,6 @@ function bindViewInputs(view) {
     if (!(v >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
     store.setShared({ [key]: { ...store.shared()[key], [pid]: toBase(v) } });
     toast('Сохранено', { type: 'success' });
-  }));
-  // «А что если» в прогнозе
-  view.querySelectorAll('[data-fc]').forEach((inp) => inp.addEventListener('change', () => {
-    const v = parseAmount(inp.value) || 0;
-    ui.fc = { ...(ui.fc || { days: 90 }), [inp.dataset.fc]: inp.dataset.fc === 'save' ? toBase(v) : Math.max(0, Math.min(90, v)) };
-    render();
   }));
   view.querySelectorAll('[data-plan]').forEach((inp) => inp.addEventListener('change', () => {
     const k = inp.dataset.plan;
@@ -280,9 +295,11 @@ registerActions({
   editRec: ({ id }) => forms.recurringSheet(store.get('recurring', id)),
 
   currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
+  personColor: ({ i, c }) => { const people = store.shared().people.map((p) => ({ ...p })); people[Number(i)].color = c; store.setShared({ people }); },
+  tipsReset: () => { store.setLocal('tipsSeen', {}); toast('Подсказки снова видны', { type: 'success' }); },
   setMe: ({ id }) => { store.setLocal('me', id); toast(`Этот телефон — ${store.personName(id)}`, { type: 'success' }); },
   homeScope: ({ v }) => { ui.homeScope = v; render(); },
-  homeMore: () => { ui.homeMore = !ui.homeMore; render(); },
+  homeMore: ({ v }) => { ui.homeMore = { ...(ui.homeMore || {}), [v]: !ui.homeMore?.[v] }; render(); },
   moneyTab: ({ v }) => { nav.replace = true; location.replace(v === 'plans' ? '#/money/plans' : '#/money'); },
   analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
   noop: () => {},
@@ -305,6 +322,7 @@ registerActions({
   subTab: ({ to }) => { nav.replace = true; location.replace('#/' + to); },
   houseTab: ({ v }) => { nav.replace = true; location.replace('#/shop' + (v ? '/' + v : '')); },
   menuWeek: ({ d }) => { houseViews.menuWeek(d); render(); },
+  menuPast: () => { ui.menuPast = !ui.menuPast; render(); },
   mealAdd: ({ date }) => houseViews.mealAddSheet(date),
   mealOpen: ({ date, id }) => houseViews.mealSheet(date, id),
   dishEdit: ({ id }) => houseViews.dishSheet(id),

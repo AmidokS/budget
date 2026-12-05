@@ -16,13 +16,33 @@ import { expectedForWindow } from './work.js';
 
 // ---------- Главная ----------
 
+/** Первый запуск: пока нет ни одной операции, вместо пугающих «0 zł» и «не хватает» — 4 шага, с чего начать. */
+function startCard() {
+  if (store.list('transactions').length) return '';
+  const s = store.shared();
+  const meId = store.me();
+  const steps = [
+    { done: store.wallets().some((w) => Math.abs(store.walletBalance(w.id)) >= 0.01), t: 'Сколько сейчас на картах', sub: 'Впишите остатки — от них считается всё остальное', a: `data-action="go" data-to="money"` },
+    { done: s.paydays.some((w) => w.amount > 0), t: 'Когда и сколько зарплата', sub: 'Дни и примерные суммы — для «до зарплаты» и бюджета', a: `data-action="go" data-to="settings/money"` },
+    { done: false, t: 'Карманные на месяц', sub: `Лимит личных трат: ${s.people.map((p) => `${esc(p.name)} ${s.pocket[p.id] ? money(s.pocket[p.id], { compact: true }) : 'без лимита'}`).join(', ')} — можно поменять`, a: `data-action="go" data-to="settings/money"` },
+    { done: !!getLocalFamily(), t: 'Второй телефон', sub: 'Создайте семью — траты будут видны обоим', a: `data-action="go" data-to="settings/family"` },
+    { done: false, t: 'Первая трата', sub: 'Кнопка «+» внизу или клавиша N на компьютере', a: 'data-action="addTx"' },
+  ];
+  return card('👋 С чего начать', '<button class="link" data-action="go" data-to="settings/glossary">Что есть что</button>',
+    steps.map((x, i) => `<button class="item" ${x.a}><span class="em sm">${x.done ? '✅' : i + 1}</span><span class="t"><b>${x.t}</b><small>${x.sub}</small></span></button>`).join(''), { tight: true });
+}
+const getLocalFamily = () => store.getLocal('familyId');
+
 export function homeView() {
   const meId = store.me();
+  const fresh = !store.list('transactions').length;
   const scope = ui.homeScope || 'me';
   const seg = `<div class="seg" role="tablist" style="align-self:flex-start">
     <button data-action="homeScope" data-v="me" class="${scope === 'me' ? 'on' : ''}">Я</button>
     <button data-action="homeScope" data-v="common" class="${scope === 'common' ? 'on' : ''}">Общее</button>
   </div>`;
+  // первый запуск: шаги вместо расчётов, которые без данных только пугают
+  if (fresh) return `<div class="view">${startCard()}</div>`;
   return `<div class="view">${seg}${scope === 'me' ? homeMe(meId) : homeCommon()}</div>`;
 }
 
@@ -32,18 +52,32 @@ function homeMe(meId) {
   // повод уже виден в ленте «Ближайшее» — подсказку о нём здесь не повторяем
   const ins = insights(meId).find((x) => !['🫙', '🏦', '🎁'].includes(x.icon)) || null;
   // «дела» на сегодня — по срочности; видно 2, остальные — под «Ещё N», чтобы главная не тянулась на 2 экрана
-  const todo = [salaryPlanCard(meId), salaryMovesCard(), monthCloseCard(), pathCard(), moneyDateCard(), houseCard()].filter((x) => x && x.trim());
-  const more = todo.length - 2;
+  // дела по дому и меню на сегодня — каждый день, поэтому всегда видны (не под «Ещё»)
+  const todo = [salaryPlanCard(meId), salaryMovesCard(), monthCloseCard(), pathCard(), moneyDateCard()];
 
   return `
     ${pocketCard(meId)}
     ${pd?.now ? `<div class="chips scroll"><button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button></div>` : ''}
     ${todayCard()}
-    ${(ui.homeMore ? todo : todo.slice(0, 2)).join('')}
-    ${more > 0 ? `<button class="more-btn" data-action="homeMore">${ui.homeMore ? 'Свернуть' : `Ещё ${more} ${plural(more, 'карточка', 'карточки', 'карточек')}`} ›</button>` : ''}
-    ${upcomingCard(meId)}
-    ${insightCard(ins)}`;
+    ${houseCard()}
+    ${moreBlock('me', todo, [upcomingCard(meId), insightCard(ins)])}`;
 }
+
+/** Главная не тянется на 3 экрана: сверху 2 самые срочные карточки (по порядку важности) и «ближайшее»,
+ *  остальное — под «Ещё N». first — дела (по срочности), rest — справочные блоки. */
+function moreBlock(key, first, rest) {
+  const todo = first.filter((x) => x && x.trim());
+  const extra = rest.filter((x) => x && x.trim());
+  const open = ui.homeMore?.[key];
+  const shown = todo.slice(0, 2);
+  const hidden = [...todo.slice(2), ...(key === 'me' ? [] : extra)];
+  const always = key === 'me' ? extra : [];
+  // на «Я» «Ближайшее» и подсказка видны всегда, на «Общем» справочное (долги, цели, кто платил) — под «Ещё»
+  return `${shown.join('')}${open ? hidden.join('') : ''}
+    ${hidden.length ? `<button class="more-btn" data-action="homeMore" data-v="${key}">${open ? 'Свернуть' : `Показать ещё ${hidden.length} · ${moreNames(key, todo.length - 2, extra.length)}`}</button>` : ''}
+    ${always.join('')}`;
+}
+const moreNames = (key, nTodo, nExtra) => [nTodo > 0 ? `${nTodo} ${plural(nTodo, 'напоминание', 'напоминания', 'напоминаний')}` : '', key === 'common' && nExtra ? 'общие траты, долги, цели' : ''].filter(Boolean).join(' и ');
 
 /** Карманные: сколько можно потратить до конца месяца, в каком темпе, сколько лежит и куда ушло. */
 function pocketCard(meId) {
@@ -80,7 +114,7 @@ function pocketCard(meId) {
       <button data-action="pocketTopup"><small>Лежит на карманных</small><b class="${ps.balance < 0 ? 'neg' : ''}">${m(ps.balance)}</b><span>пополнить ›</span></button>
       <button data-action="go" data-to="settings/money"><small>Лимит на месяц</small><b>${ps.limit ? m(ps.limit) : 'не задан'}</b><span>${ps.limit ? 'изменить' : 'задать'} ›</span></button>
     </div>
-    ${short ? `<button class="pk-warn" data-action="pocketTopup">⚠️ ${short}. <b>Пополнить из котла ›</b></button>` : ''}
+    ${short ? `<button class="pk-warn" data-action="pocketTopup">⚠️ ${short}. <b>Пополнить ›</b></button>` : ''}
     ${recent.length ? `<div class="pk-recent">${recent.map((t) => { const c = store.categoryOf(t); return `<button class="pk-tx" data-action="editTx" data-id="${t.id}">
       <span class="em sm">${esc(c?.icon || '💸')}</span><span class="t"><b>${esc(t.note || c?.name || 'Трата')}</b><small>${ago(t.date)}</small></span><span class="num">−${m(t.amount)}</span></button>`; }).join('')}
       <button class="link small pk-all" data-action="filterPerson" data-id="${meId}">Все мои траты ›</button></div>` : ''}
@@ -158,13 +192,12 @@ function homeCommon() {
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
     </div>
     ${todayCard()}
-    ${salaryMovesCard()}
-    ${monthCloseCard()}
     ${houseCard()}
-    ${insightCard(ins)}
-    ${sharedTx.length ? fairShareCard(mk) : ''}
-    ${top.length ? card('Общие траты', `<button class="link" data-action="tab" data-tab="analytics">Анализ</button>`, top.map((c) => `
-      <div><div class="row between small" style="margin-bottom:6px"><span>${esc(c.cat.icon)} ${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></div>${bar(c.total, topMax, { warnAt: 2, thin: true })}</div>`).join('')) : ''}
-    ${loans.length ? card('Долги', `<button class="link" data-action="go" data-to="money/debts">План</button>`, loans.map((l) => debtRow(l)).join(''), { tight: true }) : ''}
-    ${goals.length ? card('Цели', `<button class="link" data-action="tab" data-tab="money">Все</button>`, goals.slice(0, 3).map(goalRow).join(''), { tight: true }) : ''}`;
+    ${moreBlock('common', [salaryMovesCard(), monthCloseCard(), insightCard(ins)], [
+      sharedTx.length ? fairShareCard(mk) : '',
+      top.length ? card('Общие траты', `<button class="link" data-action="tab" data-tab="analytics">Анализ</button>`, top.map((c) => `
+      <div><div class="row between small" style="margin-bottom:6px"><span>${esc(c.cat.icon)} ${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></div>${bar(c.total, topMax, { warnAt: 2, thin: true })}</div>`).join('')) : '',
+      loans.length ? card('Долги', `<button class="link" data-action="go" data-to="money/debts">План</button>`, loans.map((l) => debtRow(l)).join(''), { tight: true }) : '',
+      goals.length ? card('Цели', `<button class="link" data-action="go" data-to="money/plans">Все</button>`, goals.slice(0, 3).map(goalRow).join(''), { tight: true }) : '',
+    ])}`;
 }

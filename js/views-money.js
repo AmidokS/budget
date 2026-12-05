@@ -6,8 +6,7 @@ import { lineChart } from './charts.js';
 import { cushionCard, envelopesCard, goalHint } from './plan-views.js';
 import { goalKind, netWorthSeries } from './plan.js';
 import { esc, money, monthTitle, monthKey, pct, monthShort } from './utils.js';
-import { forecastCard, subscriptionsCard } from './views-more.js';
-import { debtRow } from './path-views.js';
+import { forecastCard } from './views-more.js';
 
 // ---------- Деньги: кошельки, кредиты, цели ----------
 
@@ -20,7 +19,6 @@ export function moneyView(sub = '') {
 function moneyAccounts() {
   const ws = store.wallets();
   const total = ws.reduce((s, w) => s + store.walletBalance(w.id), 0);
-  const loans = store.loans();
   // Капитал — не то же, что «котёл» на главной: плюс отложенное в цели, минус долги
   const nw = netWorthSeries(12);
   const last = nw[nw.length - 1];
@@ -31,28 +29,27 @@ function moneyAccounts() {
   const d = nw.length >= 2 ? capital - nw[nw.length - 2].value : null;
   return `
     <div class="hero">
-      <div class="hero-lbl">Капитал · всё, что у вас есть</div>
+      <div class="hero-lbl">Всё вместе: деньги + отложенное − долги</div>
       ${heroNum(capital, capital < 0 ? 'neg' : '')}
       <div class="hero-sub">${parts.join(' · ')}${d != null && Math.abs(d) >= 1 ? ` · <span class="${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? '+' : '−'}${money(Math.abs(d), { compact: true })} за месяц</span>` : ''}</div>
       ${nw.length >= 3 ? `<div class="hero-chart">${lineChart(nw.map((x) => ({ date: x.mk + '-01', value: x.value })), { height: 70, label: (pt) => monthShort(pt.date.slice(0, 7)), tip: (pt) => monthTitle(pt.date.slice(0, 7)) })}</div>` : ''}
     </div>
-    <div class="chips scroll">
+    <div class="chips">
       <button class="chip" data-action="transfer">↔️ Перевод</button>
       <button class="chip" data-action="pocketTopup">🎈 На карманные</button>
-      <button class="chip" data-action="canBuy">🤔 Можно ли купить?</button>
+      <button class="chip" data-action="canBuy">🤔 Можно купить?</button>
     </div>
     ${card('Кошельки', `<span class="row gap"><button class="link" data-action="walletOrder">Порядок</button><button class="link" data-action="newWallet">+ Добавить</button></span>`, ws.map((w) => `
       <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span>
-        <span class="t"><b>${esc(w.name)}</b><small>${w.owner === 'common' ? 'общий' : esc(store.personName(w.owner))}${w.kind === 'restricted' ? ' · только покупки' : ''}</small></span>
-        <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true })}
+        <span class="t"><b>${esc(w.name)}</b><small>${w.id === store.POT ? 'остаток прежнего учёта — переведите на карту или поправьте баланс' : w.owner === 'common' ? 'общий' : esc(store.personName(w.owner))}${w.kind === 'restricted' ? ' · только покупки' : ''}</small></span>
+        <span class="v num ${store.walletBalance(w.id) < 0 ? 'neg' : ''}">${money(Math.round(store.walletBalance(w.id)))}</span></button>`).join(''), { tight: true })}
     ${card('🎈 Карманные', '<button class="link" data-action="pocketTopup">Пополнить</button>', store.shared().people.map((p) => {
       const ps = store.pocketState(p.id, monthKey());
       return `<button class="item" data-action="pocketTopup" data-person="${p.id}"><span class="em sm">🎈</span>
         <span class="t"><b>${esc(p.name)}</b><small>потрачено ${money(ps.spent, { compact: true })}${ps.limit ? ` из ${money(ps.limit, { compact: true })}` : ''}</small></span>
-        <span class="v num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance)}</span></button>`;
+        <span class="v num ${ps.balance < 0 ? 'neg' : ''}">${money(ps.balance, { compact: true })}${ps.balance <= 0 ? '<small class="link">пополнить ›</small>' : ''}</span></button>`;
     }).join(''), { tight: true })}
-    ${debtsCard(loans)}
-    ${subscriptionsCard()}`;
+`;
 }
 
 /** «Планы»: прогноз, подушка, редкие траты, цели — то, что про будущее. */
@@ -66,17 +63,6 @@ function moneyPlans() {
 }
 
 // ---------- Долги и цели (строки — и для главной «Общее») ----------
-
-/** Карточка «Долги» на «Счетах»: открытые долги, закрытые — только счётчиком. */
-function debtsCard(loans) {
-  const open = loans.filter((l) => !store.loanState(l).done);
-  const closed = loans.length - open.length;
-  const left = open.reduce((s, l) => s + store.loanState(l).left, 0);
-  const head = `<span class="row gap">${loans.length ? '<button class="link" data-action="go" data-to="money/debts">План</button>' : ''}<button class="link" data-action="newLoan">+ Добавить</button></span>`;
-  if (!loans.length) return card('Долги', head, `<p class="lead" style="padding:4px 18px 12px">Запишите все долги — банк, карту, деньги родным, неоплаченный ремонт. Приложение составит план и покажет дату, когда вы будете свободны.</p>`, { tight: true });
-  return card(`Долги${open.length ? ` · ${money(left, { compact: true })}` : ''}`, head, open.map((l) => debtRow(l)).join('')
-    + (closed ? `<button class="item" data-action="go" data-to="money/debts"><span class="em sm">🎉</span><span class="t"><b>Закрыто: ${closed}</b><small>смотреть план и историю</small></span></button>` : ''), { tight: true });
-}
 
 export function goalRow(g) {
   const s = store.goalSaved(g);

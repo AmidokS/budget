@@ -15,7 +15,7 @@ const short = (n) => money(n, { compact: true });
 const daysTo = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 864e5);
 
 export const STEPS = {
-  buffer: { icon: '🧯', title: 'Стартовый запас', why: 'Небольшой запас на поломку или лекарства — чтобы неожиданная трата не превращалась в новый долг.' },
+  buffer: { icon: '🛟', title: 'Подушка: первый шаг', why: 'Первые деньги в подушку на поломку или лекарства — чтобы неожиданная трата не превращалась в новый долг.' },
   debts: { icon: '⛓️', title: 'Выбраться из долгов', why: 'Каждый закрытый долг освобождает деньги, и следующий закрывается быстрее.' },
   cushion: { icon: '🛟', title: 'Подушка на 3 месяца', why: 'Деньги, которые шли на долги, теперь копятся. 3 месяца обязательных трат — и болезнь или потеря работы уже не загонят в долги.' },
   goals: { icon: '🎯', title: 'Цели и мечты', why: 'Отпуск, ремонт, машина — копите заранее, а не берёте в кредит.' },
@@ -126,7 +126,7 @@ export function pathNow(st = pathState()) {
       const need = round(Math.max(0, st.buffer - st.cushion.saved));
       return st.cushion.goal
         ? { text: `Отложите ещё ${short(need)} в «${st.cushion.goal.name}»`, sub: `Цель шага — ${short(st.buffer)} на непредвиденное`, action: 'goalIn', id: st.cushion.goal.id, btn: 'Отложить' }
-        : { text: `Заведите подушку и положите туда первые ${short(st.buffer)}`, sub: 'Это и будет стартовый запас', action: 'newCushion', btn: 'Начать' };
+        : { text: `Заведите подушку и положите туда первые ${short(st.buffer)}`, sub: 'Это первый шаг подушки — потом она вырастет до 3 месяцев', action: 'newCushion', btn: 'Начать' };
     }
     case 'debts': {
       const due = debtDue(st);
@@ -252,6 +252,9 @@ export function untilPayday() {
     };
   });
 }
+
+/** Денег до зарплаты намного больше обычного (втрое и больше) — «в день» тогда бессмысленно большое, показываем сумму и запас. */
+export const plenty = (u) => u && u.usual > 0 && u.free > 0 && u.perDay > u.usual * 3;
 
 // ---------- Бюджет месяца ----------
 

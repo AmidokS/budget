@@ -9,6 +9,7 @@ import { card, houseTabs } from './view-kit.js';
 import { CATS, catOf, catOrder, guessCat, norm, parseQty, splitItems } from './groceries.js';
 import { findPantry, needItems, inShopList, addToShop, restock, unrestock, qtyText } from './pantry.js';
 import { esc, uid, plural, today } from './utils.js';
+import { usualShop } from './extras.js';
 
 const PREFIX = 'shop_';
 
@@ -182,11 +183,12 @@ export function pantryAllToShop() {
   if (n) { haptic(); toast(`В список +${n}`, { type: 'success' }); }
 }
 
-/** Купленное → одна трата из общего котла (Продукты). Сам список купленного очищается кнопкой «Очистить». */
+/** Купленное → одна трата из общих денег (Продукты): «Biedronka: молоко, хлеб…». Сам список купленного очищается кнопкой «Очистить». */
 export function doneToExpense() {
   const done = shopDone().filter((x) => (x.doneAt || 0) > Date.now() - 3 * 864e5);
   const names = (done.length ? done : shopDone()).map((x) => x.name);
-  const note = names.length > 4 ? `${names.slice(0, 3).join(', ')} и ещё ${names.length - 3}` : names.join(', ');
+  const list = names.length > 4 ? `${names.slice(0, 3).join(', ')} и ещё ${names.length - 3}` : names.join(', ');
+  const note = `${usualShop()}: ${list}`;
   transactionSheet(null, { type: 'expense', scope: 'shared', wallet: store.defaultWallet(store.me()), note, date: today(), categoryId: store.categoryId('expense', 'Продукты') });
 }
 
@@ -201,7 +203,7 @@ export function itemSheet(id) {
       <label class="field"><span class="label">Что</span><input class="input" name="name" maxlength="60" value="${esc(x.name)}"></label>
       <div class="row gap">
         <label class="field grow"><span class="label">Сколько</span><input class="input" name="qty" maxlength="20" value="${esc(x.qty || '')}" placeholder="2 шт, 1 кг"></label>
-        <label class="field grow"><span class="label">Где</span><input class="input" name="where" maxlength="30" value="${esc(x.where || '')}" placeholder="Lidl, Rossmann"></label>
+        <label class="field grow"><span class="label">Где</span><input class="input" name="where" maxlength="30" value="${esc(x.where || '')}" placeholder="Biedronka, Rossmann"></label>
       </div>
       <label class="field"><span class="label">Отдел</span><select class="input" name="cat">${CATS.map((c) => `<option value="${c.k}" ${c.k === cat ? 'selected' : ''}>${c.icon} ${c.name}</option>`).join('')}</select></label>
       <label class="field"><span class="label">Заметка</span><input class="input" name="note" maxlength="100" value="${esc(x.note || '')}" placeholder="бренд, вкус, что важно"></label>

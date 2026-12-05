@@ -2,13 +2,12 @@
 
 import * as store from './store.js';
 import { ui, icon } from './ui.js';
-import { card, bar, txRow } from './view-kit.js';
+import { card, bar, txRow, moneyTabs } from './view-kit.js';
 import { lineChart } from './charts.js';
 import * as x from './extras.js';
 import { hasYearRecap } from './recap.js';
-import { esc, money, currencySign, monthTitle, shortDate, plural, monthGen, inputValue } from './utils.js';
+import { esc, money, currencySign, monthTitle, shortDate, plural, monthGen } from './utils.js';
 
-const back = (to, title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 const monthName = (iso) => `${monthTitle(iso.slice(0, 7)).toLowerCase()}${monthTitle(iso.slice(0, 7)).includes(' ') ? '' : ' ' + iso.slice(0, 4)}`;
 
 // ---------- Прогноз ----------
@@ -28,31 +27,21 @@ export function forecastCard() {
 }
 
 export function forecastView() {
-  const fc = ui.fc || (ui.fc = { save: 0, cut: 0, days: 90 });
-  const f = x.forecast(fc);
-  const base = fc.save || fc.cut ? x.forecast({ days: fc.days }) : null;
-  const goals = store.goals().filter((g) => store.goalSaved(g) < g.target);
-  const evs = f.events.slice(0, 12);
-  const num = (k, v, suffix) => `<input class="mini-input num" inputmode="decimal" data-fc="${k}" value="${v || ''}" placeholder="0" aria-label="${suffix}">`;
+  const fc = ui.fc || (ui.fc = { days: 90 });
+  const f = x.forecast({ days: fc.days });
+  const evs = f.events.slice(0, 6);
   return `<div class="view">
-    ${back('money', 'Прогноз денег')}
+    ${moneyTabs('money/forecast')}
     <div class="hero">
       <div class="hero-lbl">Через ${fc.days} дней будет примерно</div>
       <div class="hero-num ${f.end.value < 0 ? 'neg' : ''}">${money(f.end.value, { compact: true }).replace(` ${currencySign()}`, '')}<span class="cur"> ${currencySign()}</span></div>
-      <div class="hero-sub">сейчас ${money(f.start, { compact: true })}${base ? ` · без изменений было бы ${money(base.end.value, { compact: true })}` : ''}</div>
+      <div class="hero-sub">сейчас ${money(f.start, { compact: true })} · хотите сравнить варианты — «Путь → Что если»</div>
     </div>
     <div class="seg full">${[30, 90, 180].map((d) => `<button data-action="fcDays" data-v="${d}" class="${fc.days === d ? 'on' : ''}">${d === 30 ? 'Месяц' : d === 90 ? '3 месяца' : 'Полгода'}</button>`).join('')}</div>
     ${card('', '', `${lineChart(f.points, { height: 170, marks: [{ date: f.min.date, color: f.min.value < 0 ? 'var(--expense)' : 'var(--warn)' }] })}
       <p class="small ${f.min.value < 0 ? 'neg' : 'muted'}">${f.min.value < 0 ? '⚠️ ' : ''}Самое «тонкое» место — ${shortDate(f.min.date)}: ${money(f.min.value, { compact: true })}</p>
       <p class="small dim">Считается от денег во всех кошельках: ожидаемые зарплаты (по средней прошлых), регулярные платежи и кредиты, плюс обычные траты ≈ ${money(f.burn, { compact: true })} в день.</p>`)}
-    ${card('А что если…', '', `
-      <div class="set-row"><span>Откладывать в месяц, ${currencySign()}</span>${num('save', fc.save ? inputValue(fc.save) : '', 'откладывать')}</div>
-      <div class="set-row"><span>Тратить меньше, %</span>${num('cut', fc.cut, 'сократить траты')}</div>
-      ${goals.length && fc.save > 0 ? goals.map((g) => {
-        const eta = x.goalEta(g, fc.save);
-        return `<div class="row between small"><span>${esc(g.icon || '🎯')} ${esc(g.name)}</span><b>${eta ? (eta.months ? `через ${eta.months} мес. · ${monthName(eta.date)}` : 'уже накоплено') : '—'}</b></div>`;
-      }).join('') : `<p class="small dim">${goals.length ? 'Введите сумму — покажу, когда накопится на каждую цель.' : 'Добавьте цель в «Деньгах» — покажу, когда на неё накопится.'}</p>`}`)}
-    ${evs.length ? card('Что впереди', '', evs.map((e) => `<div class="item" style="padding:9px 18px"><span class="em sm">${e.kind === 'salary' ? '💼' : e.kind === 'loan' ? '🏦' : '🔁'}</span>
+    ${evs.length ? card('Что впереди', '<button class="link" data-action="analyticsModeGo" data-v="calendar">Календарь</button>', evs.map((e) => `<div class="item" style="padding:9px 18px"><span class="em sm">${e.kind === 'salary' ? '💼' : e.kind === 'loan' ? '🏦' : '🔁'}</span>
       <span class="t"><b>${esc(e.label)}</b><small>${shortDate(e.date)}${e.estimate ? ' · примерно' : ''}</small></span>
       <span class="v num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, { sign: true, compact: true })}</span></div>`).join(''), { tight: true }) : ''}
   </div>`;
@@ -139,7 +128,7 @@ export function yearView() {
       ${s.topPlaces[0] ? big('📍', 'Чаще всего', esc(s.topPlaces[0][0]), `${s.topPlaces[0][1]} ${plural(s.topPlaces[0][1], 'раз', 'раза', 'раз')}`) : ''}
       ${big('📆', 'Самый «тратный» день недели', s.priciestDow)}
       ${s.biggest ? big('💎', 'Самая крупная покупка', money(s.biggest.amount, { compact: true }), esc(s.biggest.note || store.categoryOf(s.biggest).name)) : ''}
-      ${s.goalIn > 0 ? big('🎯', 'Отложено в цели', money(s.goalIn, { compact: true })) : ''}
+      ${s.goalIn > 0 ? big('🎯', 'Отложили в цели за год', money(s.goalIn, { compact: true })) : ''}
       ${s.smokeDays ? big('🚭', 'Дней без сигарет', s.smokeDays, `сэкономлено ${money(s.smokeSaved, { compact: true })}`) : ''}
     </div>
     ${card('Кто сколько', '', s.byPerson.map(({ p, expense, personal }) => `<div class="row between"><span>${esc(p.name)}</span><span class="small muted">всего ${money(expense, { compact: true })} · личное ${money(personal, { compact: true })}</span></div>`).join(''))}

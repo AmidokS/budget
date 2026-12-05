@@ -122,7 +122,9 @@ h1, h2, h3, h4, p { margin: 0; }
 @keyframes bar-in { from { transform: scaleX(0); } }
 
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px;
+  /* правый край тает — видно, что ряд листается */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
 .chips.scroll::-webkit-scrollbar { display: none; }
 /* Разделы «Денег»: 5 ярлыков в один ряд (значок в скруглённом квадрате и подпись) и под ними — экраны раздела */
 .subnav { display: flex; justify-content: space-between; gap: 4px; padding: 2px 0 0; }
@@ -169,7 +171,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .who { position: absolute; right: -5px; bottom: -5px; width: 19px; height: 19px; border-radius: 50%; background: var(--pc); color: #0b0b0d; font: 800 10.5px/19px var(--font); font-style: normal; text-align: center; box-shadow: 0 0 0 2.5px var(--card); }
 .item .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .item .t b { font-weight: 620; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item .t small { color: var(--text2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .t small { color: var(--text2); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
 .item .v { font-weight: 680; font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
 .item .v small { display: block; font-size: 12px; color: var(--text2); font-weight: 500; }
 .item .chev { color: var(--text3); }
@@ -592,7 +594,7 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .shop-row.fresh .shop-name b::after { content: ' • новое'; color: var(--accent); font-size: 12px; font-weight: 700; }
 .shop-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border-radius: 22px; text-align: left; background: var(--card); border: 1px solid var(--line); }
 .shop-card .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.shop-card small { color: var(--text2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-card small { color: var(--text2); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; vertical-align: 1px; }
 .switch-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-weight: 600; }
 .switch-row input { width: 20px; height: 20px; accent-color: var(--accent); }
@@ -763,7 +765,7 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
   .sheet { padding-left: 240px; }
   .toasts { left: calc(50% + 120px); bottom: 28px; }
   .imp-actions { bottom: 0; }
-  .chips.scroll { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  .chips.scroll { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
   .hero-num { font-size: 72px; }
   .hero .bar, .hero .hero-chart, .hero .debt-free { max-width: 560px; }
   .seg.full { max-width: 520px; }
@@ -922,3 +924,14 @@ textarea.input { height: auto; min-height: 96px; padding: 14px 16px; line-height
 .recap-row .recap-card small, .recap-row .rc-go { display: none; }
 .recap-row .recap-card b { font-size: 14px; line-height: 1.25; }
 .recap-row .rc-ring { width: 36px; height: 36px; flex: none; }
+.menu-past { width: 100%; padding: 11px 16px; font-size: 13px; font-weight: 600; color: var(--text2); text-align: left; border-bottom: 1px solid var(--line); }
+.avatar-btn .who { position: absolute; right: -3px; bottom: -3px; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; color: #111; border: 2px solid var(--bg); }
+/* подсказка 💡 с крестиком «понятно» */
+.tip { position: relative; padding-right: 34px !important; }
+.tip-x { position: absolute; right: 4px; top: 2px; width: 28px; height: 28px; border-radius: 50%; color: var(--text3); font-size: 13px; display: grid; place-items: center; }
+/* Настройки: участник — имя и цвет */
+.person-set { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.swatches { display: flex; gap: 10px; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; }
+.swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+.ai-row { background: var(--card); border-radius: 22px; padding: 14px 16px; width: 100%; text-align: left; }

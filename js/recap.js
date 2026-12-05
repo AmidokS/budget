@@ -229,7 +229,7 @@ function yearSlides(s) {
         <div class="st-row"><span>${esc(x.p.name)}</span><b>${mw(x.expense)}</b></div>
         <p class="st-dim">на общее ${mw(x.expense - x.personal)} · на себя ${mw(x.personal)}</p>
       </div>`).join('')}
-      <p class="st-dim">общее — квартира, продукты и всё, что из котла</p>` });
+      <p class="st-dim">общее — квартира, продукты и всё, что на двоих</p>` });
   }
 
   if (s.goalIn > 0 || s.wishesDone.length) {

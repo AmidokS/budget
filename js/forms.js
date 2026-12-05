@@ -11,6 +11,7 @@ import { categorySheet } from './forms-settings.js';
 import { guessCategory, learnFrom } from './categorize.js';
 import { voiceAvailable, listen, parseVoice } from './voice.js';
 import { workTime } from './plan.js';
+import { usualShop } from './extras.js';
 import { thinkLater, salaryPlanSheet } from './plan-views.js';
 
 export { calcExpr, formKit } from './form-kit.js';
@@ -59,7 +60,15 @@ export function transactionSheet(tx = null, preset = {}) {
   const wallet = tx?.wallet || preset.wallet || store.defaultWallet(person);
   const date = tx?.date || preset.date || today();
 
-  const recentsHtml = (t) => editing ? '' : recentOps(t).map((r) => `<button type="button" class="chip recent" data-recent="${r.id}">${esc(store.categoryOf(r).icon)} ${esc(r.note || store.categoryOf(r).name)} · ${money(r.amount, { compact: true }).replace(` ${currencySign()}`, '')}</button>`).join('');
+  // «как в прошлый раз»: частые траты одним касанием; обычный магазин (Biedronka) — первым, если его ещё нет в недавних
+  const shop = usualShop();
+  const recentsHtml = (t) => {
+    if (editing) return '';
+    const rs = recentOps(t);
+    const hasShop = rs.some((r) => (r.note || '').toLowerCase().startsWith(shop.toLowerCase()));
+    return (t === 'expense' && !hasShop ? `<button type="button" class="chip recent" data-shop="${esc(shop)}">🛒 ${esc(shop)}</button>` : '')
+      + rs.map((r) => `<button type="button" class="chip recent" data-recent="${r.id}">${esc(store.categoryOf(r).icon)} ${esc(r.note || store.categoryOf(r).name)} · ${money(r.amount, { compact: true }).replace(` ${currencySign()}`, '')}</button>`).join('');
+  };
   const grid = (t, sel) => {
     const all = usageOrder(t);
     const showAll = sel && !all.slice(0, 8).some((c) => c.id === sel);
@@ -80,13 +89,13 @@ export function transactionSheet(tx = null, preset = {}) {
       <div class="calc-row"><span class="calc-hint" id="calcHint"></span></div>
       <div class="tx-hints" id="txHints"><span class="work-hint" id="workHint"></span>${!editing ? '<button type="button" class="chip sm" id="thinkChip" hidden>⏳ Подумать 48 часов</button>' : ''}</div>
       ${!editing ? `<div class="chips scroll recents" id="recents">${recentsHtml(type)}</div>` : ''}
+      <label class="field note-field"><input class="input" name="note" list="noteList" maxlength="120" placeholder="Где или что: Biedronka, подарок маме…" aria-label="Комментарий" value="${esc(tx?.note || preset.note || '')}">
+        <datalist id="noteList">${notes.map((t) => `<option value="${esc(t.note)}">`).join('')}</datalist></label>
       <div class="field"><div class="label">Категория</div><div class="cat-grid" id="catGrid">${grid(type, catId)}</div></div>
       <div class="field" id="salaryWho" hidden><div class="label">Чья зарплата</div>${seg('salaryWho', peopleOptions(), person)}</div>
-      <div class="field" id="scopeField" ${type === 'expense' ? '' : 'hidden'}>
+      <div class="field" id="scopeField" ${type === 'expense' && (editing || catId) ? '' : 'hidden'}>
         ${seg('scope', SCOPES, scope)}
         <p class="hint" id="scopeHint"></p></div>
-      <label class="field"><span class="label">Комментарий</span><input class="input" name="note" list="noteList" maxlength="120" placeholder="Lidl, подарок маме…" value="${esc(tx?.note || preset.note || '')}">
-        <datalist id="noteList">${notes.map((t) => `<option value="${esc(t.note)}">`).join('')}</datalist></label>
       <button type="button" class="details-toggle" id="detailsToggle"><span id="detailsSummary"></span><span class="chev">${icon('right', 18)}</span></button>
       <div id="details" hidden>
         <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), wallet)}</div>
@@ -120,7 +129,7 @@ export function transactionSheet(tx = null, preset = {}) {
       const scopeHint = () => {
         const who = store.personName(radioValue(form, 'person'));
         body.querySelector('#scopeHint').textContent = scope === 'shared'
-          ? `Общая трата — из общего котла (платит ${who})`
+          ? `Общая трата — делим на двоих (платит ${who})`
           : scope === 'fixed' ? `Обязательная трата: ${who} платит из своих денег, карманные не трогаются`
           : `Из карманных: ${who}`;
       };
@@ -166,7 +175,7 @@ export function transactionSheet(tx = null, preset = {}) {
         amount.closest('.amount-field').className = `amount-field ${type}`;
         body.querySelector('#catGrid').innerHTML = grid(type);
         const rc = body.querySelector('#recents'); if (rc) rc.innerHTML = recentsHtml(type);
-        body.querySelector('#scopeField').hidden = type !== 'expense';
+        body.querySelector('#scopeField').hidden = true; // покажется, когда выберут категорию
         catTouched = false;
         salaryUi();
       });
@@ -179,6 +188,7 @@ export function transactionSheet(tx = null, preset = {}) {
         r.checked = true;
         const c = store.get('categories', id);
         if (c && type === 'expense' && !scopeTouched && c.scope) setScope(c.scope);
+        body.querySelector('#scopeField').hidden = type !== 'expense';
         salaryUi();
       };
       const catGrid = body.querySelector('#catGrid');
@@ -187,6 +197,7 @@ export function transactionSheet(tx = null, preset = {}) {
         // выбрали категорию сами — её «Обычно это» главнее (Личная → из карманных); поменять можно переключателем ниже
         const c = store.get('categories', e.target.value);
         if (c && type === 'expense' && c.scope) { setScope(c.scope); scopeTouched = false; }
+        body.querySelector('#scopeField').hidden = type !== 'expense';
       });
       catGrid.addEventListener('click', (e) => {
         if (e.target.closest('[data-more-cats]')) {
@@ -202,14 +213,23 @@ export function transactionSheet(tx = null, preset = {}) {
 
       // --- недавние: одним касанием заполнить всё
       body.querySelector('#recents')?.addEventListener('click', (e) => {
+        const sh = e.target.closest('[data-shop]');
+        if (sh) {
+          form.note.value = sh.dataset.shop;
+          pickCategory(store.categoryId('expense', 'Продукты')); catTouched = true;
+          scopeTouched = true; setScope('shared'); body.querySelector('#scopeField').hidden = false;
+          summary(); haptic(); amount.focus();
+          return;
+        }
         const b = e.target.closest('[data-recent]');
         if (!b) return;
         const r = store.get('transactions', b.dataset.recent);
         if (!r) return;
-        amount.value = inputValue(r.amount); amount.dispatchEvent(new Event('input'));
+        // сумму уже набрали — её не трогаем, подставляем только «где и что»
+        if (!amount.value || amount.value === '0') { amount.value = inputValue(r.amount); amount.dispatchEvent(new Event('input')); }
         form.note.value = r.note || '';
         pickCategory(r.categoryId); catTouched = true;
-        if (r.type === 'expense') { scopeTouched = true; setScope(store.scopeOf(r)); }
+        if (r.type === 'expense') { scopeTouched = true; setScope(store.scopeOf(r)); body.querySelector('#scopeField').hidden = false; }
         if (r.wallet) form.querySelectorAll('input[name=wallet]').forEach((x) => { x.checked = x.value === r.wallet; });
         summary(); haptic();
       });
@@ -431,7 +451,7 @@ function checkBudget(tx) {
   if (store.scopeOf(tx) === 'personal' && month === today().slice(0, 7)) {
     const ps = store.pocketState(tx.person, month);
     if (ps.limit && ps.spent > ps.limit) setTimeout(() => toast(`Лимит карманных превышен на ${money(ps.spent - ps.limit)}`, { type: 'error', timeout: 5000 }), 900);
-    else if (ps.balance < 0) setTimeout(() => toast(`На карманных минус ${money(-ps.balance)} — пополните из котла`, { type: 'error', timeout: 5000, action: 'Пополнить', onAction: () => pocketTopupSheet(tx.person) }), 900);
+    else if (ps.balance < 0) setTimeout(() => toast(`На карманных минус ${money(-ps.balance)} — пополните их`, { type: 'error', timeout: 5000, action: 'Пополнить', onAction: () => pocketTopupSheet(tx.person) }), 900);
     else if (ps.limit && ps.spent >= ps.limit * 0.85) setTimeout(() => toast(`До лимита карманных ${money(ps.limit - ps.spent)}`, { type: 'warn', timeout: 4500 }), 900);
   }
   const b = store.budgets().find((x) => x.categoryId === tx.categoryId);
@@ -456,7 +476,7 @@ export function transferSheet(tx = null, preset = {}) {
       ${amountField(tx ? inputValue(tx.amount) : preset.amount)}
       <div class="field"><div class="label">Откуда</div>${picks('from', walletOptions(canSend), from)}</div>
       <div class="field"><div class="label">Куда</div>${picks('to', [...walletOptions(), ...(editing ? [] : store.shared().people.map((p) => ({ v: `pocket:${p.id}`, label: `🎈 Карманные · ${esc(p.name)}` })))], to)}</div>
-      <p class="hint" id="pocketHint" hidden>🎈 Карманные пополняются из общего котла — деньги остаются на картах.</p>
+      <p class="hint" id="pocketHint" hidden>🎈 Карманные пополняются из общих денег — деньги остаются на картах.</p>
       <div class="field"><div class="label">Кто переводит</div>${picks('person', peopleOptions(), tx?.person || meId)}</div>
       <div class="field"><div class="label">Дата</div>${datePicks(tx?.date || today())}</div>
       <label class="field"><span class="label">Комментарий</span><input class="input" name="note" maxlength="120" value="${esc(tx?.note || '')}"></label>

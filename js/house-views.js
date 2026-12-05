@@ -2,7 +2,7 @@
 // Расчёты — в house.js, список покупок — в shop.js.
 
 import * as store from './store.js';
-import { openSheet, closeSheet, toast, haptic, confirmDialog, icon } from './ui.js';
+import { ui, openSheet, closeSheet, toast, haptic, confirmDialog, icon } from './ui.js';
 import { card, empty, houseTabs } from './view-kit.js';
 import { picks, radioValue, shake, actions } from './form-kit.js';
 import { addProducts } from './shop.js';
@@ -52,7 +52,10 @@ export function menuView() {
   const t = today();
   const start = addDays(house.weekStart(), 7 * weekOff);
   const wt = weekTitle(start);
-  const days = house.weekDays(start).map((d) => {
+  // эта неделя: прошедшие пустые дни не занимают место — их можно раскрыть
+  const pastEmpty = weekOff === 0 ? house.weekDays(start).filter((d) => d < t && !house.mealsOn(d).length) : [];
+  const hidePast = pastEmpty.length && !ui.menuPast;
+  const days = house.weekDays(start).filter((d) => !(hidePast && pastEmpty.includes(d))).map((d) => {
     const meals = house.mealsOn(d);
     return `<div class="menu-day ${d === t ? 'today' : ''} ${d < t ? 'past' : ''}">
       <div class="md-head"><b>${WD[parseDate(d).getDay()]}</b><small>${parseDate(d).getDate()}</small></div>
@@ -72,7 +75,7 @@ export function menuView() {
       <div class="center"><b>${wt.title}</b>${weekOff >= -1 && weekOff <= 1 ? `<small class="dim" style="display:block">${wt.range}</small>` : ''}</div>
       <button class="icon-btn" data-action="menuWeek" data-d="1" aria-label="Неделя вперёд" style="transform:scaleX(-1)">${icon('left')}</button>
     </div>
-    <section class="card tight menu-week">${days}</section>
+    <section class="card tight menu-week">${pastEmpty.length ? `<button class="menu-past" data-action="menuPast">${hidePast ? `Показать прошедшие дни · ${pastEmpty.length}` : 'Скрыть прошедшие дни'}</button>` : ''}${days}</section>
     ${weekOff < 0 ? '' : card(weekOff === 0 ? 'Продукты до конца недели' : 'Продукты на неделю', '', `
       <p class="small muted" style="margin:0 0 ${need.length ? 12 : 2}px">${need.length
         ? `${need.length} ${plural(need.length, 'продукт', 'продукта', 'продуктов')} для ${nDishes} ${plural(nDishes, 'блюда', 'блюд', 'блюд')}${prods.length > need.length ? ` · ещё ${prods.length - need.length} уже в списке покупок` : ''}`
@@ -251,7 +254,7 @@ export function tasksView() {
   for (const x of open) by[house.taskState(x).state].push(x);
   const group = (k, title) => (by[k].length ? card(`${title} · ${by[k].length}`, '', by[k].map(taskRow).join(''), { tight: true }) : '');
   return `<div class="view">${head}
-    ${group('overdue', '⏰ Просрочено')}${group('today', 'Сегодня')}${group('soon', 'Скоро')}${group('later', 'Потом')}
+    ${group('overdue', '⏰ Просрочено')}${group('today', 'Сегодня')}${group('soon', 'Скоро')}${group('later', 'Позже')}
     ${done.length ? card('Сделано', '', done.map((x) => `<div class="shop-row done"><button class="shop-check" data-action="taskUndo" data-id="${x.id}" aria-label="Вернуть: ${esc(x.name)}">✓</button>
       <span class="shop-name"><b>${esc(x.icon)} ${esc(x.name)}</b><small>${esc(store.personName(x.lastBy))}, ${shortDate(x.doneAt)}</small></span></div>`).join(''), { tight: true }) : ''}
     <p class="hint">💡 Нажмите на название — изменить или удалить (🗑 внизу). Нажмите на кружок — дело сделано, следующий срок посчитается сам${store.shared().people.length > 1 ? ', а очередь перейдёт ко второму' : ''}. Напоминания на телефоне — в Настройках → Уведомления.</p>
@@ -467,7 +470,7 @@ export function houseCard() {
   // первая строка — жирная: дела, иначе что готовим, иначе запасы
   const lines = [
     due.length ? `Дела · ${due.length}${late ? ` <span class="badge warn">${late} просрочено</span>` : ''}` : '', due.length ? names : '',
-    meals.length ? `🍲 Сегодня: ${meals.map((m) => esc(m.name)).join(', ')}` : '', ...pan,
+    meals.length ? `${due.length ? '🍲 ' : ''}Сегодня готовим: ${meals.map((m) => esc(m.name)).join(', ')}` : '', ...pan,
   ].filter(Boolean);
   const to = due.length ? 'shop/tasks' : pan.length && !meals.length ? 'shop/pantry' : meals.length ? 'shop/menu' : 'shop/pantry';
   return `<button class="shop-card" data-action="go" data-to="${to}">

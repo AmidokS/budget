@@ -52,7 +52,7 @@ export function salaryPlanSheet(txOrId) {
         </label>`).join('')}</div>`
         : `<div class="pay-block"><b>Пока откладывать некуда</b><span class="small dim">Создайте подушку безопасности или конверт на редкую трату (страховка, техосмотр, подарки) — и приложение будет предлагать, сколько отложить с каждой зарплаты.</span>
           <div class="row gap"><button type="button" class="btn ghost sm grow" data-new-goal="cushion">🛟 Подушка</button><button type="button" class="btn ghost sm grow" data-new-goal="sinking">📅 Редкая трата</button></div></div>`}
-      <div class="plan-free"><span>Останется в котле</span><b class="num" id="planFree"></b></div>
+      <div class="plan-free"><span>Останется на общее</span><b class="num" id="planFree"></b></div>
       <p class="hint" id="planRule"></p>
       <div class="form-actions">
         <button type="button" class="btn ghost" id="planLater">Потом</button>
@@ -193,7 +193,7 @@ export function canBuySheet({ amount = '', scope = 'personal', name = '', person
     title: '🤔 Можно ли купить?',
     body: `<form autocomplete="off" novalidate>
       ${amountField(amount)}
-      ${seg('cbScope', [{ v: 'personal', label: '🎈 Из карманных' }, { v: 'shared', label: '🫙 Из общего котла' }], sc)}
+      ${seg('cbScope', [{ v: 'personal', label: '🎈 Из карманных' }, { v: 'shared', label: '🫙 Из общих денег' }], sc)}
       <label class="field"><span class="label">Что хочется</span><input class="input" name="name" maxlength="60" value="${esc(name)}" placeholder="Наушники, куртка, новый пылесос…"></label>
       <div id="cbVerdict"></div>
       <div class="col gap" id="cbActions" style="margin-top:14px"></div>
@@ -206,7 +206,7 @@ export function canBuySheet({ amount = '', scope = 'personal', name = '', person
         const v = toBase(parseAmount(form.amount.value));
         const box = body.querySelector('#cbVerdict');
         const acts = body.querySelector('#cbActions');
-        if (!(v > 0)) { box.innerHTML = '<p class="hint center">Введите цену — приложение посмотрит карманные или котёл, ближайшие платежи и зарплату.</p>'; acts.innerHTML = ''; return; }
+        if (!(v > 0)) { box.innerHTML = '<p class="hint center">Введите цену — приложение посмотрит карманные или общие деньги, ближайшие платежи и зарплату.</p>'; acts.innerHTML = ''; return; }
         const r = plan.canBuy({ amount: v, scope: sc, person });
         const V = VERDICTS[r.verdict];
         box.innerHTML = `<div class="verdict ${r.verdict}">
@@ -464,9 +464,9 @@ export function weekView() {
       <button class="icon-btn" data-action="weekShift" data-d="7" aria-label="Следующая неделя" ${isCurrent ? 'disabled' : ''}>${icon('right')}</button>
     </div>
     <div class="hero">
-      <div class="hero-lbl">Потратили за неделю</div>
-      ${heroNum(s.expense)}
-      <div class="hero-sub">${diff == null ? `${s.count} ${plural(s.count, 'трата', 'траты', 'трат')}` : `повседневные ${short(s.flex)} · ${diffText} к ${s.partial ? 'тем же дням прошлой недели' : 'прошлой неделе'} (${short(s.prevFlex)})`}${s.income ? ` · доходы ${short(s.income)}` : ''}</div>
+      <div class="hero-lbl">Повседневные траты за неделю</div>
+      ${heroNum(s.flex)}
+      <div class="hero-sub">${diff == null ? `${s.count} ${plural(s.count, 'трата', 'траты', 'трат')}` : `${diffText} к ${s.partial ? 'тем же дням прошлой недели' : 'прошлой неделе'} (${short(s.prevFlex)})`}${s.expense - s.flex >= 1 ? ` · и платежи ${short(s.expense - s.flex)}` : ''}${s.income ? ` · доходы ${short(s.income)}` : ''}</div>
       ${done ? `<div class="small pos" style="margin-top:6px">✓ Провели ${new Date(done.at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}${streak > 1 ? ` · ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд 🔥` : ''}</div>` : streak ? `<div class="small dim" style="margin-top:6px">🔥 ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд — не прерывайте серию</div>` : ''}
     </div>
 
@@ -481,7 +481,7 @@ export function weekView() {
       const can = Math.max(0, ps.canSpend);
       // карманные пустые или в минусе — тратить не из чего: показываем это вместо «можно 0»
       const tail = ps.balance < 0 ? `на карманных <b class="neg">−${short(-ps.balance)}</b>` : ps.balance === 0 ? 'карманные пусты' : `можно <b>${short(can)}</b>`;
-      return `<div class="row between small"><span>${esc(p.name)}</span><span class="num">${ps.limit ? `${short(ps.spent)} из ${short(ps.limit)} · ` : ''}${tail}</span></div>`;
+      return `<div class="row between small"><span>${esc(p.name)}</span><span class="num">${ps.limit ? `${short(ps.spent)} из ${short(ps.limit)} · ` : ''}${tail}${ps.balance <= 0 ? ` <button class="link small" data-action="pocketTopup" data-person="${p.id}">пополнить</button>` : ''}</span></div>`;
     }).join(''))}
 
     ${card('Что впереди', '', `

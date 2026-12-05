@@ -324,6 +324,26 @@ ok('Дом: переключатель «Покупки / Меню / Дела» 
   history.back(); await wait();
   return there === '#/shop/tasks' && location.hash === '#/money';
 }));
+ok('UX 3.24: «+» — Biedronka одним касанием; подсказка 💡 закрывается; «Что есть что» и «Без сигарет» открываются', await page.evaluate(async () => {
+  const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
+  document.querySelector('[data-action="addTx"]')?.click(); await wait(500);
+  const chip = document.querySelector('dialog[open] [data-shop]');
+  chip?.click(); await wait();
+  const f = document.querySelector('dialog[open] form');
+  const shopOk = !!chip && /biedronka|lidl|żabka|kaufland/i.test(f.note.value) && !document.getElementById('scopeField').hidden;
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close()); await wait();
+  location.hash = '#/money/income'; await wait();
+  const tip = document.querySelector('#view .tip-x');
+  const before = document.querySelectorAll('#view .tip').length;
+  tip?.click(); await wait(100);
+  const tipOk = !!tip && document.querySelectorAll('#view .tip').length === before - 1;
+  location.hash = '#/settings/glossary'; await wait();
+  const gl = /Карманные/.test(document.getElementById('view').innerText);
+  location.hash = '#/settings/smoke'; await wait();
+  const sm = !!document.querySelector('#view [data-smoke="since"]');
+  location.hash = '#/home'; await wait();
+  return shopOk && tipOk && gl && sm;
+}));
 ok('Навигация: внизу Главная · Деньги · Дом · История; в «Деньгах» все экраны — вкладками сверху, «Назад» — туда, откуда пришли', await page.evaluate(async () => {
   const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
   const shown = [...document.querySelectorAll('.tabbar [data-tab]')].filter((b) => b.offsetParent).map((b) => b.dataset.tab).join(',');

@@ -24,7 +24,7 @@ export function categorySheet(cat = null, type = 'expense', after) {
     onMount(body) {
       const form = body.querySelector('form');
       if (!cat) setTimeout(() => form.name.focus(), 280);
-      const scopeHelp = { shared: 'Общая трата (квартира, продукты) — из общего котла, то есть из наших кошельков', personal: 'Тратится из карманных того, кто платит', fixed: 'Своя обязательная трата (аренда авто, телефон) — из своих денег, не из карманных' };
+      const scopeHelp = { shared: 'Общая трата (квартира, продукты) — из общих денег, делим на двоих', personal: 'Тратится из карманных того, кто платит', fixed: 'Своя обязательная трата (аренда авто, телефон) — из своих денег, не из карманных' };
       const setHelp = (v) => { const h = body.querySelector('#catScopeHint'); if (h) h.textContent = scopeHelp[v] || ''; };
       setHelp(segValue(body, 'scope'));
       bindSeg(body, 'scope', setHelp);

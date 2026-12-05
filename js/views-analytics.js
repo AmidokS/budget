@@ -69,13 +69,15 @@ export function opsView() {
 export function analyticsView() {
   const mode = ui.analyticsMode || 'month';
   // Вид — маленькими «таблетками» в одном ряду с фильтрами, а не отдельным большим переключателем
-  const modeChips = [['calendar', '📅 Календарь'], ['year', 'Год']].map(([v, l]) => `<button class="chip ${mode === v ? 'on' : ''}" data-action="analyticsMode" data-v="${mode === v ? 'month' : v}">${l}</button>`).join('');
-  if (mode === 'calendar') return `<div class="view">${pageSeg('analytics')}${monthNav('календарь трат')}<div class="chips scroll">${modeChips}</div>${calendarView()}</div>`;
-  if (mode === 'year') return `<div class="view">${pageSeg('analytics')}<div class="chips scroll">${modeChips}</div>${yearView()}</div>`;
-  return analyticsMonth(modeChips);
+  // Месяц / Календарь / Год — всегда на виду, одним рядом (как экраны внутри разделов «Денег»)
+  const modes = `<div class="subseg" role="tablist">${[['month', 'Месяц'], ['calendar', 'Календарь'], ['year', 'Год']].map(([v, l]) =>
+    `<button data-action="analyticsMode" data-v="${v}" class="${mode === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  if (mode === 'calendar') return `<div class="view">${pageSeg('analytics')}${modes}${monthNav('календарь трат')}${calendarView()}</div>`;
+  if (mode === 'year') return `<div class="view">${pageSeg('analytics')}${modes}${yearView()}</div>`;
+  return analyticsMonth(modes);
 }
 
-function analyticsMonth(modeChips) {
+function analyticsMonth(modes) {
   const type = ui.analyticsType || 'expense';
   const scopeF = ui.analyticsScope || 'all';
   const meId = store.me();
@@ -108,8 +110,9 @@ function analyticsMonth(modeChips) {
 
   return `<div class="view">
     ${pageSeg('analytics')}
+    ${modes}
     ${monthNav('итоги месяца')}
-    <div class="chips scroll">${typeChip('expense', 'Расходы')}${typeChip('income', 'Доходы')}<span class="chip-sep"></span>${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}<span class="chip-sep"></span>${modeChips}</div>
+    <div class="chips scroll">${typeChip('expense', 'Расходы')}${typeChip('income', 'Доходы')}<span class="chip-sep"></span>${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}</div>
     ${storiesRow([...(isCurrent ? [yearRecapCard(), recapCard()] : []), recapBtn])}
     ${cats.length ? card('', '', `
       <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 210, stroke: 20 })}</div>
@@ -137,7 +140,7 @@ function analyticsMonth(modeChips) {
 function smokeCard() {
   const sm = store.smokeStats();
   if (!sm) return '';
-  return card('', '', `<button class="item" data-action="go" data-to="settings/general">
+  return card('', '', `<button class="item" data-action="go" data-to="settings/smoke">
     <span class="em">🚭</span><span class="t"><b>Без сигарет ${sm.days} ${plural(sm.days, 'день', 'дня', 'дней')}</b><small>столько не ушло на сигареты</small></span>
     <span class="v num pos">+${money(sm.saved, { compact: true })}</span></button>`, { tight: true });
 }
@@ -156,7 +159,7 @@ function leaksCard(month, prev, days, prevLabel) {
         <span class="em sm">${esc(p.cat.icon)}</span>
         <span class="t"><b>${esc(p.name)}</b><small>${p.count} ${plural(p.count, 'раз', 'раза', 'раз')} · ≈ ${money(p.perYear, { compact: true })} в год</small></span>
         <span class="v num">${money(p.total, { compact: true })}</span></button>`).join('')}`
-      : `<p class="small dim">💡 Пишите в заметке название магазина (Żabka, Lidl, KFC) — и здесь будет видно, где тратите чаще всего.</p>`}
+      : `<p class="small dim">💡 Пишите в заметке название магазина (Biedronka, Żabka, KFC) — и здесь будет видно, где тратите чаще всего.</p>`}
     ${l.weekday ? `<p class="small leak-dow">📅 ${l.weekday.name[0].toUpperCase() + l.weekday.name.slice(1)} тратите больше всего: в среднем <b>${money(l.weekday.avg, { compact: true })}</b> за день, обычный день — ${money(l.weekday.usual, { compact: true })}.</p>` : ''}
     <p class="small dim">Траты были в ${l.daysWith} ${plural(l.daysWith, 'день', 'дня', 'дней')} из ${l.days}. Регулярные платежи и долги сюда не входят.</p>`);
 }
@@ -164,11 +167,12 @@ function leaksCard(month, prev, days, prevLabel) {
 function aiCard() {
   const r = savedReview(ui.month);
   const when = r ? new Date(r.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  // разбора ещё нет — одна строка-кнопка, а не целая карточка с объяснением
+  if (!r) return `<button class="item ai-row" data-action="aiReview" data-k="${ui.month}" ${ui.aiLoading ? 'disabled' : ''}><span class="em sm">✦</span><span class="t"><b>${ui.aiLoading ? 'ИИ думает…' : 'Разбор месяца от ИИ'}</b><small>что получается хорошо и что поправить</small></span><span class="rc-go">›</span></button>`;
   const btn = ui.aiLoading
     ? `<button class="btn ghost full" disabled>✦ ИИ думает…</button>`
-    : `<button class="btn ${r ? 'ghost' : 'primary'} full" data-action="aiReview" data-k="${ui.month}">✦ ${r ? 'Обновить разбор' : 'Разбор месяца от ИИ'}</button>`;
-  return card('✦ Разбор от ИИ', r ? `<span class="small dim">${when}</span>` : '', `
-    ${r ? `<div class="ai-text">${esc(r.text).split(/\r?\n/).filter((l) => l.trim()).map((l) => `<p>${l}</p>`).join('')}</div>`
-      : `<p class="lead">ИИ посмотрит на траты, карманные и котёл, сравнит с прошлыми месяцами и скажет, что получается хорошо, а что стоит поправить.</p>`}
+    : `<button class="btn ghost full" data-action="aiReview" data-k="${ui.month}">✦ Обновить разбор</button>`;
+  return card('✦ Разбор от ИИ', `<span class="small dim">${when}</span>`, `
+    <div class="ai-text">${esc(r.text).split(/\r?\n/).filter((l) => l.trim()).map((l) => `<p>${l}</p>`).join('')}</div>
     ${btn}`);
 }

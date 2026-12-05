@@ -135,7 +135,7 @@ export function pantrySheet(id, preset = {}) {
       <label class="field" id="pLowF" style="margin-top:12px" ${v.must ? '' : 'hidden'}><span class="label">«Заканчивается», когда осталось</span><input class="input num" name="low" inputmode="decimal" value="${String(lowVal).replace('.', ',')}"></label>
       <div class="row gap" style="margin-top:12px">
         <label class="field grow"><span class="label">Годен до (если важно)</span><input class="input" type="date" name="expires" value="${esc(v.expires || '')}" style="color-scheme:dark"></label>
-        <label class="field grow"><span class="label">Где покупаем</span><input class="input" name="where" maxlength="30" value="${esc(v.where || '')}" placeholder="Lidl"></label>
+        <label class="field grow"><span class="label">Где покупаем</span><input class="input" name="where" maxlength="30" value="${esc(v.where || '')}" placeholder="Biedronka"></label>
       </div>
       <label class="field"><span class="label">Отдел</span><select class="input" name="cat">${CATS.map((c) => `<option value="${c.k}" ${c.k === (v.cat || guessCat(v.name)) ? 'selected' : ''}>${c.icon} ${c.name}</option>`).join('')}</select></label>
       <label class="field"><span class="label">Заметка</span><input class="input" name="note" maxlength="200" value="${esc(v.note || '')}" placeholder="какой бренд, где лежит"></label>

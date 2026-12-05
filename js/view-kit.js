@@ -10,7 +10,8 @@ export const WEEKDAYS_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', '
 
 export function topbar(page, syncCls) {
   const meP = store.shared().people.find((p) => p.id === store.me());
-  const avatar = `<button class="avatar-btn" data-action="go" data-to="settings" aria-label="Настройки">${esc(meP?.name?.[0] || '?')}<span class="sdot ${syncCls}"></span></button>`;
+  // шестерёнка — чтобы было видно, что здесь настройки; буква — кто «я» на этом телефоне
+  const avatar = `<button class="avatar-btn" data-action="go" data-to="settings" aria-label="Настройки">${icon('gear', 20)}<span class="who" style="background:${esc(meP?.color || 'var(--accent)')}">${esc(meP?.name?.[0] || '?')}</span><span class="sdot ${syncCls}"></span></button>`;
   if (page === 'home') {
     const d = new Date();
     return `<div class="hello">${WEEKDAYS_SHORT[d.getDay()]}, ${d.getDate()} ${monthGen(d.getMonth())}<b>Привет, ${esc(meP?.name || '')}</b></div>${avatar}`;
@@ -50,7 +51,7 @@ export function monthNav(sub) {
 /** Фон значка — цвет категории, приглушённый. */
 export const tint = (hex) => (/^#[0-9a-f]{6}$/i.test(hex || '') ? `background:${hex}24;box-shadow:inset 0 0 0 1px ${hex}30` : '');
 
-export const walletName = (id) => store.get('wallets', id)?.name || '';
+export const walletName = (id) => store.walletLabel(store.get('wallets', id));
 
 /** Кто сделал операцию: буква в цвете человека в углу значка. */
 export function whoBadge(id) {
@@ -65,12 +66,12 @@ export function txRow(t) {
     const toPot = t.to === store.POT;
     if (t.pocket) return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
       <span class="em">🎈</span>
-      <span class="t"><b>На карманные · ${esc(store.personName(t.person))}</b><small>из общего котла</small></span>
+      <span class="t"><b>На карманные · ${esc(store.personName(t.person))}</b><small>из общих денег</small></span>
       <span class="v num">${money(t.amount)}</span>
     </button>`;
     return `<button class="item" data-action="editTx" data-id="${esc(t.id)}">
       <span class="em">${toPot ? '🫙' : '↔️'}${whoBadge(t.person)}</span>
-      <span class="t"><b>${toPot ? 'В общий котёл' : 'Перевод'}</b><small>${who ? `${who} · ` : ''}${esc(walletName(t.from))} → ${esc(walletName(t.to))}</small></span>
+      <span class="t"><b>${toPot ? 'На общие' : 'Перевод'}</b><small>${who ? `${who} · ` : ''}${esc(walletName(t.from))} → ${esc(walletName(t.to))}</small></span>
       <span class="v num">${money(t.amount)}</span>
     </button>`;
   }
@@ -117,7 +118,7 @@ export const MONEY_GROUPS = [
   { label: 'Счета', d: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v3h-4a2 2 0 0 0 0 4h4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/>',
     pages: [['money', 'Счета']] },
   { label: 'Бюджет', d: '<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.4A9 9 0 0 1 20.6 9H15z"/>',
-    pages: [['money/budget', 'Месяц'], ['money/income', 'Доходы'], ['money/fixed', 'Платежи']] },
+    pages: [['money/budget', 'Месяц'], ['money/income', 'Доходы'], ['money/fixed', 'Платежи'], ['money/forecast', 'Прогноз']] },
   { label: 'Долги', d: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/>',
     pages: [['money/debts', 'Долги']] },
   { label: 'Цели', d: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',

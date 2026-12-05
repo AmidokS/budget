@@ -90,16 +90,6 @@ export function forecast({ days = 90, save = 0, cut = 0 } = {}) {
   return { start: round(start), points, min, end: points[points.length - 1], burn: round(burn), events };
 }
 
-/** Когда цель будет достигнута, если откладывать perMonth в месяц. */
-export function goalEta(goal, perMonth) {
-  const left = Math.max(0, goal.target - store.goalSaved(goal));
-  if (left <= 0) return { months: 0, date: today() };
-  if (!(perMonth > 0)) return null;
-  const months = Math.ceil(left / perMonth);
-  const d = parseDate(today());
-  return { months, date: toISODate(new Date(d.getFullYear(), d.getMonth() + months, 1)) };
-}
-
 // ---------- Досрочное погашение кредитов ----------
 
 /** Сколько месяцев и процентов при ежемесячном платеже (+ доплата). rate — % годовых (может быть 0). */
@@ -127,6 +117,22 @@ export function payoffOptions(loan) {
     const end = new Date(d.getFullYear(), d.getMonth() + p.months, loan.day || 1);
     return { extra, ...p, end: toISODate(end), savedMonths: base.months - p.months, savedInterest: round(base.interest - p.interest) };
   });
+}
+
+// ---------- Где покупаем ----------
+
+const SHOPS = /(biedronka|lidl|żabka|zabka|kaufland|auchan|carrefour|netto|dino|aldi|stokrotka|lewiatan|rossmann)/i;
+/** Где обычно покупаем продукты: самый частый магазин в заметках за 90 дней (по умолчанию — Biedronka). */
+export function usualShop() {
+  const from = addDays(today(), -90);
+  const n = new Map();
+  for (const t of store.list('transactions')) {
+    if (t.type !== 'expense' || t.date < from) continue;
+    const m = (t.note || '').match(SHOPS);
+    if (m) { const k = m[1].toLowerCase().replace('ż', 'z'); n.set(k, (n.get(k) || 0) + 1); }
+  }
+  const top = [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || 'biedronka';
+  return { zabka: 'Żabka' }[top] || top[0].toUpperCase() + top.slice(1);
 }
 
 // ---------- Подписки ----------

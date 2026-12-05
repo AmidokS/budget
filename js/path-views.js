@@ -8,7 +8,7 @@ import { lineChart } from './charts.js';
 import { debts, debtPlan, debtTotals, compareStrategies, debtIcon, debtFrees, payFromOf } from './debts.js';
 import { fixedReview, freqText } from './flow.js';
 import { subscriptionsCard } from './views-more.js';
-import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, monthFrom, monthName, monthGen, untilPayday, monthBudget, debtLeak } from './path.js';
+import { pathState, pathNow, paybackWeeks, monthWhen, monthIn, monthUntil, monthFrom, monthName, monthGen, untilPayday, monthBudget, debtLeak, plenty } from './path.js';
 import { esc, money, plural, shortDate, monthShort, shiftMonth } from './utils.js';
 
 const short = (n) => money(n, { compact: true });
@@ -80,7 +80,7 @@ export function debtsView() {
       <button class="strat ${x.v === s.debtStrategy ? 'on' : ''}" data-action="debtStrategy" data-v="${x.v}">
         <span class="em sm">${x.icon}</span>
         <span class="t"><b>${x.label}</b><small>${esc(x.help)}</small></span>
-        <span class="v num">${x.plan.end ? `${monthShort(x.plan.end)} ${x.plan.end.slice(2, 4)}` : '—'}<small>${x.plan.end ? `${x.plan.months} мес.` : ''}${x.plan.interest > 1 ? ` · +${short(x.plan.interest)}` : ''}</small></span>
+        <span class="v num">${x.plan.end ? `${monthShort(x.plan.end)} ${x.plan.end.slice(0, 4)}` : '—'}<small>${x.plan.end ? `${x.plan.months} мес.` : ''}${x.plan.interest > 1 ? ` · +${short(x.plan.interest)}` : ''}</small></span>
       </button>`).join('')}</div>
       ${best && cur && best.v !== cur.v && (!cur.plan.end || best.plan.months < cur.plan.months) ? `<p class="hint">💡 «${best.label}» — ${cur.plan.end ? `на ${cur.plan.months - best.plan.months} мес. быстрее` : 'единственный способ успеть с этой суммой'}.</p>` : ''}
       ${showStrats && strategies.some((x) => x.plan.interest > 1) ? '<p class="hint">Справа — когда будете свободны и сколько уйдёт на проценты.</p>' : ''}`) : ''}
@@ -111,7 +111,7 @@ function stepProgress(x, st) {
 }
 
 const STEP_LINKS = {
-  buffer: (st) => `<button class="link small" data-action="starterBuffer">Размер запаса: ${short(st.buffer)}</button>`,
+  buffer: (st) => `<button class="link small" data-action="starterBuffer">Первый шаг подушки: ${short(st.buffer)}</button>`,
   debts: () => '<button class="link small" data-action="go" data-to="money/debts">Все долги и план</button>',
   cushion: () => '',
   goals: () => '<button class="link small" data-action="newGoal">+ Цель</button>',
@@ -136,7 +136,7 @@ export function pathView() {
         ${STEP_LINKS[x.key](st) ? `<div class="row gap">${STEP_LINKS[x.key](st)}</div>` : ''}
       </section>`;
     }).join('')}
-    <p class="hint center">Пока гасите долги, подушку сверх стартового запаса не пополняем: проценты и аренда съедают больше, чем принесла бы копилка.</p>
+    <p class="hint center">Пока гасите долги, подушку сверх первого шага не пополняем: проценты и аренда съедают больше, чем принесла бы копилка.</p>
   </div>`;
 }
 
@@ -190,7 +190,7 @@ export function fixedView() {
     </div>
     ${f.ending.length ? card('Освободится', `<span class="small dim">+${short(f.frees)} в месяц</span>`, `
       ${f.ending.map((i) => `<div class="item"><span class="em sm">${esc(i.icon)}</span>
-        <span class="t"><b>${esc(store.recName(i.r))}</b><small>${i.ends.month ? `с ${monthWhen(i.ends.month)}` : 'когда закроете долг'} · ${esc(i.ends.why)}</small></span>
+        <span class="t"><b>${esc(store.recName(i.r))}</b><small>${i.ends.month ? monthFrom(i.ends.month) : 'когда закроете долг'} · ${esc(i.ends.why)}</small></span>
         <span class="v num pos">+${short(i.pm)}<small>в месяц</small></span></div>`).join('')}
       <p class="small dim" style="padding:4px 0 6px">Без них обязательные — <b>${short(f.after)}</b> в месяц${f.afterShare != null ? ` (${pctOf(f.afterShare)}% дохода)` : ''}. Освободившееся — на следующий долг, потом в подушку.</p>`) : ''}
     ${card('Все обязательные', `<span class="small dim">по размеру</span>`, f.common.map(row).join(''), { tight: true })}
@@ -209,9 +209,11 @@ export function budgetView() {
     ${moneyTabs('money/budget')}
     ${u ? `<div class="hero">
       <div class="hero-lbl">До зарплаты ${u.days} ${plural(u.days, 'день', 'дня', 'дней')} · ${esc(u.next.label.replace(/^Зарплата · /, ''))}, ${shortDate(u.next.date)}</div>
-      ${heroNum(Math.max(0, u.perDay), u.free < 0 ? 'neg' : '')}
-      <div class="hero-sub">в день на общие траты · свободно ${short(u.free)}</div>
-      <div class="small" style="margin-top:6px">${paydayVerdict(u)}</div>
+      ${plenty(u) ? `${heroNum(u.free)}
+      <div class="hero-sub">свободно до зарплаты — с большим запасом (обычно уходит ≈ ${short(u.usual)} в день)</div>`
+      : `${heroNum(Math.max(0, u.perDay), u.free < 0 ? 'neg' : '')}
+      <div class="hero-sub">в день на общие траты · свободно до зарплаты ${short(u.free)}</div>`}
+      ${plenty(u) ? '' : `<div class="small" style="margin-top:6px">${paydayVerdict(u)}</div>`}
       <div class="bud-calc small dim">${short(u.cash)} на счетах − ${short(u.bills)} платежи до зарплаты − ${short(u.pockets)} карманные = <b>${short(u.free)}</b></div>
     </div>` : `<div class="pay-block"><b>Когда зарплата?</b><span class="small dim">Укажите дни зарплат в настройках — и бюджет покажет, хватит ли денег до неё.</span><button class="btn ghost sm" data-action="go" data-to="settings/money">Настроить</button></div>`}
     ${card(`Доход на ${monthName(b.mk)}`, '<button class="link small" data-action="go" data-to="money/income">Разбор доходов</button>', `<div class="row between"><span class="small muted">пришло ${short(b.income.fact)}${b.income.ahead ? ` · ещё ожидается ≈ ${short(b.income.ahead)}` : ''}</span><b class="mid-num">${short(b.income.plan)}</b></div>
@@ -235,8 +237,8 @@ export function budgetView() {
         <span class="t"><b>${l.label}</b>${l.keep ? '' : bar(l.fact, l.plan || 1, { thin: true })}<small>${esc(l.hint)}${l.keep ? '' : ` · ${short(l.fact)} из ${l.estimate ? '≈' : ''}${short(l.plan)}`}</small></span>
         <span class="v num ${l.left < 0 ? 'neg' : ''}">${l.left >= 0 ? short(l.left) : `−${short(-l.left)}`}<small>${l.keep ? 'оставить' : l.left >= 0 ? 'осталось' : 'сверх плана'}</small></span>
       </button>`).join(''), { tight: true })}
-    ${b.unassigned > 1 ? `<div class="pay-block"><b>Не распределено: ${short(b.unassigned)}</b>
-        <span class="small dim">У каждого злотого должна быть работа — иначе он «растворится». Направьте их на долги или в запас.</span>
+    ${b.unassigned > 1 ? `<div class="pay-block"><b>Из дохода ${monthGen(b.mk)} без дела: ${short(b.unassigned)}</b>
+        <span class="small dim">Это доход месяца минус план выше (а не деньги на счетах). Дайте этим злотым работу — на долги или в запас, иначе они «растворятся».</span>
         <div class="row gap">${debts().some((l) => !store.loanState(l).done) ? '<button class="btn primary sm grow" data-action="debtExtra">На долги</button>' : ''}<button class="btn ghost sm grow" data-action="go" data-to="money/whatif">🔮 Что если</button></div></div>`
       : b.unassigned < -1 ? `<div class="pay-block warn"><b>План больше дохода на ${short(-b.unassigned)}</b>
         <span class="small dim">Так появляются новые долги. Урежьте общие траты или карманные — или отложите что-то до следующей зарплаты.</span>

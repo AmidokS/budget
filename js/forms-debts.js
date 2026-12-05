@@ -264,7 +264,7 @@ export function debtExtraSheet() {
 
 export function starterBufferSheet() {
   amountSettingSheet({
-    title: '🧯 Стартовый запас',
+    title: '🛟 Подушка: первый шаг',
     lead: 'Шаг 1 пути: небольшой запас на поломку, лекарства, штраф — чтобы неожиданная трата не превращалась в новый долг. Обычно 1000–2000 zł. Он копится в подушке.',
     key: 'starterBuffer', value: store.shared().starterBuffer, chips: [500, 1000, 1500, 2000].map((v) => ({ v, label: short(v) })),
   });

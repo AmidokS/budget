@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { openSheet, closeSheet, toast, haptic } from './ui.js';
 import { celebrate } from './fx.js';
 import { bar, moneyTabs } from './view-kit.js';
-import { todayAllowance, monthClose, whatIf, whatIfBase, monthName, monthGen, monthWhen } from './path.js';
+import { todayAllowance, untilPayday, plenty, monthClose, whatIf, whatIfBase, monthName, monthGen, monthWhen } from './path.js';
 import { debtPlan, payFromOf, payDebt, debtIcon } from './debts.js';
 import { cushionGoal } from './plan.js';
 import { debtClosedFx } from './forms-debts.js';
@@ -34,6 +34,15 @@ export function todayCard() {
     return `<button class="card today-card warn" data-action="go" data-to="money/budget">
       <span class="hero-lbl">Сегодня на общее</span><b class="mid-num">0 zł</b>
       <small>До зарплаты не хватает ${short(a.short)} даже на платежи и карманные — только самое нужное.</small></button>`;
+  }
+  // денег с большим запасом: «можно 7 000 в день» никого не убедит — показываем обычный день и куда деть лишнее
+  const u = untilPayday();
+  if (plenty(u)) {
+    return `<button class="card today-card" data-action="go" data-to="money/budget">
+      <span class="hero-lbl">Сегодня на общее</span>
+      <span class="row between" style="align-items:baseline;gap:10px"><b class="pos" style="font-size:20px;white-space:nowrap">✓ С запасом</b>
+        <span class="small muted" style="text-align:right">${a.spent ? `потрачено ${short(a.spent)} · ` : ''}обычно ≈ ${short(u.usual)} в день</span></span>
+      <small class="dim">До зарплаты хватит с большим запасом. Лишнее лучше направить на долг или в запас — «Бюджет месяца» ›</small></button>`;
   }
   const y = rememberLimit(a.limit)[addDays(today(), -1)];
   const diff = y != null ? Math.round(a.limit - y) : 0;
@@ -73,7 +82,7 @@ export function monthCloseSheet(mk) {
   const opts = [
     ...loans.map((l) => ({ v: 'd:' + l.id, label: `${debtIcon(l)} На долг: ${esc(l.name)}` })),
     ...(cushion ? [{ v: 'g:' + cushion.id, label: `${esc(cushion.icon || '🛟')} В запас: ${esc(cushion.name)}` }] : []),
-    { v: 'keep', label: 'Оставить в котле' },
+    { v: 'keep', label: 'Оставить на счетах' },
   ];
   const can = c.left > 0;
   openSheet({

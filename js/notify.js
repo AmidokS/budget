@@ -111,7 +111,7 @@ export function buildReminders({ days = 35, now = Date.now(), types = notifySett
   // Денежное свидание: каждое воскресенье в 19:00
   for (let d = t; d <= end; d = addDays(d, 1)) {
     if (parseDate(d).getDay() === 0) add('week', d, at(d, 19), '☕ Денежное свидание', '10 минут вдвоём: как прошла неделя и что впереди.', '#/money/week');
-    if (d.endsWith('-01')) add('month', d, at(d, 10), '🗓 Новый месяц', 'Пополните карманные из котла и посмотрите итоги прошлого месяца.', '#/home');
+    if (d.endsWith('-01')) add('month', d, at(d, 10), '🗓 Новый месяц', 'Пополните карманные и посмотрите итоги прошлого месяца.', '#/home');
   }
 
   return out.sort((a, b) => a.at - b.at).slice(0, 60);

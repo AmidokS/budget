@@ -46,6 +46,8 @@ export function settingsView(sub, syncState) {
   if (sub === 'notify') return notifyView();
   if (sub === 'money') return moneySettingsView();
   if (sub === 'general') return generalSettingsView();
+  if (sub === 'smoke') return smokeSettingsView();
+  if (sub === 'glossary') return glossaryView();
 
   // Главная страница настроек — короткий список, подробности на своих страницах
   const s = store.shared();
@@ -67,7 +69,9 @@ export function settingsView(sub, syncState) {
     ${card('', '', `
       ${navRow('settings/import', '📥', 'Импорт выписки из банка', 'CSV из mBank, PKO, ING, Revolut…')}
       ${navRow('settings/backups', '🗂️', 'Резервные копии и файлы', backupSub())}
-      ${navRow('settings/general', '🌐', 'Валюта, имена, «без сигарет»', `${esc(currencySign())} · ${s.people.map((p) => esc(p.name)).join(' и ')}`)}`, { tight: true })}
+      ${navRow('settings/general', '🌐', 'Валюта, участники, подсказки', `${esc(currencySign())} · ${s.people.map((p) => esc(p.name)).join(' и ')}`)}
+      ${navRow('settings/smoke', '🚭', 'Без сигарет', s.smoke.since ? `с ${shortDate(s.smoke.since)}` : 'счётчик сэкономленного')}
+      ${navRow('settings/glossary', '📖', 'Что есть что', 'карманные, общие, платежи, подушка — коротко')}`, { tight: true })}
     ${window.AndroidApp && !window.AndroidApp.version ? card('', '', `<a class="item" href="${APK_URL}"><span class="em sm">🤖</span><span class="t"><b>Обновите приложение для Android</b><small>Появятся напоминания и ввод голосом</small></span><span class="chev">${icon('download', 18)}</span></a>`, { tight: true }) : ''}
     ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=4" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
     <div class="footer">Наш бюджет ${APP_VERSION} · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
@@ -81,8 +85,8 @@ function moneySettingsView() {
   return `<div class="view">${backBar('Деньги и зарплата')}
     ${card(`Лимит карманных в месяц, ${currencySign()}`, '', `
       ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span>${numIn('pocket', p.id, s.pocket[p.id] || 0)}</div>`).join('')}
-      <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. Карманные пополняются из котла (🎈 на главной), остаток переходит на следующий месяц.</p>`)}
-    ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Окно</button>`, `
+      <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. Карманные пополняются из общих денег («Пополнить» в карточке карманных на главной), остаток переходит на следующий месяц.</p>`)}
+    ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Зарплата</button>`, `
       ${s.paydays.map((w, i) => {
         const avg = avgSalary(w.person);
         return `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">число <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="day" value="${w.day || w.to}" aria-label="Число зарплаты"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>
@@ -95,16 +99,50 @@ function moneySettingsView() {
   </div>`;
 }
 
-/** Валюта, имена участников, «без сигарет». */
+/** Валюта, участники (имя и цвет), скрытые подсказки. */
+const PERSON_COLORS = ['#60a5fa', '#f472b6', '#c7e85a', '#f5a524', '#22c3a6', '#a78bfa'];
 function generalSettingsView() {
   const s = store.shared();
   const cur = getCurrency();
-  return `<div class="view">${backBar('Валюта, имена, «без сигарет»')}
+  const hidden = Object.keys(store.getLocal('tipsSeen') || {}).length;
+  return `<div class="view">${backBar('Валюта, участники, подсказки')}
     ${card('Валюта', '', `<div class="seg full">${CURRENCIES.map((c) => `<button data-action="currency" data-c="${c.code}" class="${c.code === cur ? 'on' : ''}">${c.sign}</button>`).join('')}</div><p class="small dim">${ratesLine()}</p>`)}
-    ${card('Участники', '', s.people.map((p, i) => `<input class="input" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">`).join(''))}
+    ${card('Участники', '', s.people.map((p, i) => `<div class="person-set">
+      <input class="input" value="${esc(p.name)}" data-person-name="${i}" maxlength="20" aria-label="Имя">
+      <div class="swatches" role="radiogroup" aria-label="Цвет">${PERSON_COLORS.map((c) => `<button class="swatch ${p.color === c ? 'on' : ''}" style="background:${c}" data-action="personColor" data-i="${i}" data-c="${c}" aria-label="Цвет"></button>`).join('')}</div></div>`).join('')
+      + '<p class="small dim">Цвет — на значках операций, в графиках доходов и у «кто платил».</p>')}
+    ${card('Подсказки', '', `<p class="small dim" style="margin-top:0">Подсказки 💡 закрываются крестиком и больше не показываются.</p>
+      <button class="btn ghost sm" data-action="tipsReset" ${hidden ? '' : 'disabled'}>${hidden ? `Показать скрытые снова · ${hidden}` : 'Скрытых подсказок нет'}</button>`)}
+  </div>`;
+}
+
+/** «Без сигарет»: с какого дня и сколько уходило — считает сэкономленное (карточка в «Анализе»). */
+function smokeSettingsView() {
+  const s = store.shared();
+  return `<div class="view">${backBar('Без сигарет')}
     ${card('🚭 Без сигарет', '', `
       <div class="set-row"><span>Бросили</span><input class="mini-input" type="date" style="width:160px;color-scheme:dark" data-smoke="since" value="${s.smoke.since || ''}"></div>
-      <div class="set-row"><span>Уходило в день, ${currencySign()}</span><input class="mini-input num" inputmode="decimal" data-smoke="perDay" value="${s.smoke.perDay ? Math.round(toDisplay(s.smoke.perDay) * 100) / 100 : ''}" placeholder="0"></div>`)}
+      <div class="set-row"><span>Уходило в день, ${currencySign()}</span><input class="mini-input num" inputmode="decimal" data-smoke="perDay" value="${s.smoke.perDay ? Math.round(toDisplay(s.smoke.perDay) * 100) / 100 : ''}" placeholder="0"></div>
+      <p class="small dim">Сколько дней без сигарет и сколько денег это сберегло — в «Истории → Анализ».</p>`)}
+  </div>`;
+}
+
+/** Словарь: одним экраном вместо пояснений повсюду. */
+const GLOSSARY = [
+  ['🫙', 'Общие траты', 'Квартира, продукты, дом, кафе вдвоём. Платит любой из вас со своей карты, а приложение считает, кто сколько внёс («Кто платил»).'],
+  ['🎈', 'Карманные', 'Личные деньги каждого на месяц: кофе, одежда, хобби. Лимит — в «Деньгах и зарплате», пополняются из общих денег, остаток переходит на следующий месяц.'],
+  ['📌', 'Платёж (обязательный)', 'То, что надо платить в любом случае: аренда, связь, кредит, аренда машины. Записываются в «Регулярные» — тогда бюджет и «до зарплаты» учитывают их заранее.'],
+  ['💼', 'Зарплата в конце месяца', 'Пришла 28–31 числа — это деньги на следующий месяц. Поэтому доход месяца в бюджете и в Истории может отличаться.'],
+  ['📋', 'Бюджет месяца', 'Доход месяца, разложенный на платежи, долги, общие траты, карманные и запас. «Без дела» — злотые, которым ещё не дали работу.'],
+  ['⏳', 'До зарплаты', 'Деньги на всех счетах минус платежи до ближайшей зарплаты и то, что ещё могут потратить с карманных. Делим на дни — получается «сегодня можно».'],
+  ['🛟', 'Подушка', 'Запас на непредвиденное. Первый шаг «Нашего пути» — 1 000 zł, потом — 3 месяца обязательных трат.'],
+  ['📅', 'Редкие траты', 'Платежи раз в год или полгода (страховка, техосмотр): копим понемногу каждый месяц, чтобы не брать в долг.'],
+  ['🧭', 'Наш путь', 'Четыре шага от долгов к спокойствию: стартовая подушка → долги → подушка на 3 месяца → цели.'],
+  ['💞', 'Денежное свидание', 'Раз в неделю 10 минут вдвоём: как прошла неделя, что впереди, что поменять.'],
+];
+function glossaryView() {
+  return `<div class="view">${backBar('Что есть что')}
+    ${card('', '', GLOSSARY.map(([em, t, d]) => `<div class="item" style="align-items:flex-start"><span class="em sm">${em}</span><span class="t"><b>${t}</b><span class="small muted" style="white-space:normal">${d}</span></span></div>`).join(''), { tight: true })}
   </div>`;
 }
 
@@ -114,13 +152,13 @@ function planCard(s) {
   const num = (v) => (v ? Math.round(toDisplay(v) * 100) / 100 : '');
   return card('Планирование', '', `
     <div class="set-row"><span>Общие траты делим</span><div class="seg">${[['equal', 'Поровну'], ['income', 'По доходу']].map(([v, l]) => `<button data-action="potMode" data-v="${v}" class="${s.potMode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="set-row"><span>«Подумать 48 ч» от, ${esc(currencySign())}</span><input class="mini-input num" inputmode="decimal" data-plan="coolOff" value="${num(s.coolOff) || 0}"></div>
+    <div class="set-row"><span>Предлагать «подумать 48 часов» для покупок от, ${esc(currencySign())}</span><input class="mini-input num" inputmode="decimal" data-plan="coolOff" value="${num(s.coolOff) || 0}"></div>
     <div class="set-row"><span>В подушку с зарплаты, %</span><input class="mini-input num" inputmode="numeric" data-plan="cushionPct" value="${s.cushionPct}"></div>
     ${s.people.map((p) => {
       const auto = hourlyRate(p.id);
-      return `<div class="set-row"><span>Час работы · ${esc(p.name)}, ${esc(currencySign())}</span><input class="mini-input num" inputmode="decimal" data-hourly="${p.id}" value="${num(s.hourly[p.id])}" placeholder="${auto?.auto ? `≈ ${num(auto.rate)}` : 'авто'}"></div>`;
+      return `<div class="set-row"><span>Сколько стоит час работы · ${esc(p.name)}, ${esc(currencySign())}</span><input class="mini-input num" inputmode="decimal" data-hourly="${p.id}" value="${num(s.hourly[p.id])}" placeholder="${auto?.auto ? `≈ ${num(auto.rate)}` : 'авто'}"></div>`;
     }).join('')}
-    <p class="small dim">«По доходу» — доля в общих тратах пропорционально заработку. «Подумать 48 ч»: 0 — не предлагать. Час работы пустой — посчитается по доходам.</p>`);
+    <p class="small dim">«По доходу» — каждый вносит в общие траты долю по своему заработку. «Подумать 48 часов»: дорогую покупку можно отложить на 2 дня и вернуться к ней (0 — не предлагать). Час работы — чтобы при вводе траты видеть «≈ 3 часа работы»; пусто — посчитается по доходам.</p>`);
 }
 
 function backupSub() {
@@ -166,7 +204,7 @@ function workCard() {
   const when = d ? new Date(d.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   if (!workCode()) {
     return card('💼 Учёт работы', '', `
-      <p class="small dim">Подключите свой код из «Учёта работы» — бюджет будет знать, сколько вам заплатят за период 1–15 и 16–конец месяца, и подставит это в прогноз и зарплату. Код остаётся только на этом телефоне.</p>
+      <p class="small dim">Если ведёте часы и смены в приложении «Учёт работы» — введите его код (он есть в его настройках). Тогда бюджет будет знать, сколько вам заплатят за период 1–15 и 16–конец месяца, и подставит это в прогноз и зарплату. Код остаётся только на этом телефоне.</p>
       <form id="workForm" class="row gap"><input class="input grow num" name="code" inputmode="numeric" autocomplete="off" placeholder="Ваш код" maxlength="16" required><button class="btn primary sm">Подключить</button></form>`);
   }
   // Как в «Учёте работы»: выплата называется по датам, когда приходят деньги, ниже — за какую работу и из чего сумма

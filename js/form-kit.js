@@ -45,7 +45,7 @@ export function bindSeg(body, name, onChange) {
   }));
 }
 /** Чья трата: общая (котёл), личная (из карманных), обязательная (моя, но не из карманных: аренда авто и т.п.). */
-export const SCOPES = [{ v: 'shared', label: '🫙 Общая' }, { v: 'personal', label: '🎈 Личная' }, { v: 'fixed', label: '📌 Обязат.' }];
+export const SCOPES = [{ v: 'shared', label: '🫙 Общая' }, { v: 'personal', label: '🎈 Личная' }, { v: 'fixed', label: '📌 Платёж' }];
 export const segValue = (body, name) => body.querySelector(`[data-seg="${name}"] button.on`)?.dataset.v;
 export const radioValue = (form, name) => form.querySelector(`input[name="${name}"]:checked`)?.value;
 
