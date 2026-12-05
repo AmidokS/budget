@@ -687,7 +687,7 @@ img.wish-photo[data-photo]:not([src]) { border-radius: 0; color: transparent; }
 .input.sm { height: 38px; font-size: 14px; border-radius: 12px; padding-left: 10px; }
 .imp-actions { position: sticky; bottom: calc(84px + var(--safe-b)); display: flex; gap: 10px; padding: 10px 0; background: linear-gradient(transparent, var(--bg) 30%); z-index: 2; }
 
-/* Наш путь, долги, бюджет месяца */
+/* 4 шага, долги, бюджет месяца */
 .path-step { gap: 10px; }
 .path-step .grow b { display: block; font-size: 16px; font-weight: 680; }
 .path-step .grow small { display: block; color: var(--text2); font-size: 13px; margin-top: 2px; }

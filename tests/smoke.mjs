@@ -129,9 +129,9 @@ await visit('#/home', 'Главная · Я');
 await visit('#/home', 'Главная · Общее', () => click('[data-action="homeScope"][data-v="common"], [data-action="homeScope"]:not(.on)'));
 await visit('#/money', 'Деньги · Счета');
 await visit('#/money/plans', 'Деньги · Планы');
-await visit('#/money/week', 'Денежное свидание');
+await visit('#/money/week', 'Итоги недели');
 await visit('#/money/forecast', 'Прогноз');
-await visit('#/money/path', 'Наш путь');
+await visit('#/money/path', '4 шага');
 await visit('#/money/debts', 'Долги');
 for (const v of ['avalanche', 'manual', 'snowball']) await visit('#/money/debts', `Долги · стратегия ${v}`, async () => {
   const sel = `[data-action="debtStrategy"][data-v="${v}"]`;
@@ -422,7 +422,7 @@ async function sheets(hash, name, before) {
 await sheets('#/home', 'Главная');
 await sheets('#/money', 'Деньги · Счета');
 await sheets('#/money/plans', 'Деньги · Планы');
-await sheets('#/money/path', 'Наш путь');
+await sheets('#/money/path', '4 шага');
 await sheets('#/money/debts', 'Долги');
 await sheets('#/money/budget', 'Бюджет месяца');
 await sheets('#/money/fixed', 'Обязательные платежи');

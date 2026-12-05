@@ -50,8 +50,8 @@ export function salaryPlanSheet(txOrId) {
           <span class="t"><b>${esc(l.label)}</b><small>${esc(l.note)}</small></span>
           <input class="mini-input num" inputmode="decimal" data-line="${i}" value="${inputValue(l.amount)}" aria-label="Сумма">
         </label>`).join('')}</div>`
-        : `<div class="pay-block"><b>Пока откладывать некуда</b><span class="small dim">Создайте подушку безопасности или конверт на редкую трату (страховка, техосмотр, подарки) — и приложение будет предлагать, сколько отложить с каждой зарплаты.</span>
-          <div class="row gap"><button type="button" class="btn ghost sm grow" data-new-goal="cushion">🛟 Подушка</button><button type="button" class="btn ghost sm grow" data-new-goal="sinking">📅 Редкая трата</button></div></div>`}
+        : `<div class="pay-block"><b>Пока откладывать некуда</b><span class="small dim">Создайте подушку безопасности или копилку на трату раз в год (страховка, техосмотр, подарки) — и приложение будет предлагать, сколько отложить с каждой зарплаты.</span>
+          <div class="row gap"><button type="button" class="btn ghost sm grow" data-new-goal="cushion">🛟 Подушка</button><button type="button" class="btn ghost sm grow" data-new-goal="sinking">📅 Раз в год</button></div></div>`}
       <div class="plan-free"><span>Останется на общее</span><b class="num" id="planFree"></b></div>
       <p class="hint" id="planRule"></p>
       <div class="form-actions">
@@ -121,7 +121,7 @@ export function salaryMovesSheet(id) {
   openSheet({
     title: '📤 Разложить зарплату',
     body: `<form autocomplete="off" novalidate>
-      <p class="lead">Чтобы деньги не «растворились», разложите их по местам сразу — как по конвертам. Отмечайте, что сделали.</p>
+      <p class="lead">Чтобы деньги не «растворились», разложите их по местам сразу. Отмечайте, что сделали.</p>
       <div class="plan-lines">${tx.moves.map((m, i) => `
         <label class="plan-line move ${m.done ? 'done' : ''}">
           <input type="checkbox" data-move="${i}" ${m.done ? 'checked' : ''}>
@@ -175,7 +175,7 @@ export function salaryPlanCard(meId) {
   if (!tx) return '';
   return `<button class="insight info plan-cta" data-action="salaryPlan" data-id="${esc(tx.id)}">
     <span class="spark">💼</span>
-    <p>Пришла зарплата ${short(tx.amount)} — распределим?<small>Карманные, долги по плану, запас и конверты — за минуту</small></p>
+    <p>Пришла зарплата ${short(tx.amount)} — распределим?<small>Карманные, долги по плану, запас и копилки — за минуту</small></p>
   </button>`;
 }
 
@@ -334,7 +334,7 @@ export function envelopesCard() {
     </div>`;
   }).join('') : '<p class="lead" style="padding:4px 18px 12px">Страховка, техосмотр, подарки на Новый год, отпуск — траты раз в год. Разделите их на 12 частей и откладывайте понемногу — и они не ударят по бюджету.</p>';
   const perMonth = list.reduce((s, g) => s + (plan.goalPlan(g).perMonth || 0), 0);
-  return card('📅 Редкие траты', `<button class="link" data-action="newEnvelope">+ Добавить</button>`,
+  return card('📅 Траты раз в год', `<button class="link" data-action="newEnvelope">+ Добавить</button>`,
     body + (list.length && perMonth ? `<p class="small dim" style="padding:2px 18px 12px">Всего в месяц: ${short(perMonth)} — приложение предложит отложить это с зарплаты.</p>` : ''), { tight: true });
 }
 
@@ -344,11 +344,11 @@ export function envelopePaySheet(g) {
   openSheet({
     title: `${g.icon || '📅'} ${g.name}`,
     body: `<form autocomplete="off" novalidate>
-      <p class="lead center">В конверте ${money(p.saved)}${p.target ? ` из ${money(p.target)}` : ''}</p>
+      <p class="lead center">В копилке ${money(p.saved)}${p.target ? ` из ${money(p.target)}` : ''}</p>
       ${amountField(inputValue(g.target || p.saved))}
       <div class="field"><div class="label">Кто платит</div>${picks('person', peopleOptions(), store.me())}</div>
-      <p class="hint">Деньги из конверта станут тратой${g.categoryId && store.get('categories', g.categoryId) ? ` в категории «${esc(store.get('categories', g.categoryId).name)}»` : ''}. Если в конверте меньше — остальное спишется как обычная трата.
-        ${g.repeat === 'yearly' ? 'Конверт останется и начнёт копиться на следующий год.' : 'Конверт закроется.'}</p>
+      <p class="hint">Деньги из копилки станут тратой${g.categoryId && store.get('categories', g.categoryId) ? ` в категории «${esc(store.get('categories', g.categoryId).name)}»` : ''}. Если в конверте меньше — остальное спишется как обычная трата.
+        ${g.repeat === 'yearly' ? 'Копилка останется и начнёт копиться на следующий год.' : 'Копилка закроется.'}</p>
       <div class="form-actions"><button class="btn primary grow" type="submit">Оплатить</button></div>
     </form>`,
     onMount(body) {
@@ -360,7 +360,7 @@ export function envelopePaySheet(g) {
         if (!(v > 0)) { shake(form.amount.closest('.amount-field')); return; }
         plan.spendFromEnvelope(g, v, { person: radioValue(form, 'person') });
         closeSheet(); celebrate();
-        toast(g.repeat === 'yearly' ? `Оплачено. Следующий раз — ${shortDate(plan.addYears(g.due, 1))}` : 'Оплачено, конверт закрыт', { type: 'success' });
+        toast(g.repeat === 'yearly' ? `Оплачено. Следующий раз — ${shortDate(plan.addYears(g.due, 1))}` : 'Оплачено, копилка закрыта', { type: 'success' });
       });
     },
   });
@@ -421,7 +421,7 @@ export function moneyDateCard() {
   const streak = plan.weekStreak(addDays(w, -7));
   return `<button class="insight info" data-action="go" data-to="money/week">
     <span class="spark">☕</span>
-    <p>Денежное свидание — 10 минут вдвоём<small>Как прошла неделя, что впереди и на что копим${streak ? ` · ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд 🔥` : ''}</small></p>
+    <p>Итоги недели — 10 минут вдвоём<small>Как прошла неделя, что впереди и на что копим${streak ? ` · ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд 🔥` : ''}</small></p>
   </button>`;
 }
 
@@ -497,6 +497,6 @@ export function weekView() {
 
     ${card('Обсудите', '', `<div class="col gap">${QUESTIONS.map((q, i) => `<label class="check-row"><input type="checkbox" data-q="${i}"><span>${esc(q)}</span></label>`).join('')}</div>`)}
 
-    ${done ? '' : `<button class="btn primary full" data-action="weekDone" data-k="${start}">✓ Провели свидание</button>`}
+    ${done ? '' : `<button class="btn primary full" data-action="weekDone" data-k="${start}">✓ Подвели итоги</button>`}
   </div>`;
 }

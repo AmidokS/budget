@@ -165,11 +165,12 @@ function bindViewInputs(view) {
     scheduleReminders();
   }));
   view.querySelectorAll('[data-payday]').forEach((inp) => inp.addEventListener('change', () => {
-    if (inp.dataset.k === 'amount') {
+    const k = inp.dataset.k;
+    if (k === 'amount' || k === 'rate' || k === 'hours') {
       const a = inp.value.trim() ? parseAmount(inp.value) : 0;
-      if (!(a >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
+      if (!(a >= 0) || (k === 'hours' && a > 24)) { toast(k === 'hours' ? 'Часов в день — от 1 до 24' : 'Введите сумму', { type: 'error' }); return; }
       const paydays = store.shared().paydays.map((w) => ({ ...w }));
-      paydays[Number(inp.dataset.payday)].amount = toBase(a);
+      paydays[Number(inp.dataset.payday)][k] = k === 'hours' ? a : toBase(a);
       store.setShared({ paydays });
       toast('Сохранено', { type: 'success' });
       return;
@@ -409,7 +410,7 @@ registerActions({
     store.put('shared', { id: 'week_' + k, kind: 'week', at: Date.now(), by: store.me() });
     fx.celebrate(true);
     const n = weekStreak(k);
-    toast(n > 1 ? `Свидание проведено — ${n} недели подряд 🔥` : 'Свидание проведено 👏 До следующего воскресенья!', { type: 'success', timeout: 5000 });
+    toast(n > 1 ? `Итоги подведены — ${n} недели подряд 🔥` : 'Итоги подведены 👏 До следующего воскресенья!', { type: 'success', timeout: 5000 });
   },
   aiWeek: async ({ k }) => {
     if (!navigator.onLine) { toast('Нужен интернет', { type: 'error' }); return; }

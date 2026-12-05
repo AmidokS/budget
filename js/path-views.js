@@ -1,4 +1,4 @@
-// Экраны «Наш путь» (#/money/path), «Долги» (#/money/debts), «Бюджет месяца» (#/money/budget)
+// Экраны «4 шага» (#/money/path), «Долги» (#/money/debts), «Бюджет месяца» (#/money/budget)
 // и их карточки на главной. Расчёты — в debts.js и path.js, здесь только отображение.
 
 import * as store from './store.js';
@@ -99,7 +99,7 @@ function shiftKey(i) {
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`;
 }
 
-// ---------- Наш путь ----------
+// ---------- 4 шага ----------
 
 function stepProgress(x, st) {
   switch (x.key) {
@@ -146,7 +146,7 @@ export function pathCard() {
   const x = st.step;
   const now = pathNow(st);
   return `<section class="card path-mini">
-    <div class="card-head"><h4>🧭 Наш путь · шаг ${x.n} из 4</h4><button class="link" data-action="go" data-to="money/path">Весь путь</button></div>
+    <div class="card-head"><h4>🧭 4 шага · сейчас шаг ${x.n}</h4><button class="link" data-action="go" data-to="money/path">Все шаги</button></div>
     <div class="small muted">${x.icon} ${x.title}${x.target > 0 && x.key !== 'goals' ? ` · ${esc(stepProgress(x, st))}` : ''}</div>
     ${x.target > 0 && x.key !== 'goals' ? bar(x.have, x.target, { warnAt: 2, thin: true }) : ''}
     ${nowBlock(now)}

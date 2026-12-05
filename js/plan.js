@@ -73,7 +73,7 @@ export const essentialsPerMonth = () => store.cached('essentials:' + today(), ()
 export const GOAL_KINDS = [
   { v: 'goal', label: '🎯 Цель', icon: '🎯' },
   { v: 'cushion', label: '🛟 Подушка', icon: '🛟' },
-  { v: 'sinking', label: '📅 Редкая трата', icon: '📅' },
+  { v: 'sinking', label: '📅 Раз в год', icon: '📅' },
 ];
 export const goalKind = (g) => (g?.kind === 'cushion' || g?.kind === 'sinking' ? g.kind : 'goal');
 export const cushionGoal = () => store.goals().find((g) => g.kind === 'cushion') || null;

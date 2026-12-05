@@ -104,7 +104,7 @@ export function goalSheet(goal = null, { kind: presetKind } = {}) {
   const otherCushion = cushionGoal();
   const cats = store.categories('expense');
   const defCat = goal?.categoryId || cats.find((c) => /страх|авто|транспорт/i.test(c.name))?.id || cats[0]?.id;
-  const titleFor = (k) => (goal ? { goal: 'Цель', cushion: 'Подушка безопасности', sinking: 'Редкая трата' }[k] : { goal: 'Новая цель', cushion: 'Подушка безопасности', sinking: 'Новая редкая трата' }[k]);
+  const titleFor = (k) => (goal ? { goal: 'Цель', cushion: 'Подушка безопасности', sinking: 'Трата раз в год' }[k] : { goal: 'Новая цель', cushion: 'Подушка безопасности', sinking: 'Новая трата раз в год' }[k]);
   openSheet({
     title: titleFor(kind),
     body: `<form autocomplete="off">
@@ -183,7 +183,7 @@ export function goalSheet(goal = null, { kind: presetKind } = {}) {
           done: kind === 'sinking' && goal?.done && form.due.value >= today() ? false : goal?.done || false,
           initial: goal ? goal.initial || 0 : readAmount(form.initial) || 0, createdAt: goal?.createdAt || Date.now(),
         });
-        closeSheet(); toast(goal ? 'Сохранено' : kind === 'sinking' ? 'Конверт создан — приложение предложит откладывать с зарплаты' : 'Цель создана', { type: 'success' });
+        closeSheet(); toast(goal ? 'Сохранено' : kind === 'sinking' ? 'Копилка создана — приложение предложит откладывать с зарплаты' : 'Цель создана', { type: 'success' });
       });
       body.querySelector('#goalDelete')?.addEventListener('click', async () => {
         const saved = store.goalSaved(goal);

@@ -11,7 +11,7 @@ import { hourlyRate, categoryKind } from './plan.js';
 import { rate, ratesInfo } from './rates.js';
 import { esc, money, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shortDate, plural, monthGen, weekdayName, APP_VERSION } from './utils.js';
 import { workCode, workData } from './work.js';
-import { avgSalary } from './extras.js';
+import { avgSalary, nextWindow } from './extras.js';
 
 // ---------- Настройки ----------
 
@@ -78,6 +78,21 @@ export function settingsView(sub, syncState) {
   </div>`;
 }
 
+/** Сумма зарплаты в настройках: «обычно приходит ≈» или ставка × часы по будням, и по чему сейчас считается. */
+function payAmountRows(w, i, avg) {
+  const nx = nextWindow(w);
+  const val = (v) => (v ? Math.round(toDisplay(v) * 100) / 100 : '');
+  const mon = (iso) => new Date(iso).toLocaleDateString('ru-RU', { month: 'long' });
+  const status = !nx ? ''
+    : nx.source === 'history' ? `✓ Считается по истории: ≈ ${money(nx.amount)} (${nx.n === 1 ? 'по первой зарплате' : `среднее за ${nx.n} ${plural(nx.n, 'выплату', 'выплаты', 'выплат')}`})`
+    : nx.source === 'rate' ? `Пока по ставке: ≈ ${money(nx.amount)} за ${mon(nx.period.from)}${nx.period.to.slice(8) === '15' ? ' (1–15)' : nx.period.from.slice(8) === '16' ? ' (16–конец)' : ''} — ${nx.days} ${plural(nx.days, 'рабочий день', 'рабочих дня', 'рабочих дней')}. После первой зарплаты — по истории`
+    : nx.source === 'manual' ? 'Пока по этой сумме — после первой зарплаты будет по истории'
+    : '';
+  return `<div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${val(w.amount)}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>
+        <div class="set-row pay-amount"><span class="small muted">или ставка</span><div class="row gap small muted"><input class="mini-input day num" inputmode="decimal" data-payday="${i}" data-k="rate" value="${val(w.rate)}" placeholder="25" aria-label="Ставка в час"> ${currencySign()}/ч × <input class="mini-input day num" inputmode="decimal" data-payday="${i}" data-k="hours" value="${w.hours || ''}" placeholder="8" aria-label="Часов в день"> ч</div></div>
+        ${status ? `<p class="small ${nx.source === 'history' ? 'pos' : 'dim'} pay-status">${status}</p>` : ''}`;
+}
+
 /** Карманные, окна зарплат, планирование, «Учёт работы». */
 function moneySettingsView() {
   const s = store.shared();
@@ -91,9 +106,9 @@ function moneySettingsView() {
         const avg = avgSalary(w.person);
         return `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">число <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="day" value="${w.day || w.to}" aria-label="Число зарплаты"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>
         ${store.shared().incomeAuto?.[w.person] ? `<div class="set-row pay-amount"><span class="small muted">сумма — по истории доходов</span><button class="link small" data-action="go" data-to="money/income">Доходы</button></div>`
-          : `<div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${w.amount ? Math.round(toDisplay(w.amount) * 100) / 100 : ''}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>`}`;
+          : payAmountRows(w, i, avg)}`;
       }).join('')}
-      <p class="small dim">Число, когда приходит зарплата: если это суббота или воскресенье — ждём в пятницу перед ним. Зарплата в последнюю неделю месяца (30-го, 28-го…) — это деньги на следующий месяц, в бюджете она считается за него. Сумма — для бюджета месяца, прогноза и напоминаний; без неё берётся среднее по внесённым зарплатам${s.paydays.some((w) => !w.amount && !avgSalary(w.person)) ? ' — а их пока нет, поэтому такая зарплата в бюджете не учитывается' : ''}.</p>`)}
+      <p class="small dim">Число, когда приходит зарплата: если это суббота или воскресенье — ждём в пятницу перед ним. Зарплата в последнюю неделю месяца (30-го, 28-го…) — это деньги на следующий месяц, в бюджете она считается за него. Сумма или ставка — для бюджета месяца, прогноза и напоминаний, пока зарплат не было. Как только зарплата внесена операцией, считается по истории: среднее за последние 3 выплаты${s.paydays.some((w) => !w.amount && !w.rate && !avgSalary(w.person)) ? '. Без суммы, ставки и истории такая зарплата в бюджете не учитывается' : ''}.</p>`)}
     ${planCard(s)}
     ${workCard()}
   </div>`;
@@ -135,10 +150,10 @@ const GLOSSARY = [
   ['💼', 'Зарплата в конце месяца', 'Пришла 28–31 числа — это деньги на следующий месяц. Поэтому доход месяца в бюджете и в Истории может отличаться.'],
   ['📋', 'Бюджет месяца', 'Доход месяца, разложенный на платежи, долги, общие траты, карманные и запас. «Без дела» — злотые, которым ещё не дали работу.'],
   ['⏳', 'До зарплаты', 'Деньги на всех счетах минус платежи до ближайшей зарплаты и то, что ещё могут потратить с карманных. Делим на дни — получается «сегодня можно».'],
-  ['🛟', 'Подушка', 'Запас на непредвиденное. Первый шаг «Нашего пути» — 1 000 zł, потом — 3 месяца обязательных трат.'],
-  ['📅', 'Редкие траты', 'Платежи раз в год или полгода (страховка, техосмотр): копим понемногу каждый месяц, чтобы не брать в долг.'],
-  ['🧭', 'Наш путь', 'Четыре шага от долгов к спокойствию: стартовая подушка → долги → подушка на 3 месяца → цели.'],
-  ['💞', 'Денежное свидание', 'Раз в неделю 10 минут вдвоём: как прошла неделя, что впереди, что поменять.'],
+  ['🛟', 'Подушка', 'Запас на непредвиденное. Первый из «4 шагов» — 1 000 zł, потом — 3 месяца обязательных трат.'],
+  ['📅', 'Траты раз в год', 'Платежи раз в год или полгода (страховка, техосмотр): копим понемногу каждый месяц, чтобы не брать в долг.'],
+  ['🧭', '4 шага', 'Четыре шага от долгов к спокойствию: стартовая подушка → долги → подушка на 3 месяца → цели.'],
+  ['💞', 'Итоги недели', 'Раз в неделю 10 минут вдвоём: как прошла неделя, что впереди, что поменять.'],
 ];
 function glossaryView() {
   return `<div class="view">${backBar('Что есть что')}
@@ -193,7 +208,7 @@ function notifyView() {
   return `<div class="view">${backBar('Напоминания')}
     ${card('', '', `<div class="set-row"><span>Напоминания на этом телефоне</span><label class="switch"><input type="checkbox" data-notify-on ${s.on ? 'checked' : ''}><span></span></label></div>
       ${s.on && !allowed ? '<p class="small warn-t">Android запретил уведомления для приложения — разрешите их в настройках телефона.</p>' : ''}
-      ${s.on ? `<p class="small dim">${esc(nextReminderText())}</p>` : '<p class="small dim">Приложение напомнит о платежах, зарплате, редких тратах и поводах для подарков — даже когда оно закрыто.</p>'}`)}
+      ${s.on ? `<p class="small dim">${esc(nextReminderText())}</p>` : '<p class="small dim">Приложение напомнит о платежах, зарплате, тратах раз в год и поводах для подарков — даже когда оно закрыто.</p>'}`)}
     ${s.on ? card('О чём напоминать', '', NOTIFY_TYPES.map((t) => `<div class="set-row"><span>${t.label}<small class="dim" style="display:block;font-weight:500">${t.sub}</small></span><label class="switch"><input type="checkbox" data-notify-type="${t.k}" ${s.types[t.k] ? 'checked' : ''}><span></span></label></div>`).join('')) : ''}
     ${s.on ? '<button class="btn ghost full" data-action="notifyTest">Проверить — прислать через 5 секунд</button>' : ''}
   </div>`;

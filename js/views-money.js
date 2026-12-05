@@ -52,7 +52,7 @@ function moneyAccounts() {
 `;
 }
 
-/** «Планы»: прогноз, подушка, редкие траты, цели — то, что про будущее. */
+/** «Планы»: прогноз, подушка, траты раз в год, цели — то, что про будущее. */
 function moneyPlans() {
   const goals = store.goals().filter((g) => goalKind(g) === 'goal');
   return `

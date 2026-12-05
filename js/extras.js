@@ -16,6 +16,79 @@ export function avgSalary(person) {
   return xs.length ? xs.reduce((s, t) => s + t.amount, 0) / xs.length : 0;
 }
 
+// ---------- Сколько придёт в зарплату: история → ставка или сумма из настроек → среднее ----------
+
+/** Пасха (григорианский календарь) — для польских праздников. */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, mo - 1, day);
+}
+const FIXED_HOLIDAYS = ['01-01', '01-06', '05-01', '05-03', '08-15', '11-01', '11-11', '12-24', '12-25', '12-26'];
+/** Праздник в Польше (нерабочий день): фиксированные + пасхальный понедельник и Божье Тело. */
+export function isHoliday(iso) {
+  if (FIXED_HOLIDAYS.includes(iso.slice(5))) return true;
+  const e = easter(Number(iso.slice(0, 4)));
+  return [1, 60].some((k) => toISODate(new Date(e.getFullYear(), e.getMonth(), e.getDate() + k)) === iso);
+}
+/** Рабочие дни (пн–пт без праздников) между датами включительно. */
+export function workdays(from, to) {
+  let n = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) { const w = parseDate(d).getDay(); if (w !== 0 && w !== 6 && !isHoliday(d)) n++; }
+  return n;
+}
+/** За какие дни платят в эту выплату. Одна зарплата в месяц: число до 25-го — за прошлый месяц, с 25-го — за свой.
+ *  Две и больше: до 15-го — за 16-е…конец прошлого месяца, позже — за 1–15 своего. */
+export function workPeriod(w, nominalIso) {
+  const n = store.shared().paydays.filter((p) => p.person === w.person).length;
+  const d = parseDate(nominalIso), y = d.getFullYear(), mo = d.getMonth(), day = d.getDate();
+  const iso = (m, dd) => toISODate(new Date(y, m, dd));
+  if (n <= 1) { const k = day < 25 ? -1 : 0; return { from: iso(mo + k, 1), to: iso(mo + k + 1, 0) }; }
+  return day <= 15 ? { from: iso(mo - 1, 16), to: iso(mo, 0) } : { from: iso(mo, 1), to: iso(mo, 15) };
+}
+/** Сколько приходило в это окно зарплаты раньше: среднее по последним (до 3) выплатам. */
+export function windowHistory(w, refIso = today()) {
+  const sal = store.salaries(w.person);
+  if (!sal.length) return null;
+  const single = store.shared().paydays.filter((p) => p.person === w.person).length <= 1;
+  const base = parseDate(refIso);
+  const sums = [];
+  for (let m = 0; m >= -8 && sums.length < 3; m--) {
+    const pw = store.payWindow(w, base.getFullYear(), base.getMonth() + m);
+    if (pw.from > refIso) continue;
+    // одна зарплата в месяц — ловим и опоздавшую или внесённую не в тот день
+    const from = addDays(pw.from, single ? -10 : -3), to = addDays(pw.to, single ? 12 : 3);
+    const got = sal.filter((x) => x.date >= from && x.date <= to).reduce((a, x) => a + x.amount, 0);
+    if (got > 0) sums.push(got);
+  }
+  return sums.length ? { amount: round(sums.reduce((a, b) => a + b, 0) / sums.length), n: sums.length } : null;
+}
+/** Сколько ждать в выплату с этим числом. Пока зарплат не было — по ставке (ставка × часы × рабочие дни)
+ *  или по сумме из настроек; как только первая внесена — по истории. */
+export function windowAmount(w, nominalIso, refIso = today()) {
+  const h = windowHistory(w, refIso);
+  if (h) return { amount: h.amount, source: 'history', n: h.n };
+  if (w.rate > 0) {
+    const period = workPeriod(w, nominalIso);
+    const days = workdays(period.from, period.to);
+    return { amount: round(w.rate * (w.hours || 8) * days), source: 'rate', days, period };
+  }
+  if (w.amount > 0) return { amount: w.amount, source: 'manual' };
+  const avg = avgSalary(w.person);
+  return { amount: avg, source: avg ? 'avg' : 'none' };
+}
+/** Ближайшая (ещё не прошедшая) выплата окна: её число и сколько ждать. */
+export function nextWindow(w, refIso = today()) {
+  const base = parseDate(refIso);
+  for (let m = 0; m <= 2; m++) {
+    const pw = store.payWindow(w, base.getFullYear(), base.getMonth() + m);
+    if (pw.to >= refIso) return { ...pw, ...windowAmount(w, pw.nominal, refIso) };
+  }
+  return null;
+}
+
 /** Будущие события денег на N дней: зарплаты, регулярные операции, платежи по кредитам. */
 export const upcomingEvents = (days = 90) => store.cached(`upcoming:${today()}:${days}`, () => upcomingRaw(days)).slice();
 function upcomingRaw(days) {
@@ -25,18 +98,17 @@ function upcomingRaw(days) {
   const { people, paydays } = store.shared();
   // Зарплаты: в день выплаты (выходной — пятница перед ним), если за это окно зарплата ещё не внесена
   for (const p of people) {
-    const avg = avgSalary(p.id) || 0;
     const wins = paydays.filter((w) => w.person === p.id);
     // с прошлого месяца: зарплата за 30-е может ещё не прийти 1-го числа
     for (let m = -1; m <= Math.ceil(days / 28) + 1; m++) {
       for (const w of wins) {
         const base = parseDate(t);
-        const { date, from, to, forMonth } = store.payWindow(w, base.getFullYear(), base.getMonth() + m);
+        const { date, from, to, nominal, forMonth } = store.payWindow(w, base.getFullYear(), base.getMonth() + m);
         if (to < t || from > end) continue;
         if (store.windowReceived(p.id, from, to)) continue;
         const fromWork = expectedForWindow(p.id, from);
-        // своя сумма окна (настройки) важнее среднего: зарплату могли ещё ни разу не вносить
-        const amount = fromWork ? fromWork.amount : w.amount > 0 ? w.amount : avg;
+        // по истории этого окна, а пока зарплат не было — по ставке или сумме из настроек
+        const amount = fromWork ? fromWork.amount : windowAmount(w, nominal).amount;
         events.push({ date: date < t ? t : date, payday: date, forMonth, amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}${fromWork ? ' (Учёт работы)' : ''}`, estimate: !fromWork || fromWork.estimate, unknown: !(amount > 0) });
       }
     }

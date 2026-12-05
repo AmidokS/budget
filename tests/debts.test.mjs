@@ -192,9 +192,30 @@ test('зарплата, которую ещё не вносили: без сум
   store.setShared({ paydays: [{ person: 'lera', from: 1, to: 31, amount: 5500 }] });
   assert.equal(lera().amount, 5500);
   assert.ok(!lera().unknown);
-  // своя сумма важнее среднего по записям
-  store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 3000, person: 'lera', date: `${shiftMonth(mk, -2)}-10`, createdAt: Date.now() });
-  assert.equal(lera().amount, 5500);
+});
+
+test('зарплата по ставке, пока зарплат не было; после первой — по истории', async () => {
+  const { windowAmount, workdays, upcomingEvents } = await import('../js/extras.js');
+  const w = { person: 'lera', day: 10, from: 10, to: 10, rate: 25 };
+  store.setShared({ paydays: [w] });
+  // ноябрь 2026: 21 будний день, 11 ноября — праздник → 20 дней × 8 ч × 25
+  assert.equal(workdays('2026-11-01', '2026-11-30'), 20);
+  const est = windowAmount(w, '2026-12-10', '2026-12-05');
+  assert.equal(est.source, 'rate');
+  assert.equal(est.amount, 4000);
+  assert.equal(est.period.from, '2026-11-01');
+  assert.equal(windowAmount({ ...w, hours: 6 }, '2026-12-10', '2026-12-05').amount, 3000);
+  // в декабре 23 будних, 24 и 25 — праздники
+  assert.equal(workdays('2026-12-01', '2026-12-31'), 21);
+  // пришла зарплата (внесли на 2 дня позже) — дальше по истории, ставка уже не важна
+  store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 3800, person: 'lera', date: '2026-11-12', createdAt: Date.now() });
+  const h = windowAmount(w, '2026-12-10', '2026-12-05');
+  assert.equal(h.source, 'history');
+  assert.equal(h.amount, 3800);
+  // прогноз берёт ту же сумму, что видна в настройках
+  const { nextWindow } = await import('../js/extras.js');
+  const ev = upcomingEvents(40).find((e) => e.kind === 'salary' && e.person === 'lera');
+  if (ev) assert.equal(ev.amount, nextWindow(w).amount);
 });
 
 test('«общие траты как обычно»: месяц, в котором учёт только начался, не считается — берётся темп в день', () => {

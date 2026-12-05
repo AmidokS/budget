@@ -1,10 +1,10 @@
-// «Наш путь»: шаги от жизни в долг к запасу и целям, бюджет месяца и ответ на вопрос «хватит ли до зарплаты».
+// «4 шага»: шаги от жизни в долг к запасу и целям, бюджет месяца и ответ на вопрос «хватит ли до зарплаты».
 // Только расчёты (их проверяют тесты), экраны — в path-views.js.
 
 import * as store from './store.js';
 import * as plan from './plan.js';
 import { debtPlan, debtTotals, debtIcon, isQuickWin, debtFrees, debtStops, perMonth, activeDebts, payFromOf } from './debts.js';
-import { upcomingEvents } from './extras.js';
+import { upcomingEvents, nextWindow } from './extras.js';
 import { incomeFor, incomeStats, firstFullMonth } from './income.js';
 import { today, addDays, parseDate, monthKey, shiftMonth, daysInMonth, money, plural } from './utils.js';
 
@@ -170,7 +170,7 @@ export function pathNow(st = pathState()) {
 
 // ---------- Распределение зарплаты с учётом шага ----------
 
-/** План распределения зарплаты, подстроенный под текущий шаг пути:
+/** План распределения зарплаты, подстроенный под текущий шаг:
  *  шаг 1 — сначала стартовый запас; долги — подушку не пополняем, лишнее на долг по плану. */
 export function salaryPlanFor(person, amount) {
   const p = plan.salaryPlan(person, amount);
@@ -323,7 +323,7 @@ export function monthBudget() {
       ...(st.debts.open || fact.debts ? [{ key: 'debts', icon: '⛓️', label: 'Долги сверх платежей', hint: s.debtExtra ? 'по плану погашения' : 'сумма не задана', plan: round(fact.debts + debtsLeft), fact: fact.debts, action: 'go', to: 'money/debts' }] : []),
       { key: 'shared', icon: '🫙', label: 'Общие траты', hint: s.sharedLimit ? 'лимит на месяц' : 'как обычно, по прошлым месяцам', plan: s.sharedLimit || sharedPerMonth(), fact: fact.shared, estimate: !s.sharedLimit, action: 'sharedLimit' },
       { key: 'pocket', icon: '🎈', label: 'Карманные', hint: 'лимиты обоих', plan: round(sum(s.people, (p) => store.pocketLimit(p.id))), fact: fact.pocket, action: 'go', to: 'settings/money' },
-      { key: 'save', icon: '🛟', label: 'Запас и цели', hint: 'подушка, конверты, цели', plan: round(cushionPlan + goalsPlan), fact: fact.save, action: 'go', to: 'money/path' },
+      { key: 'save', icon: '🛟', label: 'Запас и цели', hint: 'подушка, копилки, цели', plan: round(cushionPlan + goalsPlan), fact: fact.save, action: 'go', to: 'money/path' },
     ].map((l) => ({ ...l, left: round(l.plan - l.fact) }));
     // Дни от 1-го числа до первой зарплаты месяц живёт на деньги прошлого месяца, а зарплаты в конце месяца —
     // это деньги и на начало следующего. Поэтому: в доход — «с прошлого месяца» на свои первые дни,
@@ -405,7 +405,7 @@ export function whatIfBase() {
   const s = store.shared();
   const usual = sharedPerMonth();
   // доход каждого: по истории, а у кого её ещё нет — суммы зарплат из настроек
-  const plans = s.people.map((p) => { const h = incomeStats(p.id); return h.n ? h.plan : sum(s.paydays.filter((w) => w.person === p.id), (w) => Number(w.amount) || 0); });
+  const plans = s.people.map((p) => { const h = incomeStats(p.id); return h.n ? h.plan : sum(s.paydays.filter((w) => w.person === p.id), (w) => nextWindow(w)?.amount || 0); });
   const income = plans.some((x) => x > 0) ? round(sum(plans)) : incomePerMonth();
   const fixed = round(sum(store.recurring().filter((r) => r.active && r.type === 'expense'), (r) => {
     const scope = r.loanId ? 'fixed' : r.scope || store.get('categories', r.categoryId)?.scope || 'personal';

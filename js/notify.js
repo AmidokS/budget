@@ -13,11 +13,11 @@ import { today, addDays, parseDate, toISODate, money, plural, shortDate, debounc
 export const NOTIFY_TYPES = [
   { k: 'bills', label: '🏦 Платежи и кредиты', sub: 'накануне вечером' },
   { k: 'salary', label: '💼 Зарплата', sub: 'в первый день, когда может прийти' },
-  { k: 'envelopes', label: '📅 Редкие траты', sub: 'за неделю до срока' },
+  { k: 'envelopes', label: '📅 Траты раз в год', sub: 'за неделю до срока' },
   { k: 'gifts', label: '🎁 Поводы для подарков', sub: 'за неделю и накануне' },
   { k: 'wishes', label: '⏳ Желания «подумать 48 часов»', sub: 'когда время вышло' },
   { k: 'tasks', label: '✅ Дела и сроки', sub: 'утром в день дела; продукты — накануне конца срока' },
-  { k: 'week', label: '☕ Денежное свидание', sub: 'в воскресенье в 19:00' },
+  { k: 'week', label: '☕ Итоги недели', sub: 'в воскресенье в 19:00' },
   { k: 'month', label: '🗓 Новый месяц', sub: '1-го числа утром' },
 ];
 
@@ -70,7 +70,7 @@ export function buildReminders({ days = 35, now = Date.now(), types = notifySett
     if (!g.due || g.due > addDays(end, 7)) continue;
     const p = goalPlan(g);
     add('envelopes', `${g.id}:${g.due}`, at(addDays(g.due, -7), 10), `📅 Через неделю: ${g.name}`,
-      p.left > 0 ? `В конверте ${short(p.saved)} из ${short(p.target)} — не хватает ${short(p.left)}.` : `В конверте всё собрано: ${short(p.saved)}.`, '#/money');
+      p.left > 0 ? `В копилке ${short(p.saved)} из ${short(p.target)} — не хватает ${short(p.left)}.` : `В копилке всё собрано: ${short(p.saved)}.`, '#/money');
   }
 
   // Поводы второго человека (день рождения, годовщина…): за неделю и накануне
@@ -110,7 +110,7 @@ export function buildReminders({ days = 35, now = Date.now(), types = notifySett
 
   // Денежное свидание: каждое воскресенье в 19:00
   for (let d = t; d <= end; d = addDays(d, 1)) {
-    if (parseDate(d).getDay() === 0) add('week', d, at(d, 19), '☕ Денежное свидание', '10 минут вдвоём: как прошла неделя и что впереди.', '#/money/week');
+    if (parseDate(d).getDay() === 0) add('week', d, at(d, 19), '☕ Итоги недели', '10 минут вдвоём: как прошла неделя и что впереди.', '#/money/week');
     if (d.endsWith('-01')) add('month', d, at(d, 10), '🗓 Новый месяц', 'Пополните карманные и посмотрите итоги прошлого месяца.', '#/home');
   }
 

@@ -123,8 +123,8 @@ export const MONEY_GROUPS = [
     pages: [['money/debts', 'Долги']] },
   { label: 'Цели', d: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
     pages: [['money/plans', 'Планы'], ['wishes', 'Желания']] },
-  { label: 'Путь', d: '<path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/><circle cx="12" cy="12" r="9"/>',
-    pages: [['money/path', 'Наш путь'], ['money/whatif', 'Что если'], ['money/week', 'Свидание']] },
+  { label: 'Шаги', d: '<path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/><circle cx="12" cy="12" r="9"/>',
+    pages: [['money/path', '4 шага'], ['money/whatif', 'Что если'], ['money/week', 'Итоги недели']] },
 ];
 /** Все экраны «Денег» по порядку (для проверок). */
 export const MONEY_TABS = MONEY_GROUPS.flatMap((g) => g.pages);

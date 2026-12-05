@@ -278,7 +278,7 @@ export function shared() {
     // и сколько в месяц отдавать сверх обязательных платежей
     debtStrategy: ['snowball', 'avalanche', 'manual'].includes(s.debtStrategy) ? s.debtStrategy : 'snowball',
     debtExtra: s.debtExtra || 0,
-    // «Наш путь», шаг 1: стартовый запас, чтобы любая поломка не превращалась в новый долг
+    // «4 шага», шаг 1: стартовый запас, чтобы любая поломка не превращалась в новый долг
     starterBuffer: s.starterBuffer ?? 1000,
     // Бюджет месяца: сколько в месяц на общие траты (продукты, дом…); 0 — считать по прошлым месяцам
     sharedLimit: s.sharedLimit || 0,
