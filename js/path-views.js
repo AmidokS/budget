@@ -215,13 +215,13 @@ export function budgetView() {
       <div class="hero-sub">в день на общие траты · свободно до зарплаты ${short(u.free)}</div>`}
       ${plenty(u) ? '' : `<div class="small" style="margin-top:6px">${paydayVerdict(u)}</div>`}
       <div class="bud-calc small dim">${short(u.cash)} на счетах − ${short(u.bills)} платежи до зарплаты − ${short(u.pockets)} карманные = <b>${short(u.free)}</b></div>
-    </div>` : `<div class="pay-block"><b>Когда зарплата?</b><span class="small dim">Укажите дни зарплат в настройках — и бюджет покажет, хватит ли денег до неё.</span><button class="btn ghost sm" data-action="go" data-to="settings/money">Настроить</button></div>`}
+    </div>` : `<div class="pay-block"><b>Когда зарплата?</b><span class="small dim">Дни зарплат не заданы — «до зарплаты» пока не считается.</span></div>`}
     ${card(`Доход на ${monthName(b.mk)}`, '<button class="link small" data-action="go" data-to="money/income">Разбор доходов</button>', `<div class="row between"><span class="small muted">пришло ${short(b.income.fact)}${b.income.ahead ? ` · ещё ожидается ≈ ${short(b.income.ahead)}` : ''}</span><b class="mid-num">${short(b.income.plan)}</b></div>
       ${b.income.received.map((r) => `<div class="row between small bud-inc"><span class="muted">${esc(store.personName(r.person))} — пришло${r.count > 1 ? ` (${r.count} ${plural(r.count, 'поступление', 'поступления', 'поступлений')})` : ''}</span><span class="pos">✓ ${short(r.amount)}</span></div>`).join('')}
       ${b.income.carried ? `<div class="row between small bud-inc"><span class="muted">С прошлого месяца — на ${dayRange(b.income.carried.from, b.income.carried.to)}, до первой зарплаты</span><span>≈ ${short(b.income.carried.amount)}</span></div>` : ''}
       ${b.income.byHistory.map((h) => `<div class="row between small bud-inc"><span class="muted">${esc(store.personName(h.person))} — ${h.got ? 'ещё ожидается' : 'по истории доходов'} (обычно ≈ ${short(h.plan)} в месяц)</span>${h.n ? `<span>≈ ${short(h.left)}</span>` : '<button class="link small" data-action="go" data-to="money/income">мало данных</button>'}</div>`).join('')}
       ${b.income.salaries.map((e) => `<div class="row between small bud-inc"><span class="muted">${esc(e.label.replace(/^Зарплата · /, ''))}, ${shortDate(e.date)}</span>${e.unknown
-        ? '<button class="link small" data-action="go" data-to="settings/money">сумма? указать</button>'
+        ? '<span class="dim">сумма неизвестна</span>'
         : `<span>${e.estimate ? '≈ ' : ''}${short(e.amount)}</span>`}</div>`).join('')}
       ${b.income.forNext.length ? (() => {
         const f = b.income.forNext, nx = shiftMonth(b.mk, 1);

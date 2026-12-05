@@ -11,8 +11,6 @@ import { hourlyRate, categoryKind } from './plan.js';
 import { rate, ratesInfo } from './rates.js';
 import { esc, money, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shortDate, plural, monthGen, weekdayName, APP_VERSION } from './utils.js';
 import { workCode, workData } from './work.js';
-import { nextWindow } from './extras.js';
-import { incomeStats, incomeByWork } from './income.js';
 
 // ---------- Настройки ----------
 
@@ -63,7 +61,7 @@ export function settingsView(sub, syncState) {
       ${navRow('settings/family', '🔗', 'Семья и синхронизация', esc(st.text))}
       ${notifyAvailable() ? navRow('settings/notify', '🔔', 'Напоминания', notifySettings().on ? 'включены' : 'выключены') : ''}`, { tight: true })}
     ${card('', '', `
-      ${navRow('settings/money', '💰', 'Деньги и зарплата', `карманные: ${limits}`)}
+      ${navRow('settings/money', '💰', 'Карманные и «Учёт работы»', `карманные: ${limits}`)}
       ${navRow('settings/categories', '🏷️', 'Категории', `${store.categories().length} шт.`)}
       ${navRow('settings/budgets', '📏', 'Лимиты по категориям', store.budgets().length ? `${store.budgets().length} шт.` : 'не заданы')}
       ${navRow('settings/recurring', '🔁', 'Регулярные операции', `${store.recurring().length} шт.`)}`, { tight: true })}
@@ -79,39 +77,14 @@ export function settingsView(sub, syncState) {
   </div>`;
 }
 
-/** Зарплаты одного человека. У кого «Учёт работы» (две зарплаты в месяц) — суммы из него,
- *  у остальных доход — по истории операций доходов; число зарплаты — для «до зарплаты» и напоминаний. */
-function personPayBlock(p, s) {
-  const wins = s.paydays.map((w, i) => ({ w, i })).filter((x) => x.w.person === p.id);
-  const byWork = incomeByWork(p.id);
-  const dayRow = (w, i, label, note = '') => `<div class="set-row pay-amount"><span class="small muted">${label}${note ? `<small class="dim" style="display:block;font-weight:500">${note}</small>` : ''}</span><div class="row gap small muted">число <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="day" value="${w.day || w.to}" aria-label="Число зарплаты"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`;
-  let head, body;
-  if (byWork) {
-    head = 'из «Учёта работы»';
-    body = wins.map(({ w, i }) => {
-      const nx = nextWindow(w);
-      return dayRow(w, i, 'зарплата', nx?.amount > 0 ? `≈ ${money(nx.amount)}${nx.estimate ? ', период ещё идёт' : ''}` : '');
-    }).join('');
-  } else {
-    const h = incomeStats(p.id);
-    head = h.n ? `по истории доходов · ≈ ${money(h.plan)} в месяц` : 'по истории доходов';
-    body = wins.map(({ w, i }, k) => dayRow(w, i, k ? 'ещё зарплата' : 'основная зарплата')).join('')
-      + (h.n ? '' : '<p class="small dim pay-status">Вносите всё, что приходит — зарплату, подработку, переводы. После первого полного месяца здесь появится сумма.</p>');
-  }
-  return `<div class="pay-person"><div class="set-row"><b>${esc(p.name)}</b><button class="link small" data-action="go" data-to="money/income">${head}</button></div>${body}</div>`;
-}
-
-/** Карманные, окна зарплат, планирование, «Учёт работы». */
+/** Карманные, планирование, «Учёт работы». */
 function moneySettingsView() {
   const s = store.shared();
   const numIn = (key, pid, val) => `<input class="mini-input num" inputmode="decimal" data-setting="${key}" data-person="${pid}" value="${Math.round(toDisplay(val) * 100) / 100}">`;
-  return `<div class="view">${backBar('Деньги и зарплата')}
+  return `<div class="view">${backBar('Карманные и «Учёт работы»')}
     ${card(`Лимит карманных в месяц, ${currencySign()}`, '', `
       ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span>${numIn('pocket', p.id, s.pocket[p.id] || 0)}</div>`).join('')}
       <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. Карманные пополняются из общих денег («Пополнить» в карточке карманных на главной), остаток переходит на следующий месяц.</p>`)}
-    ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Зарплата</button>`, `
-      ${s.people.map((p) => personPayBlock(p, s)).join('')}
-      <p class="small dim">Если число выпадает на субботу или воскресенье — ждём в пятницу перед ним. Зарплата с 25-го и позже (30-е, 28-е…) — деньги на следующий месяц.<br>У кого подключён «Учёт работы» и две зарплаты в месяц — суммы берутся из него. У остальных доход считается по всем операциям доходов за прошлые месяцы; число зарплаты нужно для «до зарплаты» и напоминаний.</p>`)}
     ${planCard(s)}
     ${workCard()}
   </div>`;
