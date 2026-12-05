@@ -151,11 +151,18 @@ export function payoffPlan(left, monthly, rate = 0, extra = 0) {
 export function payoffOptions(loan) {
   const st = store.loanState(loan);
   const base = payoffPlan(st.left, loan.monthly, loan.rate);
+  // первый платёж — ближайший по графику, последний — через months − 1 месяцев после него
+  const first = parseDate(st.next || today());
   return [0, 100, 200, 500].map((extra) => {
     const p = payoffPlan(st.left, loan.monthly, loan.rate, extra);
-    const d = parseDate(today());
-    const end = new Date(d.getFullYear(), d.getMonth() + p.months, loan.day || 1);
-    return { extra, ...p, end: toISODate(end), savedMonths: base.months - p.months, savedInterest: round(base.interest - p.interest) };
+    // платёж не покрывает проценты — долг не закроется никогда: срока нет
+    if (!Number.isFinite(p.months)) return { extra, ...p, end: null, savedMonths: null, savedInterest: null };
+    const end = new Date(first.getFullYear(), first.getMonth() + Math.max(0, p.months - 1), 1);
+    return {
+      extra, ...p, end: toISODate(end),
+      savedMonths: Number.isFinite(base.months) ? base.months - p.months : null,
+      savedInterest: Number.isFinite(base.interest) ? round(base.interest - p.interest) : null,
+    };
   });
 }
 

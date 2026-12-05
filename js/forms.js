@@ -373,7 +373,7 @@ export function salaryArrivedSheet(amount = '') {
 
 // ---------- Карманные: пополнение из котла и лимит ----------
 
-export function pocketTopupSheet(person = store.me(), tx = null) {
+export function pocketTopupSheet(person = store.me(), tx = null, amount = '') {
   const mk = today().slice(0, 7);
   const editing = !!tx;
   person = tx?.person || person;
@@ -389,7 +389,7 @@ export function pocketTopupSheet(person = store.me(), tx = null) {
     body: `<form autocomplete="off" novalidate>
       <div class="field"><div class="label">Кому</div>${picks('person', peopleOptions(), person)}</div>
       <div class="pocket-info" id="pocketInfo"></div>
-      ${amountField(tx ? inputValue(tx.amount) : '')}
+      ${amountField(tx ? inputValue(tx.amount) : amount)}
       <div class="chips" style="justify-content:center" id="quick"></div>
       <p class="hint center" id="potHint">На всех счетах вместе: ${money(potBal)}. Деньги остаются на картах — это сколько можно потратить на себя.</p>
       <label class="field"><span class="label">Лимит трат в месяц, ${esc(currencySign())}</span>

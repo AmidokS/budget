@@ -22,7 +22,8 @@ export async function makeBackup(reason = 'manual') {
   const count = Object.values(data.transactions || {}).filter((t) => t && !t.deleted).length;
   const at = Date.now();
   const id = 'b_' + at;
-  await idbPut('backups', id, { at, data });
+  // без IndexedDB копия не сохранится — не делаем вид, что она есть
+  await idbPut('backups', id, { at, data }, { required: true });
   let index = [{ id, at, count, reason }, ...(await readIndex())];
   const drop = index.slice(KEEP);
   index = index.slice(0, KEEP);

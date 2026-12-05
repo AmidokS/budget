@@ -113,15 +113,16 @@ export const UNITS = [
   { v: 'year', one: 'год', few: 'года', many: 'лет' },
 ];
 
-/** Дата + n дней/недель/месяцев/лет (31-е в коротком месяце — последний день). */
-export function addPeriod(iso, n, unit) {
+/** Дата + n дней/недель/месяцев/лет (31-е в коротком месяце — последний день).
+ *  day — число, к которому возвращаться: после 28 февраля снова 31-е, а не 28-е навсегда. */
+export function addPeriod(iso, n, unit, day = 0) {
   if (unit === 'day') return addDays(iso, n);
   if (unit === 'week') return addDays(iso, 7 * n);
   const d = parseDate(iso);
   const months = unit === 'year' ? 12 * n : n;
   const y = d.getFullYear(), m = d.getMonth() + months;
   const key = toISODate(new Date(y, m, 1)).slice(0, 7);
-  return `${key}-${String(Math.min(d.getDate(), daysInMonth(key))).padStart(2, '0')}`;
+  return `${key}-${String(Math.min(day || d.getDate(), daysInMonth(key))).padStart(2, '0')}`;
 }
 
 export const tasks = () => store.list('shared').filter((x) => x.kind === 'task');
@@ -144,7 +145,9 @@ export function saveTask(data) {
     ...(cur || {}), id: cur?.id || 'task_' + uid(), kind: 'task',
     name: cap(String(data.name).trim()).slice(0, 60), icon: data.icon || cur?.icon || '✅',
     every: data.unit ? Math.max(1, Math.round(Number(data.every) || 1)) : 0, unit: data.unit || '',
-    due: data.due || cur?.due || today(), who, turn: who === 'turns' ? cur?.turn || data.turn || store.me() : '',
+    due: data.due || cur?.due || today(), who,
+    // число срока: «от срока» возвращается к нему (в коротком месяце — последний день); меняется, только если поменяли срок
+    day: data.due && data.due !== cur?.due ? Number(data.due.slice(8, 10)) : cur?.day || Number((data.due || cur?.due || today()).slice(8, 10)), turn: who === 'turns' ? cur?.turn || data.turn || store.me() : '',
     warn: Math.max(0, Math.round(Number(data.warn) || 0)), fromDue: !!data.fromDue, note: String(data.note || '').trim().slice(0, 300),
     done: false, doneAt: null, createdAt: cur?.createdAt || Date.now(),
   });
@@ -154,8 +157,10 @@ export function saveTask(data) {
 export function nextDue(x, doneOn = today()) {
   if (!x.unit) return null;
   if (!x.fromDue) return addPeriod(doneOn, x.every, x.unit);
-  let d = addPeriod(x.due, x.every, x.unit);
-  for (let i = 0; d <= doneOn && i < 500; i++) d = addPeriod(d, x.every, x.unit);
+  // от прежнего срока — к тому же числу, что в первом сроке (31-е, а в коротком месяце — последний день)
+  const day = x.day || Number(x.due.slice(8, 10));
+  let d = addPeriod(x.due, x.every, x.unit, day);
+  for (let i = 0; d <= doneOn && i < 500; i++) d = addPeriod(d, x.every, x.unit, day);
   return d;
 }
 

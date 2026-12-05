@@ -21,6 +21,10 @@ let unsubs = [];
 let connected = false;
 let flushing = false;
 let retryTimer = null;
+let flushRetry = null;
+// Номер запуска: если start() вызвали ещё раз, пока первый ждал загрузки SDK, первый тихо выходит —
+// иначе подписки на базу задвоились бы (так бывает, когда сеть появляется после неудачной загрузки).
+let startGen = 0;
 
 /** status: off | connecting | online | offline | error */
 const state = { status: 'off', error: '', moved: false, lastSync: Number(localStorage.getItem('budget.v2.lastSync')) || 0 };
@@ -45,6 +49,7 @@ async function loadSdk() {
 }
 
 export async function start() {
+  const gen = ++startGen;
   stop();
   const fid = familyId();
   if (!fid) { setStatus('off'); return; }
@@ -52,11 +57,13 @@ export async function start() {
   try {
     await loadSdk();
   } catch (e) {
+    if (gen !== startGen) return;
     console.warn('Firebase SDK не загрузился', e);
     setStatus('offline', 'Нет связи с сервером');
-    window.addEventListener('online', start, { once: true });
+    // повторит общий обработчик «online» внизу файла (подписок нет — он вызовет start)
     return;
   }
+  if (gen !== startGen || familyId() !== fid) return;
   const { db, ref, onValue } = fb;
   const root = ref(db, `families/${fid}/v2`);
 
@@ -120,6 +127,9 @@ export async function flush() {
   } catch (e) {
     console.error('Ошибка отправки', e);
     setStatus('error', humanError(e));
+    // попробуем ещё раз сами, а не только при следующем изменении
+    clearTimeout(flushRetry);
+    flushRetry = setTimeout(() => { if (connected && store.dirtyCount()) flush(); }, 30000);
   } finally {
     flushing = false;
   }

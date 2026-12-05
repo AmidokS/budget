@@ -604,8 +604,35 @@ export const loanPayments = () => cached('loanPayments', () => {
 export function loanPaid(loan) {
   return (loanPayments().get(loan.id) || []).filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
 }
+
+/** Сколько осталось отдать. Без ставки — сумма минус всё отданное. Со ставкой — остаток основного долга:
+ *  в каждый день платежа на него начисляются проценты за месяц, а платёж уменьшает его только на остальное.
+ *  Точка отсчёта — остаток, который ввели в последний раз (base на дату baseAt; платежи, внесённые после этого),
+ *  у старых записей — сумма долга на день его создания и все платежи. */
+export function loanLeft(loan) {
+  const pays = (loanPayments().get(loan.id) || []).filter((t) => t.type === 'expense');
+  const r = loan.rate > 0 ? loan.rate / 1200 : 0;
+  const cents = (n) => Math.round(n * 100) / 100;
+  if (!r) return Math.max(0, cents((loan.total || 0) - (loan.paidBefore || 0) - pays.reduce((s, t) => s + t.amount, 0)));
+  const hasBase = loan.base != null && !!loan.baseAt;
+  let bal = hasBase ? Number(loan.base) || 0 : (loan.total || 0) - (loan.paidBefore || 0);
+  const after = (hasBase ? pays.filter((t) => (t.createdAt || 0) > (loan.baseTs || 0)) : pays)
+    .slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const firstPay = after[0]?.date || today();
+  const from = hasBase ? loan.baseAt : loan.createdAt ? toISODate(new Date(loan.createdAt)) : firstPay < today() ? addDays(firstPay, -1) : today();
+  const t = today();
+  let i = 0;
+  // проценты — в каждое число платежа после точки отсчёта; платежи до этого числа уменьшают долг раньше
+  for (let d = nextOccurrence({ freq: 'monthly', day: loan.day || 1 }, from), guard = 0; d <= t && guard < 600; d = nextOccurrence({ freq: 'monthly', day: loan.day || 1 }, d), guard++) {
+    while (i < after.length && after[i].date < d) bal -= after[i++].amount;
+    if (bal > 0) bal = cents(bal * (1 + r));
+  }
+  while (i < after.length) bal -= after[i++].amount;
+  return Math.max(0, cents(bal));
+}
+
 export function loanState(loan) {
-  const left = Math.max(0, Math.round(((loan.total || 0) - (loan.paidBefore || 0) - loanPaid(loan)) * 100) / 100);
+  const left = loanLeft(loan);
   // Со ставкой — с учётом процентов (остаток = основной долг), без ставки — просто остаток / платёж
   let payments = loan.monthly > 0 ? Math.ceil(left / loan.monthly) : 0;
   if (loan.rate > 0 && loan.monthly > 0) {
@@ -625,7 +652,6 @@ export function loanState(loan) {
       next: toISODate(new Date(py, pm, Math.min(day, new Date(py, pm + 1, 0).getDate()))), done: left <= 0,
     };
   }
-  const end = new Date(d.getFullYear(), d.getMonth() + payments, loan.day || 1);
   const next = (() => {
     const day = loan.day || 1;
     const dt = new Date(d.getFullYear(), d.getMonth(), Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
@@ -634,6 +660,9 @@ export function loanState(loan) {
     if (dt < d || paidThisMonth) dt.setMonth(dt.getMonth() + 1, Math.min(day, new Date(dt.getFullYear(), dt.getMonth() + 2, 0).getDate()));
     return toISODate(dt);
   })();
+  // последний платёж — через payments − 1 месяцев после ближайшего (ближайший тоже считается)
+  const nd = parseDate(next);
+  const end = new Date(nd.getFullYear(), nd.getMonth() + Math.max(0, payments - 1), 1);
   return { left, payments, endMonth: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`, next, done: left <= 0 };
 }
 
@@ -703,9 +732,13 @@ export function runRecurring() {
     let next = r.nextDate, guard = 0;
     while (next <= t && guard++ < 60) {
       const id = `r_${r.id}_${next}`;
+      // последний платёж по кредиту — не больше остатка (иначе отдали бы лишнее)
+      const loan = r.loanId ? get('loans', r.loanId) : null;
+      const amount = loan ? Math.min(r.amount, loanState(loan).left) : r.amount;
+      if (loan && !(amount > 0.005)) break;
       if (!data.transactions[id]) {
         put('transactions', {
-          id, type: r.type, amount: r.amount, categoryId: r.categoryId, person: r.person,
+          id, type: r.type, amount, categoryId: r.categoryId, person: r.person,
           note: r.note || r.name, date: next, createdAt: Date.now(), recurringId: r.id,
           ...(r.loanId ? { loanId: r.loanId } : {}), ...(r.scope ? { scope: r.scope } : {}), ...(r.wallet ? { wallet: r.wallet } : {}),
         }, { silent: true });

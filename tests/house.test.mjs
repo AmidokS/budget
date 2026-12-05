@@ -192,3 +192,12 @@ test('привычные блюда: можно выбрать, какие до�
   assert.deepEqual(house.dishes().map((d) => d.name).sort(), ['Борщ', 'Плов']);
   assert.equal(house.addStarterDishes(['Плов']), 0, 'уже есть');
 });
+
+test('дело «от срока» с 31-го: после короткого месяца снова 31-е, а не 28-е навсегда', () => {
+  const x = house.saveTask({ name: 'Оплатить квартиру', every: 1, unit: 'month', due: '2027-01-31', fromDue: true });
+  assert.equal(house.nextDue(x, '2027-01-31'), '2027-02-28');
+  assert.equal(house.nextDue({ ...x, due: '2027-02-28' }, '2027-02-28'), '2027-03-31');
+  // поменяли срок — запоминается новое число
+  const y = house.saveTask({ id: x.id, name: x.name, every: 1, unit: 'month', due: '2027-04-15', fromDue: true });
+  assert.equal(house.nextDue(y, '2027-04-15'), '2027-05-15');
+});

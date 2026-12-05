@@ -124,7 +124,7 @@ export function pantrySheet(id, preset = {}) {
   const v = { name: '', qty: null, unit: 'шт', must: false, low: null, expires: '', where: '', note: '', cat: '', ...preset, ...(x || {}) };
   const lowVal = v.low ?? unitOf(v.unit).low;
   openSheet({
-    title: x ? esc(x.name) : 'Добавить в запасы',
+    title: x ? x.name : 'Добавить в запасы',
     body: `<form autocomplete="off" novalidate>
       <label class="field"><span class="label">Что</span><input class="input" name="name" maxlength="50" value="${esc(v.name)}" placeholder="Например, сахар"></label>
       <div class="row gap">
@@ -189,7 +189,7 @@ export function pantryQtySheet(id) {
   const left = P.pantry().filter((y) => y.qty == null && y.id !== id).length;
   const fmt = (n) => String(n).replace('.', ',');
   openSheet({
-    title: `${esc(x.name)} — сколько дома?`,
+    title: `${x.name} — сколько дома?`,
     body: `<form autocomplete="off" novalidate>
       <div class="qty-pick">
         <button type="button" class="icon-btn" data-q="-1" aria-label="Меньше">−</button>

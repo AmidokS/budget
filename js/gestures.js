@@ -48,7 +48,7 @@ function txMenu(tx) {
     title: `${tx.type === 'transfer' ? '↔️ Перевод' : `${cat.icon} ${tx.note || cat.name}`} · ${money(Math.abs(tx.amount), { compact: true })}`,
     body: `<div class="menu-list">
       ${menuBtn('edit', '✏️ Изменить')}
-      ${tx.type !== 'goal' ? menuBtn('repeat', '🔁 Повторить сегодня') : ''}
+      ${tx.type !== 'goal' && tx.type !== 'adjust' ? menuBtn('repeat', '🔁 Повторить сегодня') : ''}
       ${isExp ? SCOPE_MENU.filter((x) => x.v !== scope).map((x) => menuBtn(`scope:${x.v}`, x.label)).join('') : ''}
       ${menuBtn('delete', '🗑 Удалить', 'danger')}
     </div>`,
@@ -107,6 +107,8 @@ function quickMenu() {
 }
 
 function repeatTx(tx) {
+  // пополнение карманных повторяем как пополнение карманных, а не как перевод между кошельками
+  if (tx.type === 'transfer' && tx.pocket) { forms.pocketTopupSheet(tx.person, null, inputValue(tx.amount)); return; }
   if (tx.type === 'transfer') { forms.transferSheet(null, { from: tx.from, to: tx.to, amount: inputValue(tx.amount) }); return; }
   if (tx.type !== 'expense' && tx.type !== 'income') return;
   forms.transactionSheet(null, {

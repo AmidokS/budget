@@ -30,9 +30,9 @@ export function openDb() {
 }
 
 /** Одна операция в хранилище: fn(objectStore) возвращает запрос, результат — его result. */
-export async function idbDo(store, mode, fn) {
+export async function idbDo(store, mode, fn, { required = false } = {}) {
   const db = await openDb();
-  if (!db) return null;
+  if (!db) { if (required) throw new Error('Память телефона для копий недоступна (приватный режим?)'); return null; }
   return new Promise((resolve, reject) => {
     const tx = db.transaction(store, mode);
     const req = fn(tx.objectStore(store));
@@ -42,5 +42,5 @@ export async function idbDo(store, mode, fn) {
 }
 
 export const idbGet = (store, key) => idbDo(store, 'readonly', (os) => os.get(key));
-export const idbPut = (store, key, value) => idbDo(store, 'readwrite', (os) => os.put(value, key));
+export const idbPut = (store, key, value, opts) => idbDo(store, 'readwrite', (os) => os.put(value, key), opts);
 export const idbDelete = (store, key) => idbDo(store, 'readwrite', (os) => os.delete(key));

@@ -137,7 +137,7 @@ export function mealSheet(date, id) {
   const d = house.dish(id);
   if (!d) return;
   openSheet({
-    title: `${esc(d.icon)} ${esc(d.name)}`,
+    title: `${d.icon} ${d.name}`,
     body: `<p class="small muted" style="margin:0 0 10px">${onDay(date)[0].toUpperCase()}${onDay(date).slice(1)}, ${dayNum(date)}</p>
       ${d.items?.length ? `<div class="label">Что нужно</div><p style="margin:4px 0 12px;line-height:1.5">${esc(d.items.join(', '))}</p>` : '<p class="small warn-text">Продукты не записаны — нажмите «Изменить блюдо».</p>'}
       ${d.note ? `<div class="label">Как готовить</div><p class="small" style="white-space:pre-line;margin:4px 0 12px">${esc(d.note)}</p>` : ''}
@@ -156,7 +156,7 @@ export function mealSheet(date, id) {
 export function dishSheet(id, { fresh = false } = {}) {
   const d = id ? house.dish(id) : null;
   openSheet({
-    title: fresh ? `Что нужно для «${esc(d.name)}»?` : d ? 'Блюдо' : 'Новое блюдо',
+    title: fresh ? `Что нужно для «${d.name}»?` : d ? 'Блюдо' : 'Новое блюдо',
     body: `<form autocomplete="off" novalidate>
       <label class="field"><span class="label">Название</span><input class="input" name="name" maxlength="50" value="${esc(d?.name || '')}" placeholder="Например, плов"></label>
       <div class="field"><div class="label">Значок</div>${iconPicks(FOOD, d?.icon || '🍽️')}</div>
@@ -315,7 +315,7 @@ export function taskDone(id) {
 
 function docRenewSheet(x) {
   openSheet({
-    title: `${esc(x.icon)} ${esc(x.name)}`,
+    title: `${x.icon} ${x.name}`,
     body: `<form autocomplete="off" novalidate>
       <p class="lead" style="margin-top:0">Продлили? Укажите, до какого числа теперь действует, — напомню заранее и в следующий раз.</p>
       <label class="field"><span class="label">Действует до</span><input class="input" type="date" name="due" value="" min="${today()}" style="color-scheme:dark"></label>
@@ -407,7 +407,7 @@ function templateSheet(t) {
   const repeat = !!t.unit;
   const people = store.shared().people;
   openSheet({
-    title: `${esc(t.icon)} ${esc(t.name)}`,
+    title: `${t.icon} ${t.name}`,
     body: `<form autocomplete="off" novalidate>
       <label class="field"><span class="label">Что сделать</span><input class="input" name="name" maxlength="60" value="${esc(t.name)}"></label>
       <div class="field"><div class="label">Значок</div>${iconPicks(TASK_ICONS, t.icon)}</div>
@@ -445,7 +445,7 @@ export function taskSheet(id, preset = {}) {
   const repeat = !!v.unit;
   const people = store.shared().people;
   openSheet({
-    title: x ? `${esc(x.icon)} ${esc(x.name)}` : 'Новое дело',
+    title: x ? `${x.icon} ${x.name}` : 'Новое дело',
     body: `<form autocomplete="off" novalidate>
       <label class="field"><span class="label">Что сделать</span><input class="input" name="name" maxlength="60" value="${esc(v.name)}" placeholder="Например, полить цветы"></label>
       <div class="field"><div class="label">Значок</div>${iconPicks(TASK_ICONS, v.icon)}</div>

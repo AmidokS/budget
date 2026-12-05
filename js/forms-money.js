@@ -81,6 +81,9 @@ export function walletSheet(w = null) {
         closeSheet(); toast(Math.abs(diff) >= 0.01 ? `Баланс: ${money(target)}` : 'Кошелёк сохранён', { type: 'success' });
       });
       body.querySelector('#wDelete')?.addEventListener('click', async () => {
+        // остаток не должен молча пропасть из «На всех счетах»: сначала перевести или поставить баланс 0
+        const left = store.walletBalance(w.id);
+        if (Math.abs(left) >= 0.01) { toast(`На кошельке ${money(left)}. Переведите остаток или поставьте баланс 0 — тогда кошелёк можно удалить.`, { type: 'error', timeout: 6000 }); return; }
         const used = store.list('transactions').some((t) => t.wallet === w.id || t.from === w.id || t.to === w.id);
         if (await confirmDialog(used ? 'По кошельку есть операции — они останутся, но кошелёк пропадёт из списка.' : `Удалить «${w.name}»?`)) store.remove('wallets', w.id);
       });
@@ -188,7 +191,25 @@ export function goalSheet(goal = null, { kind: presetKind } = {}) {
       body.querySelector('#goalDelete')?.addEventListener('click', async () => {
         const saved = store.goalSaved(goal);
         if (!await confirmDialog(saved > 0 ? `В цели ${money(saved)}. Отложенное вернётся в кошельки.` : `Удалить «${goal.name}»?`)) return;
-        for (const t of store.list('transactions')) if (t.type === 'goal' && t.goalId === goal.id) store.remove('transactions', t.id);
+        // историю не стираем (иначе задним числом поменялись бы прошлые месяцы): отложенное возвращается
+        // сегодняшним снятием — в те кошельки, с которых откладывали
+        const byWallet = new Map();
+        for (const t of store.list('transactions')) {
+          if (t.type !== 'goal' || t.goalId !== goal.id) continue;
+          const k = `${t.wallet || ''}|${t.person || ''}`;
+          byWallet.set(k, (byWallet.get(k) || 0) + t.amount);
+        }
+        // возвращаем столько, сколько в цели сейчас (без «уже было отложено» — его в кошельках не было),
+        // начиная с кошелька, с которого откладывали больше всего
+        let rest = Math.round([...byWallet.values()].reduce((s, v) => s + v, 0) * 100) / 100;
+        let n = 0;
+        for (const [k, v] of [...byWallet].sort((a, b) => b[1] - a[1])) {
+          const amount = Math.round(Math.min(v, rest) * 100) / 100;
+          if (!(amount > 0.005)) break;
+          rest -= amount;
+          const [wallet, person] = k.split('|');
+          store.put('transactions', { type: 'goal', goalId: goal.id, amount: -amount, wallet: wallet || store.defaultWallet(person || store.me()), person: person || store.me(), date: today(), note: `Цель «${goal.name}» удалена`, createdAt: Date.now() + n++ });
+        }
         store.remove('goals', goal.id);
       });
     },

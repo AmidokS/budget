@@ -7,6 +7,7 @@ import * as store from '../js/store.js';
 import * as plan from '../js/plan.js';
 import * as debts from '../js/debts.js';
 import * as path from '../js/path.js';
+import { payoffOptions } from '../js/extras.js';
 import { today, addDays, monthKey, shiftMonth } from '../js/utils.js';
 
 store.load();
@@ -421,4 +422,47 @@ test('до зарплаты: платёж по кредиту без автоп�
   assert.equal(bill.amount, -900);
   assert.ok(bill.date <= u.next.date);
   assert.ok(u.bills >= 900);
+});
+
+test('кредит со ставкой: проценты уменьшают то, что гасит платёж, — долг не закрывается раньше времени', () => {
+  // остаток 1000 под 12% (1% в месяц), платёж 10-го: 10 января начислится 10, значит закрывает 1010, а не 1000
+  const base = { name: 'Банк', kind: 'bank', monthly: 1010, day: 10, rate: 12, total: 1000, paidBefore: 0, base: 1000, baseAt: '2026-01-01', baseTs: 1, order: 0 };
+  const a = store.put('loans', { ...base });
+  store.put('transactions', { type: 'expense', amount: 1000, loanId: a.id, date: '2026-01-10', createdAt: 2 });
+  const st = store.loanState(a);
+  assert.ok(st.left >= 10, `осталось ${st.left}`);
+  assert.equal(st.done, false);
+  const b = store.put('loans', { ...base, name: 'Банк 2' });
+  store.put('transactions', { type: 'expense', amount: 1010, loanId: b.id, date: '2026-01-10', createdAt: 2 });
+  assert.equal(store.loanState(b).left, 0);
+  assert.ok(store.loanState(b).done);
+  // платежи, внесённые до того, как ввели остаток, в нём уже учтены
+  const c = store.put('loans', { ...base, name: 'Банк 3', baseTs: 5 });
+  store.put('transactions', { type: 'expense', amount: 500, loanId: c.id, date: '2026-01-05', createdAt: 3 });
+  assert.ok(store.loanState(c).left >= 1000);
+});
+
+test('кредит: последний платёж — через (платежей − 1) месяцев после ближайшего', () => {
+  // платёж сегодня ещё не внесён: 3 платежа — этот месяц и два следующих
+  const l = store.put('loans', { name: 'Рассрочка', total: 300, monthly: 100, day: Number(today().slice(8)), order: 0 });
+  const st = store.loanState(l);
+  assert.equal(st.next, today());
+  assert.equal(st.payments, 3);
+  assert.equal(st.endMonth, shiftMonth(mk, 2));
+});
+
+test('автоплатёж по кредиту: последний — не больше остатка, после закрытия не списывается', () => {
+  const l = store.put('loans', { name: 'Телефон', total: 250, monthly: 100, day: 1, order: 0 });
+  store.put('recurring', { id: 'rl_' + l.id, name: 'Телефон', type: 'expense', amount: 100, freq: 'monthly', day: 1, loanId: l.id, active: true, nextDate: `${shiftMonth(mk, -3)}-01` });
+  store.runRecurring();
+  const pays = store.list('transactions').filter((t) => t.loanId === l.id).map((t) => t.amount).sort((a, b) => b - a);
+  assert.deepEqual(pays, [100, 100, 50]);
+  assert.ok(store.loanState(l).done);
+});
+
+test('«Если доплачивать»: платёж меньше процентов — срока нет (а не «NaN»), иначе месяц последнего платежа', () => {
+  const bad = store.put('loans', { name: 'Дорогой', total: 100000, monthly: 50, rate: 20, day: 1, order: 0 });
+  for (const o of payoffOptions(bad)) { assert.equal(o.end, null); assert.equal(o.months, Infinity); }
+  const ok = store.put('loans', { name: 'Рассрочка', total: 300, monthly: 100, day: Number(today().slice(8)), order: 1 });
+  assert.equal(payoffOptions(ok)[0].end.slice(0, 7), store.loanState(ok).endMonth);
 });

@@ -18,8 +18,9 @@ const NAME_HINT = { bank: 'Банк PKO, кредитка…', card: 'Расср
 function payoffTable(loan) {
   const row = (o) => `<div class="row between small" style="padding:7px 0;border-top:1px solid var(--line);gap:8px">
     <span style="width:34%">${o.extra ? `+${short(o.extra)}/мес` : 'Как сейчас'}</span>
-    <span style="width:30%">${monthTitle(o.end.slice(0, 7)).toLowerCase().replace(/ \d{4}$/, '')} ${o.end.slice(0, 4)}</span>
-    <b class="${o.extra ? 'pos' : ''}" style="text-align:right">${o.extra ? `−${o.savedMonths} мес${loan.rate ? ` · −${short(o.savedInterest)}` : ''}` : `${o.months} мес`}</b></div>`;
+    ${o.end ? `<span style="width:30%">${monthTitle(o.end.slice(0, 7)).toLowerCase().replace(/ \d{4}$/, '')} ${o.end.slice(0, 4)}</span>
+    <b class="${o.extra ? 'pos' : ''}" style="text-align:right">${o.extra && o.savedMonths != null ? `−${o.savedMonths} мес${loan.rate ? ` · −${short(o.savedInterest)}` : ''}` : `${o.months} мес`}</b>`
+    : '<span class="neg" style="text-align:right">не покрывает проценты — долг не уменьшится</span>'}</div>`;
   return `<div class="field"><div class="label">Если доплачивать</div>
     <div class="card" style="padding:4px 14px;gap:0;background:var(--card-hi)">${payoffOptions(loan).map(row).join('')}</div>
     <p class="hint">${loan.rate ? 'Справа — на сколько раньше закроется кредит и сколько процентов не придётся платить.' : 'Укажите ставку — покажу ещё и экономию на процентах.'}</p></div>`;
@@ -56,7 +57,7 @@ export function debtSheet(loan = null, { kind: presetKind } = {}) {
       <p class="hint">Если платить нужно когда сможете (родным, неоплаченный ремонт) — оставьте пустым. Сумму в месяц на все долги вы зададите в плане.</p>
       ${loan && store.loanState(loan).done ? '' : `<div class="field"><div class="label">Когда начать отдавать</div>${picks('payFrom', fromOpts, pf)}
         <p class="hint">Например, заняли в этом месяце, а отдавать начнёте со следующего: до тех пор план погашения и бюджет этот долг не трогают, деньги идут на другие долги.</p></div>`}
-      <label class="field" id="dRateF"><span class="label">Процентная ставка, % годовых (если знаете)</span><input class="input num" name="rate" inputmode="decimal" value="${loan?.rate ? String(loan.rate).replace('.', ',') : ''}" placeholder="например 9,9"></label>
+      <label class="field" id="dRateF"><span class="label">Процентная ставка, % годовых (если знаете)</span><small class="dim" style="display:block;margin:-4px 0 6px">Тогда «осталось отдать» — остаток основного долга, как в банке; проценты приложение начислит само</small><input class="input num" name="rate" inputmode="decimal" value="${loan?.rate ? String(loan.rate).replace('.', ',') : ''}" placeholder="например 9,9"></label>
       ${loan && !st.done && loan.monthly > 0 ? payoffTable(loan) : ''}
       <div class="field"><div class="label">Что освободится, когда закроете</div>
         ${picks('stops', [{ v: '', label: 'Только сам платёж' }, ...stops.map((r) => ({ v: r.id, label: `🔁 ${esc(r.name || r.note || store.get('categories', r.categoryId)?.name || 'Платёж')} · ≈${short(perMonth(r))}/мес` })), { v: '_own', label: 'Своя сумма' }], stopSel)}
@@ -105,6 +106,8 @@ export function debtSheet(loan = null, { kind: presetKind } = {}) {
           rate: kind === 'person' || kind === 'bill' ? 0 : parseAmount(form.rate.value) || 0,
           stops: stop && stop !== '_own' ? stop : '', frees: stop === '_own' ? readAmount(form.frees, loan?.frees) || 0 : 0,
           total: Math.round((left + paid) * 100) / 100, paidBefore: 0,
+          // точка отсчёта для процентов: остаток на сегодня, платежи — те, что внесут после этого
+          base: left, baseAt: today(), baseTs: Date.now(),
           order: loan?.order ?? (orders.length ? Math.max(...orders) + 1 : 0), createdAt: loan?.createdAt || Date.now(),
           closedAt: left > 0 ? null : loan?.closedAt || today(),
         };
