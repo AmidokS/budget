@@ -214,6 +214,13 @@ test('зарплата: заполнена ставка — по ставке, �
   const h = windowAmount({ ...w, rate: 0 }, '2026-12-10', '2026-12-05');
   assert.equal(h.source, 'history');
   assert.equal(h.amount, 3800);
+  // «Учёт работы» (выплаты по половинам месяца) к одной зарплате в месяц не применяется
+  store.put('shared', { id: 'work_lera', person: 'lera', at: Date.now(), v: 2, periods: [{ from: '2026-11-16', to: '2026-11-30', second: true, amount: 6751, finished: true }] });
+  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05', '2026-12-10').source, 'rate');
+  store.setShared({ paydays: [w, { person: 'lera', day: 25, from: 25, to: 25 }] });
+  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05', '2026-12-10').source, 'work', 'при двух зарплатах — по «Учёту работы»');
+  store.remove('shared', 'work_lera');
+  store.setShared({ paydays: [w] });
   // прогноз берёт ту же сумму, что видна в настройках
   const { nextWindow } = await import('../js/extras.js');
   const ev = upcomingEvents(40).find((e) => e.kind === 'salary' && e.person === 'lera');

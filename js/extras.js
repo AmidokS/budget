@@ -67,7 +67,11 @@ export function windowHistory(w, refIso = today()) {
 }
 /** Сколько ждать в выплату с этим числом: заполнена ставка — ставка × часы × рабочие дни, заполнена сумма — она;
  *  поля пустые — по истории зарплат (последние 3 выплаты в это число, иначе среднее всех). */
-export function windowAmount(w, nominalIso, refIso = today()) {
+export function windowAmount(w, nominalIso, refIso = today(), fromIso = null) {
+  // «Учёт работы» считает выплаты по половинам месяца — подходит только тому, у кого две зарплаты в месяц
+  const halves = store.shared().paydays.filter((p) => p.person === w.person).length >= 2;
+  const work = fromIso && halves ? expectedForWindow(w.person, fromIso) : null;
+  if (work) return { amount: work.amount, source: 'work', estimate: work.estimate };
   if (w.rate > 0) {
     const period = workPeriod(w, nominalIso);
     const days = workdays(period.from, period.to);
@@ -84,7 +88,7 @@ export function nextWindow(w, refIso = today()) {
   const base = parseDate(refIso);
   for (let m = 0; m <= 2; m++) {
     const pw = store.payWindow(w, base.getFullYear(), base.getMonth() + m);
-    if (pw.to >= refIso) return { ...pw, ...windowAmount(w, pw.nominal, refIso) };
+    if (pw.to >= refIso) return { ...pw, ...windowAmount(w, pw.nominal, refIso, pw.from) };
   }
   return null;
 }
@@ -106,9 +110,10 @@ function upcomingRaw(days) {
         const { date, from, to, nominal, forMonth } = store.payWindow(w, base.getFullYear(), base.getMonth() + m);
         if (to < t || from > end) continue;
         if (store.windowReceived(p.id, from, to)) continue;
-        const fromWork = expectedForWindow(p.id, from);
-        // по истории этого окна, а пока зарплат не было — по ставке или сумме из настроек
-        const amount = fromWork ? fromWork.amount : windowAmount(w, nominal).amount;
+        // «Учёт работы» → ставка или сумма из настроек → история зарплат
+        const est = windowAmount(w, nominal, t, from);
+        const fromWork = est.source === 'work' ? est : null;
+        const amount = est.amount;
         events.push({ date: date < t ? t : date, payday: date, forMonth, amount, kind: 'salary', person: p.id, label: `Зарплата · ${p.name}${fromWork ? ' (Учёт работы)' : ''}`, estimate: !fromWork || fromWork.estimate, unknown: !(amount > 0) });
       }
     }

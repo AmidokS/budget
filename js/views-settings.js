@@ -88,7 +88,8 @@ function payAmountRows(w, i, avg) {
   const auto = s.incomeAuto?.[w.person] && !(w.rate > 0) && !(w.amount > 0);
   const val = (v) => (v ? Math.round(toDisplay(v) * 100) / 100 : '');
   const mon = (iso) => new Date(iso).toLocaleDateString('ru-RU', { month: 'long' });
-  const status = auto ? 'Сейчас — по истории всех доходов (экран «Доходы»). Впишите сумму или ставку — будет по ним'
+  const status = nx?.source === 'work' ? `По «Учёту работы»: ≈ ${money(nx.amount)}${nx.estimate ? ' (период ещё идёт)' : ''} — сумма выше сейчас не используется`
+    : auto ? 'Сейчас — по истории всех доходов (экран «Доходы»). Впишите сумму или ставку — будет по ним'
     : !nx ? ''
     : nx.source === 'history' ? `✓ Считается по истории: ≈ ${money(nx.amount)} (${nx.n === 1 ? 'по первой зарплате' : `среднее за ${nx.n} ${plural(nx.n, 'выплату', 'выплаты', 'выплат')}`})`
     : nx.source === 'rate' ? `По ставке: ≈ ${money(nx.amount)} за ${mon(nx.period.from)}${nx.period.to.slice(8) === '15' ? ' (1–15)' : nx.period.from.slice(8) === '16' ? ' (16–конец)' : ''} — ${nx.days} ${plural(nx.days, 'рабочий день', 'рабочих дня', 'рабочих дней')}.${hist ? ' Очистите ставку и сумму — будет по истории' : ''}`

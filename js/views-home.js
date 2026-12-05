@@ -12,7 +12,6 @@ import { goalRow } from './views-money.js';
 import { pathCard, paydayVerdict, debtRow } from './path-views.js';
 import { untilPayday, monthName, manualLoanBills } from './path.js';
 import { todayCard, monthCloseCard } from './tools-views.js';
-import { expectedForWindow } from './work.js';
 
 // ---------- Главная ----------
 
@@ -48,7 +47,7 @@ export function homeView() {
 
 function homeMe(meId) {
   const pd = store.payday(meId);
-  const pdSum = pd ? expectedForWindow(meId, pd.from) : null;
+  const pdSum = pd ? upcomingEvents(40).find((e) => e.kind === 'salary' && e.person === meId && e.amount > 0) || null : null;
   // повод уже виден в ленте «Ближайшее» — подсказку о нём здесь не повторяем
   const ins = insights(meId).find((x) => !['🫙', '🏦', '🎁'].includes(x.icon)) || null;
   // «дела» на сегодня — по срочности; видно 2, остальные — под «Ещё N», чтобы главная не тянулась на 2 экрана
