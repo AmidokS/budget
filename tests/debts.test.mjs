@@ -194,7 +194,7 @@ test('зарплата, которую ещё не вносили: без сум
   assert.ok(!lera().unknown);
 });
 
-test('зарплата по ставке, пока зарплат не было; после первой — по истории', async () => {
+test('зарплата: заполнена ставка — по ставке, поля пустые — по истории', async () => {
   const { windowAmount, workdays, upcomingEvents } = await import('../js/extras.js');
   const w = { person: 'lera', day: 10, from: 10, to: 10, rate: 25 };
   store.setShared({ paydays: [w] });
@@ -207,9 +207,11 @@ test('зарплата по ставке, пока зарплат не было;
   assert.equal(windowAmount({ ...w, hours: 6 }, '2026-12-10', '2026-12-05').amount, 3000);
   // в декабре 23 будних, 24 и 25 — праздники
   assert.equal(workdays('2026-12-01', '2026-12-31'), 21);
-  // пришла зарплата (внесли на 2 дня позже) — дальше по истории, ставка уже не важна
+  // пришла зарплата (внесли на 2 дня позже): пока ставка заполнена — по ставке, очистили поля — по истории
   store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 3800, person: 'lera', date: '2026-11-12', createdAt: Date.now() });
-  const h = windowAmount(w, '2026-12-10', '2026-12-05');
+  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05').source, 'rate');
+  assert.equal(windowAmount({ ...w, rate: 0, amount: 5000 }, '2026-12-10', '2026-12-05').amount, 5000, 'сумма из настроек важнее истории');
+  const h = windowAmount({ ...w, rate: 0 }, '2026-12-10', '2026-12-05');
   assert.equal(h.source, 'history');
   assert.equal(h.amount, 3800);
   // прогноз берёт ту же сумму, что видна в настройках

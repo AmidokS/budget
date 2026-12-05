@@ -65,17 +65,17 @@ export function windowHistory(w, refIso = today()) {
   }
   return sums.length ? { amount: round(sums.reduce((a, b) => a + b, 0) / sums.length), n: sums.length } : null;
 }
-/** Сколько ждать в выплату с этим числом. Пока зарплат не было — по ставке (ставка × часы × рабочие дни)
- *  или по сумме из настроек; как только первая внесена — по истории. */
+/** Сколько ждать в выплату с этим числом: заполнена ставка — ставка × часы × рабочие дни, заполнена сумма — она;
+ *  поля пустые — по истории зарплат (последние 3 выплаты в это число, иначе среднее всех). */
 export function windowAmount(w, nominalIso, refIso = today()) {
-  const h = windowHistory(w, refIso);
-  if (h) return { amount: h.amount, source: 'history', n: h.n };
   if (w.rate > 0) {
     const period = workPeriod(w, nominalIso);
     const days = workdays(period.from, period.to);
     return { amount: round(w.rate * (w.hours || 8) * days), source: 'rate', days, period };
   }
   if (w.amount > 0) return { amount: w.amount, source: 'manual' };
+  const h = windowHistory(w, refIso);
+  if (h) return { amount: h.amount, source: 'history', n: h.n };
   const avg = avgSalary(w.person);
   return { amount: avg, source: avg ? 'avg' : 'none' };
 }
