@@ -370,7 +370,7 @@ export function pocketTopupSheet(person = store.me(), tx = null) {
       <div class="pocket-info" id="pocketInfo"></div>
       ${amountField(tx ? inputValue(tx.amount) : '')}
       <div class="chips" style="justify-content:center" id="quick"></div>
-      <p class="hint center" id="potHint">В общем котле (все кошельки): ${money(potBal)}. Деньги остаются на картах — это сколько можно потратить на себя.</p>
+      <p class="hint center" id="potHint">На всех счетах вместе: ${money(potBal)}. Деньги остаются на картах — это сколько можно потратить на себя.</p>
       <label class="field"><span class="label">Лимит трат в месяц, ${esc(currencySign())}</span>
         <input class="input num" name="limit" inputmode="decimal" placeholder="без лимита"></label>
       <p class="hint">Больше лимита за месяц из карманных не потратить — приложение предупредит. Пусто или 0 — без лимита.</p>

@@ -432,4 +432,3 @@ function partnerWishSheet(w) {
 }
 
 /** Ссылка из окна своего желания — открыть (для своих и общих показываем в карточке редактирования как поле). */
-export const openLink = (w) => { if (w?.link && /^https?:\/\//.test(w.link)) window.open(w.link, '_blank', 'noopener'); };

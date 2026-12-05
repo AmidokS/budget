@@ -44,4 +44,3 @@ export async function idbDo(store, mode, fn) {
 export const idbGet = (store, key) => idbDo(store, 'readonly', (os) => os.get(key));
 export const idbPut = (store, key, value) => idbDo(store, 'readwrite', (os) => os.put(value, key));
 export const idbDelete = (store, key) => idbDo(store, 'readwrite', (os) => os.delete(key));
-export const idbKeys = (store) => idbDo(store, 'readonly', (os) => os.getAllKeys());

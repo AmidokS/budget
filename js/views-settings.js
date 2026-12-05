@@ -9,7 +9,7 @@ import { importView } from './import-view.js';
 import { NOTIFY_TYPES, notifyAvailable, notifySettings, nextReminderText, notificationsAllowed } from './notify.js';
 import { hourlyRate, categoryKind } from './plan.js';
 import { rate, ratesInfo } from './rates.js';
-import { esc, money, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shortDate, plural, monthGen, weekdayName } from './utils.js';
+import { esc, money, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shortDate, plural, monthGen, weekdayName, APP_VERSION } from './utils.js';
 import { workCode, workData } from './work.js';
 import { avgSalary } from './extras.js';
 
@@ -70,7 +70,7 @@ export function settingsView(sub, syncState) {
       ${navRow('settings/general', '🌐', 'Валюта, имена, «без сигарет»', `${esc(currencySign())} · ${s.people.map((p) => esc(p.name)).join(' и ')}`)}`, { tight: true })}
     ${window.AndroidApp && !window.AndroidApp.version ? card('', '', `<a class="item" href="${APK_URL}"><span class="em sm">🤖</span><span class="t"><b>Обновите приложение для Android</b><small>Появятся напоминания и ввод голосом</small></span><span class="chev">${icon('download', 18)}</span></a>`, { tight: true }) : ''}
     ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=4" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
-    <div class="footer">Наш бюджет 3.13 · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
+    <div class="footer">Наш бюджет ${APP_VERSION} · ${n} ${plural(n, 'операция', 'операции', 'операций')}</div>
   </div>`;
 }
 

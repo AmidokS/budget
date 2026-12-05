@@ -271,7 +271,7 @@ export function canBuy({ amount, scope = 'personal', person = store.me() }) {
     const burn = dailyBurn() * d;
     const free = round(pot - outflows - burn);
     after = round(free - amount);
-    lines.push(`В общем котле ${money(pot)}. До ${salary ? `зарплаты (${shortDate(until)})` : shortDate(until)} ещё платежи ${money(outflows, { compact: true })} и обычные траты ≈ ${money(burn, { compact: true })}.`);
+    lines.push(`На всех счетах ${money(pot)}. До ${salary ? `зарплаты (${shortDate(until)})` : shortDate(until)} ещё платежи ${money(outflows, { compact: true })} и обычные траты ≈ ${money(burn, { compact: true })}.`);
     verdict = after < 0 ? 'no' : after < Math.max(200, burn * 0.25) ? 'tight' : 'ok';
     if (after >= 0) lines.push(`После покупки останется запас ≈ ${money(after, { compact: true })}.`);
     else {
@@ -303,8 +303,12 @@ export function weekSummary(start = weekStart()) {
   const prevEnd = partial ? addDays(today(), -7) : addDays(start, -1);
   const prevExp = range(prevStart, prevEnd).filter((t) => t.type === 'expense');
   const { people } = store.shared();
+  // для сравнения недель — только «гибкие» траты: аренда и кредиты раз в месяц раздули бы проценты
+  const flex = (t) => !store.isBillLike(t);
   return {
     start, end, partial,
+    flex: round(sum(exp.filter(flex), (t) => t.amount)),
+    prevFlex: round(sum(prevExp.filter(flex), (t) => t.amount)),
     expense: round(sum(exp, (t) => t.amount)),
     prevExpense: round(sum(prevExp, (t) => t.amount)),
     income: round(sum(txs.filter((t) => t.type === 'income'), (t) => t.amount)),

@@ -2,7 +2,7 @@
 
 import * as store from './store.js';
 import * as sync from './sync.js';
-import { ui, registerActions, toast, confirmDialog, icon, closeSheet } from './ui.js';
+import { ui, registerActions, toast, confirmDialog, closeSheet } from './ui.js';
 import * as forms from './forms.js';
 import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar, weekView } from './views.js';
 import { forecastView } from './views-more.js';
@@ -254,7 +254,6 @@ registerActions({
   tab: ({ tab }, el) => { location.hash = '#/' + tab; fx.bounceTab(el); },
   month: ({ d }) => { const next = shiftMonth(ui.month, Number(d)); if (next <= monthKey()) { ui.month = next; render(); } },
   monthNow: () => { ui.month = monthKey(); render(); },
-  setMonth: ({ k }) => { ui.month = k; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
   addTx: () => forms.transactionSheet(),
   editTx: ({ id }) => { const t = store.get('transactions', id); if (t) forms.transactionSheet(t); },
   setFilter: ({ group, value }) => { ui.filters[group] = value; render(); },
@@ -263,14 +262,12 @@ registerActions({
     ui.filters = { ...ui.filters, categoryId: id, type: 'all', q: '' };
     location.hash = '#/ops';
   },
-  filterType: ({ type }) => { ui.filters = { ...ui.filters, type, categoryId: '', q: '' }; location.hash = '#/ops'; },
   filterPerson: ({ id }) => { ui.filters = { ...ui.filters, person: id, categoryId: '', q: '' }; location.hash = '#/ops'; },
   analyticsType: ({ type }) => { ui.analyticsType = type; render(); },
 
   newGoal: () => forms.goalSheet(),
   editGoal: ({ id }) => forms.goalSheet(store.get('goals', id)),
   goalIn: ({ id }) => forms.goalTransferSheet(store.get('goals', id), null, 'in'),
-  goalOut: ({ id }) => forms.goalTransferSheet(store.get('goals', id), null, 'out'),
 
   newCat: ({ type }) => forms.categorySheet(null, type),
   editCat: ({ id }) => forms.categorySheet(store.get('categories', id)),
@@ -279,13 +276,13 @@ registerActions({
     forms.budgetSheet();
   },
   editBudget: ({ id }) => forms.budgetSheet(store.get('budgets', id)),
-  editTotalLimit: () => forms.budgetSheet({ id: 'total', limit: store.shared().totalLimit }),
   newRec: () => forms.recurringSheet(),
   editRec: ({ id }) => forms.recurringSheet(store.get('recurring', id)),
 
   currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
   setMe: ({ id }) => { store.setLocal('me', id); toast(`Этот телефон — ${store.personName(id)}`, { type: 'success' }); },
   homeScope: ({ v }) => { ui.homeScope = v; render(); },
+  homeMore: () => { ui.homeMore = !ui.homeMore; render(); },
   moneyTab: ({ v }) => { nav.replace = true; location.replace(v === 'plans' ? '#/money/plans' : '#/money'); },
   analyticsScope: ({ v }) => { ui.analyticsScope = v; render(); },
   noop: () => {},
@@ -304,7 +301,6 @@ registerActions({
   shopQuick: ({ name }) => { shop.addItems(name); },
   shopClear: () => shop.clearDone(),
   shopToExpense: () => shop.doneToExpense(),
-  shopAdd: () => shop.quickAddSheet(),
   // Дом: покупки / меню / дела — переключатель не копит историю («Назад» ведёт туда, откуда пришли в раздел)
   subTab: ({ to }) => { nav.replace = true; location.replace('#/' + to); },
   houseTab: ({ v }) => { nav.replace = true; location.replace('#/shop' + (v ? '/' + v : '')); },
@@ -341,7 +337,6 @@ registerActions({
     store.setLocal('workCode', '');
     store.remove('shared', 'work_' + store.me());
   },
-  potIn: () => forms.transferSheet(null, { to: store.POT }),
   transfer: () => forms.transferSheet(),
   newWallet: () => forms.walletSheet(),
   walletOrder: () => forms.walletOrderSheet(),
@@ -351,6 +346,7 @@ registerActions({
   debtPay: ({ id }) => forms.debtPaySheet(store.get('loans', id)),
   debtMove: ({ id, d }) => moveDebt(id, Number(d)),
   debtStrategy: ({ v }) => store.setShared({ debtStrategy: v }),
+  debtStrats: () => { ui.debtStrats = !ui.debtStrats; render(); },
   debtExtra: () => forms.debtExtraSheet(),
   starterBuffer: () => forms.starterBufferSheet(),
   sharedLimit: () => forms.sharedLimitSheet(),
@@ -488,6 +484,8 @@ document.addEventListener('visibilitychange', () => {
 });
 // Раз в неделю — резервная копия в памяти телефона; отметиться в списке устройств; поставить напоминания
 setTimeout(() => { autoBackup(); sync.registerDevice(); scheduleReminders(); }, 2500);
+// новые курсы — суммы в другой валюте сразу пересчитываются на экране
+onRates(() => render());
 refreshRates();
 refreshWork();
 initGestures({

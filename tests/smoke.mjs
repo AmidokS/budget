@@ -119,7 +119,10 @@ async function visit(hash, name, before) {
   await sleep(250);
   if (before) { await before(); await sleep(250); }
   ok(`экран: ${name}`, (await textLen()) > 40);
+  // SMOKE_SHOTS=папка — снять каждый экран целиком (для просмотра глазами)
+  if (process.env.SMOKE_SHOTS) await page.screenshot({ path: join(process.env.SMOKE_SHOTS, `${String(++shotN).padStart(2, '0')}-${name.replace(/[^\wа-яё]+/gi, '_')}.png`), fullPage: true });
 }
+let shotN = 0;
 const click = (sel) => page.evaluate((s) => { const el = document.querySelector(s); el?.click(); return !!el; }, sel);
 
 await visit('#/home', 'Главная · Я');
@@ -130,7 +133,12 @@ await visit('#/money/week', 'Денежное свидание');
 await visit('#/money/forecast', 'Прогноз');
 await visit('#/money/path', 'Наш путь');
 await visit('#/money/debts', 'Долги');
-for (const v of ['avalanche', 'manual', 'snowball']) await visit('#/money/debts', `Долги · стратегия ${v}`, () => click(`[data-action="debtStrategy"][data-v="${v}"]`));
+for (const v of ['avalanche', 'manual', 'snowball']) await visit('#/money/debts', `Долги · стратегия ${v}`, async () => {
+  const sel = `[data-action="debtStrategy"][data-v="${v}"]`;
+  // сравнение способов свёрнуто — раскрываем «Сравнить»
+  if (!(await page.evaluate((s) => !!document.querySelector(s), sel))) { await click('[data-action="debtStrats"]'); await page.waitForTimeout(150); }
+  await click(sel);
+});
 await visit('#/money/budget', 'Бюджет месяца');
 await visit('#/money/fixed', 'Обязательные платежи');
 await visit('#/money/income', 'Доходы');

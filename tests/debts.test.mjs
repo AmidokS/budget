@@ -390,3 +390,15 @@ test('что если: у кого нет истории доходов — бе
   store.setShared({ paydays: [{ person: 'arthur', day: 15, amount: 3000 }, { person: 'arthur', day: 30, amount: 2000 }, { person: 'lera', day: 10, amount: 4000 }] });
   assert.equal(path.whatIfBase().income, 9000);
 });
+
+test('до зарплаты: платёж по кредиту без автоплатежа и платежи в сам день зарплаты тоже вычитаются', () => {
+  store.setShared({ paydays: [{ person: 'arthur', from: 1, to: 31, amount: 5000 }], pocket: { arthur: 0, lera: 0 } });
+  const l = store.put('loans', { name: 'Авто', total: 30000, monthly: 900, day: Number(today().slice(8, 10)), scope: 'shared', person: 'arthur', order: 0 });
+  const u = path.untilPayday();
+  assert.ok(u);
+  const bill = u.billsList.find((e) => e.loanId === l.id);
+  assert.ok(bill, 'платёж по кредиту в списке');
+  assert.equal(bill.amount, -900);
+  assert.ok(bill.date <= u.next.date);
+  assert.ok(u.bills >= 900);
+});

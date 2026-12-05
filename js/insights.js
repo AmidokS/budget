@@ -3,6 +3,7 @@
 
 import * as store from './store.js';
 import { money, monthKey, shiftMonth, daysInMonth, monthTitle, plural } from './utils.js';
+import { monthClose } from './path.js';
 
 const pctChange = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
 
@@ -67,22 +68,23 @@ export function insights(person = store.me()) {
   }
 
   // 3. Итог прошлого месяца — первые дни нового месяца
+  // Считаем так же, как «Закрыть месяц»: зарплата в конце месяца — деньги на следующий, отложенное в цели — уже направлено
   if (day <= 5) {
-    const p = store.totals(all.filter((t) => t.date?.startsWith(prevK)));
-    const pp = store.totals(all.filter((t) => t.date?.startsWith(shiftMonth(prevK, -1))));
-    if (p.income || p.expense) {
-      const ch = pctChange(p.expense, pp.expense);
+    const p = monthClose(prevK);
+    const pp = monthClose(shiftMonth(prevK, -1));
+    if (!p.partial && (p.income || p.out)) {
+      const ch = pp.partial ? null : pctChange(p.out, pp.out);
       out.push({
-        tone: p.net >= 0 ? 'good' : 'warn', icon: '📅',
-        text: `${monthTitle(prevK)}: доходы ${money(p.income, { compact: true })}, расходы ${money(p.expense, { compact: true })}${ch !== null ? ` (${ch > 0 ? '+' : ''}${ch}% к месяцу до этого)` : ''}.`,
-        sub: p.net >= 0 ? `Осталось ${money(p.net, { compact: true })} — отличный повод пополнить цели` : `Расходы превысили доходы на ${money(-p.net, { compact: true })}`,
+        tone: p.left >= 0 ? 'good' : 'warn', icon: '📅',
+        text: `${monthTitle(prevK)}: было ${money(p.income, { compact: true })}, ушло ${money(p.out, { compact: true })}${ch !== null ? ` (${ch > 0 ? '+' : ''}${ch}% к месяцу до этого)` : ''}.`,
+        sub: p.left >= 0 ? `Осталось ${money(p.left, { compact: true })} — отличный повод пополнить цели` : `Ушло больше, чем было, на ${money(-p.left, { compact: true })}`,
       });
     }
   }
 
   // 4. Общий котёл: взносы
   const potBal = store.potBalance();
-  if (potBal < 0) out.push({ tone: 'warn', icon: '🫙', text: `В общем котле минус ${money(-potBal, { compact: true })}.`, sub: 'На всех кошельках вместе меньше нуля' });
+  if (potBal < 0) out.push({ tone: 'warn', icon: '🫙', text: `На всех счетах вместе минус ${money(-potBal, { compact: true })}.`, sub: 'Денег меньше нуля — проверьте балансы в «Счетах»' });
 
   // 5. Зарплата
   const pd = store.payday(person);
@@ -119,4 +121,3 @@ export function insights(person = store.me()) {
 
 
 /** Одна подсказка для главного экрана: сначала предупреждение, иначе похвала. */
-export const topInsight = (person) => insights(person)[0] || null;

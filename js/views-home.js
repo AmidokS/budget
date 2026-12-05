@@ -10,7 +10,7 @@ import { houseCard } from './house-views.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
 import { goalRow } from './views-money.js';
 import { pathCard, paydayVerdict, debtRow } from './path-views.js';
-import { untilPayday, monthName } from './path.js';
+import { untilPayday, monthName, manualLoanBills } from './path.js';
 import { todayCard, monthCloseCard } from './tools-views.js';
 import { expectedForWindow } from './work.js';
 
@@ -31,22 +31,18 @@ function homeMe(meId) {
   const pdSum = pd ? expectedForWindow(meId, pd.from) : null;
   // повод уже виден в ленте «Ближайшее» — подсказку о нём здесь не повторяем
   const ins = insights(meId).find((x) => !['🫙', '🏦', '🎁'].includes(x.icon)) || null;
-  const myWallets = store.wallets().filter((w) => w.owner === meId);
+  // «дела» на сегодня — по срочности; видно 2, остальные — под «Ещё N», чтобы главная не тянулась на 2 экрана
+  const todo = [salaryPlanCard(meId), salaryMovesCard(), monthCloseCard(), pathCard(), moneyDateCard(), houseCard()].filter((x) => x && x.trim());
+  const more = todo.length - 2;
 
   return `
     ${pocketCard(meId)}
     ${pd?.now ? `<div class="chips scroll"><button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button></div>` : ''}
     ${todayCard()}
-    ${salaryPlanCard(meId)}
-    ${salaryMovesCard()}
-    ${monthCloseCard()}
-    ${pathCard()}
-    ${moneyDateCard()}
-    ${houseCard()}
+    ${(ui.homeMore ? todo : todo.slice(0, 2)).join('')}
+    ${more > 0 ? `<button class="more-btn" data-action="homeMore">${ui.homeMore ? 'Свернуть' : `Ещё ${more} ${plural(more, 'карточка', 'карточки', 'карточек')}`} ›</button>` : ''}
     ${upcomingCard(meId)}
-    ${insightCard(ins)}
-    ${myWallets.length ? card('Мои деньги', `<button class="link" data-action="tab" data-tab="money">Все</button>`, myWallets.map((w) => `
-      <button class="item" data-action="editWallet" data-id="${w.id}"><span class="em sm">${esc(w.icon)}</span><span class="t"><b>${esc(w.name)}</b>${w.kind === 'restricted' ? '<small>только покупки</small>' : ''}</span><span class="v num">${money(store.walletBalance(w.id))}</span></button>`).join(''), { tight: true }) : ''}`;
+    ${insightCard(ins)}`;
 }
 
 /** Карманные: сколько можно потратить до конца месяца, в каком темпе, сколько лежит и куда ушло. */
@@ -96,6 +92,7 @@ function upcomingCard(meId) {
   const t = today();
   const end = addDays(t, 21);
   const ev = upcomingEvents(21).filter((e) => e.kind !== 'salary' || e.person === meId)
+    .concat(manualLoanBills(end))
     .map((e) => ({ ...e, icon: e.kind === 'salary' ? '💼' : e.kind === 'loan' ? '🏦' : e.scope === 'shared' ? '🫙' : e.scope === 'fixed' ? '📌' : '🔁' }));
   // поводы из списка желаний второго человека (ежегодные — на этот/следующий год)
   for (const w of store.wishes(store.partner())) {
@@ -133,8 +130,8 @@ function homeCommon() {
   const upTo = Math.min(Number(today().slice(8, 10)), daysInMonth(prevK));
   const prevShared = store.inMonth(store.transactions(), prevK)
     .filter((t) => t.type === 'expense' && store.scopeOf(t) === 'shared' && Number(t.date.slice(8, 10)) <= upTo).reduce((x, t) => x + t.amount, 0);
-  // Подсказку «в котле минус» не дублируем — это и так видно крупно сверху
-  const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon) && !x.text.startsWith('В общем котле минус')) || null;
+  // Подсказку «на счетах минус» не дублируем — это и так видно крупно сверху
+  const ins = insights(store.me()).find((x) => ['🫙', '🏦', '📅'].includes(x.icon) && !x.text.startsWith('На всех счетах вместе минус')) || null;
   const loans = store.loans().filter((l) => !store.loanState(l).done);
   const nextLoan = loans.map((l) => ({ l, st: store.loanState(l) })).filter((x) => x.st.next).sort((a, b) => a.st.next.localeCompare(b.st.next))[0];
   const sharedTx = store.inMonth(store.list('transactions'), mk).filter((t) => t.type === 'expense' && store.scopeOf(t) === 'shared');
@@ -147,11 +144,11 @@ function homeCommon() {
 
   return `
     <div class="hero">
-      <div class="hero-lbl">${potBal >= 0 ? 'В общем котле сейчас' : 'Общий котёл в минусе'}</div>
+      <div class="hero-lbl">${potBal >= 0 ? 'На всех счетах сейчас' : 'На счетах в минусе'}</div>
       ${heroNum(Math.abs(potBal), potBal < 0 ? 'warn' : '')}
       <div class="hero-sub">${potBal < 0
         ? 'на всех кошельках вместе меньше нуля'
-        : u ? `до зарплаты ${u.days} ${plural(u.days, 'день', 'дня', 'дней')} · ${u.free > 0 ? `≈ ${money(u.perDay, { compact: true })} в день на общее` : 'свободных денег нет'}`
+        : u ? `до зарплаты ${u.days} ${plural(u.days, 'день', 'дня', 'дней')} · ${u.free > 0 ? `свободно ${money(u.free, { compact: true })} после платежей и карманных` : 'свободных денег нет'}`
         : potDays != null ? `при таком темпе хватит примерно на ${potDays} ${plural(potDays, 'день', 'дня', 'дней')}` : 'общих трат в этом месяце пока нет'}</div>
       ${u && potBal >= 0 ? `<button class="plain small payday-line" data-action="go" data-to="money/budget">${paydayVerdict(u)} ›</button>` : ''}
       <div class="hero-sub small">потрачено на общее в ${MONTH_PREP[new Date().getMonth()]}: ${money(spentShared, { compact: true })}${prevShared ? ` · к ${upTo} ${monthGen(new Date().getMonth() ? new Date().getMonth() - 1 : 11)} было ${money(prevShared, { compact: true })}` : ''}</div>

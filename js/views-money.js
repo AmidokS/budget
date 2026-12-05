@@ -1,7 +1,6 @@
 // Деньги: «Счета» (капитал, кошельки, карманные, долги, подписки) и «Планы» (путь, бюджет, прогноз, подушка, конверты, цели).
 
 import * as store from './store.js';
-import { ui } from './ui.js';
 import { heroNum, bar, card, moneyTabs } from './view-kit.js';
 import { lineChart } from './charts.js';
 import { cushionCard, envelopesCard, goalHint } from './plan-views.js';

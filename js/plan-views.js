@@ -42,7 +42,7 @@ export function salaryPlanSheet(txOrId) {
   openSheet({
     title: '💼 Распределить зарплату',
     body: `<form autocomplete="off" novalidate>
-      <p class="lead">${esc(name)}: пришло <b class="num">${money(tx.amount)}</b>. ${p.step === 'debts' ? 'Сначала — долг по плану и карманные: так деньги не «растворятся» за месяц.' : 'Сначала отложим на важное — так деньги не «растворятся» за месяц.'} Остальное останется в общем котле на общие и обязательные траты.</p>
+      <p class="lead">${esc(name)}: пришло <b class="num">${money(tx.amount)}</b>. ${p.step === 'debts' ? 'Сначала — долг по плану и карманные: так деньги не «растворятся» за месяц.' : 'Сначала отложим на важное — так деньги не «растворятся» за месяц.'} Остальное останется на счетах на общие и обязательные траты.</p>
       ${lines.length ? `<div class="plan-lines">${lines.map((l, i) => `
         <label class="plan-line">
           <input type="checkbox" name="on" value="${i}" ${l.amount > 0 ? 'checked' : ''}>
@@ -251,10 +251,13 @@ export function splitCard(mk) {
     <span class="num">${short(value)}</span><b class="num ${p == null ? '' : good ? 'pos' : 'warn-t'}">${p == null ? '—' : `${p}%`}</b><span class="dim small">${goal}</span></div>`;
   const total = Math.max(1, s.needs + s.wants + Math.max(0, s.savings));
   const tips = [];
+  // месяц ещё идёт (до 25-го): «осталось» — это пока не результат, хвалить и ругать рано
+  const early = mk === monthKey() && new Date().getDate() < 25;
   if (s.income > 0) {
     if (s.pct.needs > 50) tips.push(`Необходимое забирает ${s.pct.needs}% дохода — посмотрите, что можно пересмотреть: связь, подписки, страховки.`);
     if (s.pct.wants > 30) tips.push(`На желания ушло ${s.pct.wants}% — больше обычного ориентира в 30%.`);
-    if (s.pct.savings >= 20) tips.push(`Осталось ${s.pct.savings}% дохода — отличный результат, отложите это в цели.`);
+    if (early) tips.push(`Месяц ещё идёт: пока не потрачено ${Math.max(0, s.pct.savings)}% дохода. Итог будет виден в конце месяца.`);
+    else if (s.pct.savings >= 20) tips.push(`Осталось ${s.pct.savings}% дохода — отличный результат, отложите это в цели.`);
     else if (s.pct.savings < 0) tips.push('Расходы больше доходов — месяц ушёл в минус.');
   }
   return card('50 / 30 / 20', '<button class="link" data-action="splitInfo">Что это</button>', `
@@ -385,7 +388,7 @@ export function fairShareCard(mk = monthKey()) {
     <div class="people">${f.people.map((p) => `
       <div class="person"><b>${esc(p.name)}</b>${bar(p.paid, max, { warnAt: 2, thin: true })}
         <span class="num">${short(p.paid)}</span><span class="small dim">доля ${short(p.fair)}${f.mode === 'income' ? ` · ${Math.round(p.share * 100)}%` : ''}</span></div>`).join('')}</div>
-    <p class="small dim">Общих трат ${short(f.spent)}, делим ${modeText}.${over && under ? ` ${esc(over.name)} внёс(ла) больше своей доли на ${short(over.diff)}.` : ' Пока всё примерно честно 👍'}</p>`);
+    <p class="small dim">Общих трат ${short(f.spent)}, делим ${modeText}.${over && under ? ` ${esc(over.name)}: взнос больше доли на ${short(over.diff)}.` : ' Пока всё примерно честно 👍'}</p>`);
 }
 
 export function potModeSheet() {
@@ -438,7 +441,9 @@ export function weekView() {
   const streak = plan.weekStreak(start);
   const isCurrent = start === plan.weekStart();
   const t = today();
-  const diff = s.prevExpense ? Math.round(((s.expense - s.prevExpense) / s.prevExpense) * 100) : null;
+  // сравниваем гибкие траты (без регулярных платежей); рост больше чем вдвое — «в N раза», а не тысячи процентов
+  const diff = s.prevFlex >= 20 ? Math.round(((s.flex - s.prevFlex) / s.prevFlex) * 100) : null;
+  const diffText = diff == null ? '' : diff > 100 ? ((k) => `↑ в ${String(k).replace('.', ',')} ${Number.isInteger(k) ? plural(k, 'раз', 'раза', 'раз') : 'раза'}`)(Math.round((s.flex / s.prevFlex) * 10) / 10) : `${diff > 0 ? '↑' : '↓'} ${Math.abs(diff)}%`;
   const mk = monthKey();
   const people = store.shared().people;
   const r = savedWeekReview(start);
@@ -461,7 +466,7 @@ export function weekView() {
     <div class="hero">
       <div class="hero-lbl">Потратили за неделю</div>
       ${heroNum(s.expense)}
-      <div class="hero-sub">${diff == null ? `${s.count} ${plural(s.count, 'трата', 'траты', 'трат')}` : `${diff > 0 ? '↑' : '↓'} ${Math.abs(diff)}% к ${s.partial ? 'тем же дням прошлой недели' : 'прошлой неделе'} (${short(s.prevExpense)})`}${s.income ? ` · доходы ${short(s.income)}` : ''}</div>
+      <div class="hero-sub">${diff == null ? `${s.count} ${plural(s.count, 'трата', 'траты', 'трат')}` : `повседневные ${short(s.flex)} · ${diffText} к ${s.partial ? 'тем же дням прошлой недели' : 'прошлой неделе'} (${short(s.prevFlex)})`}${s.income ? ` · доходы ${short(s.income)}` : ''}</div>
       ${done ? `<div class="small pos" style="margin-top:6px">✓ Провели ${new Date(done.at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}${streak > 1 ? ` · ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд 🔥` : ''}</div>` : streak ? `<div class="small dim" style="margin-top:6px">🔥 ${streak} ${plural(streak, 'неделя', 'недели', 'недель')} подряд — не прерывайте серию</div>` : ''}
     </div>
 
@@ -473,7 +478,10 @@ export function weekView() {
 
     ${card('🎈 Карманные', '', people.map((p) => {
       const ps = store.pocketState(p.id, mk);
-      return `<div class="row between small"><span>${esc(p.name)}</span><span class="num">${ps.limit ? `${short(ps.spent)} из ${short(ps.limit)} · ` : ''}осталось <b class="${ps.balance < 0 ? 'neg' : ''}">${short(ps.canSpend)}</b></span></div>`;
+      const can = Math.max(0, ps.canSpend);
+      // карманные пустые или в минусе — тратить не из чего: показываем это вместо «можно 0»
+      const tail = ps.balance < 0 ? `на карманных <b class="neg">−${short(-ps.balance)}</b>` : ps.balance === 0 ? 'карманные пусты' : `можно <b>${short(can)}</b>`;
+      return `<div class="row between small"><span>${esc(p.name)}</span><span class="num">${ps.limit ? `${short(ps.spent)} из ${short(ps.limit)} · ` : ''}${tail}</span></div>`;
     }).join(''))}
 
     ${card('Что впереди', '', `

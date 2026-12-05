@@ -390,6 +390,9 @@ export const wallets = () => walletList().slice();
 export const defaultWallet = (person) => cached('defWallet:' + person, () => walletList().find((w) => w.owner === person && w.kind === 'card')?.id || 'w_cash');
 /** Общая трата или личная. Без отметки — по категории, иначе личная. */
 export const scopeOf = (t) => t.scope || get('categories', t.categoryId)?.scope || 'personal';
+/** Обязательный платёж (аренда, коммуналка, кредит), даже если его не записали в «Регулярные»: не «повседневная» трата и не подписка на отмену. */
+export const isBillLike = (t) => !!(t.recurringId || t.loanId || scopeOf(t) === 'fixed'
+  || /жиль|коммун|кредит|аренд/i.test(`${get('categories', t.categoryId)?.name || ''} ${t.note || ''}`));
 const walletOf = (t) => t.wallet || defaultWallet(t.person);
 
 /** Балансы всех кошельков за один проход по истории. */
@@ -826,10 +829,3 @@ export function dropTombstones(keys) {
   persist();
 }
 
-export function wipeLocal() {
-  data = Object.fromEntries(COLLECTIONS.map((c) => [c, {}]));
-  touch();
-  dirty = new Set();
-  persist();
-  notify();
-}

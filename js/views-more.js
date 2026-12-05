@@ -61,14 +61,21 @@ export function forecastView() {
 // ---------- Подписки ----------
 
 export function subscriptionsCard() {
-  const subs = x.findSubscriptions();
-  if (!subs.length) return '';
+  // жильё, коммуналка и т. п. — не подписка: отменять нечего. Уже записанные в регулярные — и так в списке выше,
+  // а не записанные — предлагаем добавить в обязательные, чтобы бюджет учитывал их заранее
+  const all = x.findSubscriptions();
+  const fixedLike = all.filter((v) => v.must && !v.rec);
+  const subs = all.filter((v) => !v.must);
+  if (!subs.length && !fixedLike.length) return '';
   const yearly = subs.reduce((s, v) => s + v.yearly, 0);
-  return card('Подписки и регулярное', `<span class="small dim">${money(yearly, { compact: true })} в год</span>`, subs.slice(0, 6).map((v) => `
-    <div class="item" style="padding:9px 18px"><span class="em sm">${esc(v.icon)}</span>
+  const row = (v) => `<div class="item" style="padding:9px 18px"><span class="em sm">${esc(v.icon)}</span>
       <span class="t"><b>${esc(v.name)}</b><small>последний раз ${shortDate(v.last)}</small></span>
-      <span class="v num">${money(v.monthly, { compact: true })}<small>${money(v.yearly, { compact: true })} в год</small></span></div>`).join('')
-    + `<p class="small dim" style="padding:4px 18px 10px">Нашёл по операциям, которые повторяются каждый месяц на одну и ту же сумму. Есть что отменить?</p>`, { tight: true });
+      <span class="v num">${money(v.monthly, { compact: true })}<small>${money(v.yearly, { compact: true })} в год</small></span></div>`;
+  return (subs.length ? card('Подписки и регулярное', `<span class="small dim">${money(yearly, { compact: true })} в год</span>`, subs.slice(0, 6).map(row).join('')
+    + `<p class="small dim" style="padding:4px 18px 10px">Нашёл по операциям, которые повторяются каждый месяц на одну и ту же сумму. Есть что отменить?</p>`, { tight: true }) : '')
+    + (fixedLike.length ? card('Похоже на обязательные', '', fixedLike.slice(0, 4).map(row).join('')
+    + `<p class="small dim" style="padding:4px 18px 6px">Платится каждый месяц, но не записано в регулярные. Добавьте — и бюджет и «до зарплаты» будут учитывать это заранее.</p>
+      <div style="padding:0 18px 14px"><button class="btn sm primary" data-action="newRec">+ В обязательные</button></div>`, { tight: true }) : '');
 }
 
 // ---------- Календарь ----------

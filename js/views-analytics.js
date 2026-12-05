@@ -11,6 +11,7 @@ import { hasRecap, recapCard, yearRecapCard } from './recap.js';
 import { esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, pct, monthShort, parseDate, today, plural } from './utils.js';
 import { calendarView, yearView } from './views-more.js';
 import { leaks, SMALL } from './flow.js';
+import { incomeFor } from './income.js';
 
 // ---------- История ----------
 
@@ -18,6 +19,13 @@ import { leaks, SMALL } from './flow.js';
 const pageSeg = (cur) => `<div class="seg full">
   <button data-action="subTab" data-to="ops" class="${cur === 'ops' ? 'on' : ''}">Операции</button>
   <button data-action="subTab" data-to="analytics" class="${cur === 'analytics' ? 'on' : ''}">Анализ</button></div>`;
+
+/** Сторис (итоги года, прошлого месяца, «месяц пока что») — одной строкой сверху: две — рядом, компактно. */
+function storiesRow(list) {
+  const xs = list.filter(Boolean);
+  if (xs.length < 2) return xs.join('');
+  return `<div class="recap-row">${xs.join('')}</div>`;
+}
 
 export function opsView() {
   const f = ui.filters;
@@ -33,6 +41,10 @@ export function opsView() {
   if (q) txs = txs.filter((t) => (t.note || '').toLowerCase().includes(q) || store.categoryOf(t).name.toLowerCase().includes(q));
   const t = store.totals(txs);
   const cat = f.categoryId && store.get('categories', f.categoryId);
+  // зарплата в конце месяца — деньги на следующий: в бюджете доход месяца другой, объясняем разницу
+  const budgetIncome = !q && !f.categoryId && (f.type === 'all' || f.type === 'income') ? Math.round(incomeFor(ui.month).reduce((s, x) => s + x.amount, 0)) : null;
+  const incomeNote = budgetIncome != null && Math.abs(budgetIncome - t.income) >= 1
+    ? `<p class="hint">💡 В бюджете месяца доход — <b>${money(budgetIncome, { compact: true })}</b>: зарплата в последнюю неделю месяца — это деньги на следующий месяц.</p>` : '';
   const chip = (v, label) => `<button class="chip ${f.type === v ? 'on' : ''}" data-action="setFilter" data-group="type" data-value="${v}">${label}</button>`;
 
   return `<div class="view">
@@ -46,7 +58,7 @@ export function opsView() {
     ${txs.length ? `<div class="tiles">
       <div class="tile"><span class="l">Доходы</span><span class="v pos">${money(t.income, { compact: true })}</span></div>
       <div class="tile"><span class="l">Расходы</span><span class="v">${money(t.expense, { compact: true })}</span></div>
-    </div>` : ''}
+    </div>${incomeNote}` : ''}
     ${txs.length ? groupByDay(txs).map(([date, items]) => `<div class="day-head"><span>${dayTitle(date)}</span></div>${card('', '', items.map(txRow).join(''), { tight: true })}`).join('')
       : empty('🔍', 'Ничего нет', q || f.type !== 'all' || f.categoryId ? 'Попробуйте другой фильтр' : 'В этом месяце операций нет')}
   </div>`;
@@ -98,7 +110,7 @@ function analyticsMonth(modeChips) {
     ${pageSeg('analytics')}
     ${monthNav('итоги месяца')}
     <div class="chips scroll">${typeChip('expense', 'Расходы')}${typeChip('income', 'Доходы')}<span class="chip-sep"></span>${chip('all', 'Всё')}${chip('shared', 'Общее')}${chip('mine', 'Моё')}<span class="chip-sep"></span>${modeChips}</div>
-    ${isCurrent ? yearRecapCard() + recapCard() : ''}
+    ${storiesRow([...(isCurrent ? [yearRecapCard(), recapCard()] : []), recapBtn])}
     ${cats.length ? card('', '', `
       <div class="donut-wrap">${donut(cats.map((c) => ({ value: c.total, color: c.cat.color, label: c.cat.name })), { center, size: 210, stroke: 20 })}</div>
       <div>${cats.map((c) => {
@@ -111,7 +123,6 @@ function analyticsMonth(modeChips) {
       }).join('')}</div>`) : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ничего нет`)}
     ${type === 'expense' ? leaksCard(month, filt(prevMonth), isCurrent ? Math.min(Number(today().slice(8, 10)), dim) : dim, prevLabel) : ''}
     ${type === 'expense' && scopeF === 'all' ? splitCard(ui.month) : ''}
-    ${recapBtn}
     ${isCurrent ? smokeCard() : ''}
     ${aiCard()}
     ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}

@@ -6,11 +6,11 @@ import { openSheet, closeSheet, toast, haptic } from './ui.js';
 import { celebrate } from './fx.js';
 import { bar, moneyTabs } from './view-kit.js';
 import { todayAllowance, monthClose, whatIf, whatIfBase, monthName, monthGen, monthWhen } from './path.js';
-import { debtPlan, activeDebts, payFromOf, payDebt, debtIcon } from './debts.js';
+import { debtPlan, payFromOf, payDebt, debtIcon } from './debts.js';
 import { cushionGoal } from './plan.js';
 import { debtClosedFx } from './forms-debts.js';
 import { picks, radioValue, walletOptions, readAmount, shake } from './form-kit.js';
-import { esc, money, today, addDays, monthKey, shiftMonth, inputValue, plural } from './utils.js';
+import { esc, money, today, addDays, inputValue, plural } from './utils.js';
 
 const short = (n) => money(n, { compact: true });
 const signed = (n) => (n < 0 ? `−${short(-n)}` : short(n));

@@ -177,12 +177,6 @@ export function undoTask(id) {
   store.put('shared', { ...rest, due: prev.due, turn: prev.turn, lastDone: prev.lastDone, lastBy: prev.lastBy, done: false, doneAt: null });
 }
 
-/** Перенести срок (не успеваем — сделаем завтра или на выходных). */
-export function snoozeTask(id, days) {
-  const x = store.get('shared', id);
-  if (x) store.put('shared', { ...x, due: addDays(today() > x.due ? today() : x.due, days) });
-}
-
 /** Что сделать сегодня этому человеку: просроченное и на сегодня (его, по очереди его, или кого угодно)
  *  и сроки документов, которые уже в окне предупреждения. */
 export function tasksDueFor(person = store.me(), t = today()) {

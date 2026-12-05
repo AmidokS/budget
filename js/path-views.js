@@ -2,7 +2,7 @@
 // и их карточки на главной. Расчёты — в debts.js и path.js, здесь только отображение.
 
 import * as store from './store.js';
-import { icon } from './ui.js';
+import { ui, icon } from './ui.js';
 import { card, bar, heroNum, empty, moneyTabs } from './view-kit.js';
 import { lineChart } from './charts.js';
 import { debts, debtPlan, debtTotals, compareStrategies, debtIcon, debtFrees, payFromOf } from './debts.js';
@@ -55,6 +55,8 @@ export function debtsView() {
   const strategies = open.length ? compareStrategies() : [];
   const best = strategies.filter((x) => x.plan.end).sort((a, b) => a.plan.months - b.plan.months || a.plan.interest - b.plan.interest)[0];
   const cur = strategies.find((x) => x.v === s.debtStrategy);
+  // способ выбирают один раз — сравнение всех трёх раскрывается по «Сравнить»
+  const showStrats = ui.debtStrats || !cur;
 
   if (!all.length) {
     return `<div class="view">${moneyTabs('money/debts')}
@@ -74,14 +76,14 @@ export function debtsView() {
     ${open.length ? card('В месяц на долги', '', `<button class="plain row between full" data-action="debtExtra" style="padding:2px 0 6px">
         <span class="small muted" style="text-align:left">сверх обязательных платежей</span>
         <b class="mid-num ${s.debtExtra ? '' : 'warn-t'}">${s.debtExtra ? short(s.debtExtra) : 'указать'}</b></button>`) : ''}
-    ${open.length > 1 ? card('Как гасить', '', `<div class="strats">${strategies.map((x) => `
+    ${open.length > 1 ? card('Как гасить', `<button class="link" data-action="debtStrats">${showStrats ? 'Свернуть' : 'Сравнить'}</button>`, `<div class="strats">${(showStrats ? strategies : strategies.filter((x) => x.v === cur.v)).map((x) => `
       <button class="strat ${x.v === s.debtStrategy ? 'on' : ''}" data-action="debtStrategy" data-v="${x.v}">
         <span class="em sm">${x.icon}</span>
         <span class="t"><b>${x.label}</b><small>${esc(x.help)}</small></span>
         <span class="v num">${x.plan.end ? `${monthShort(x.plan.end)} ${x.plan.end.slice(2, 4)}` : '—'}<small>${x.plan.end ? `${x.plan.months} мес.` : ''}${x.plan.interest > 1 ? ` · +${short(x.plan.interest)}` : ''}</small></span>
       </button>`).join('')}</div>
       ${best && cur && best.v !== cur.v && (!cur.plan.end || best.plan.months < cur.plan.months) ? `<p class="hint">💡 «${best.label}» — ${cur.plan.end ? `на ${cur.plan.months - best.plan.months} мес. быстрее` : 'единственный способ успеть с этой суммой'}.</p>` : ''}
-      ${strategies.some((x) => x.plan.interest > 1) ? '<p class="hint">Справа — когда будете свободны и сколько уйдёт на проценты.</p>' : ''}`) : ''}
+      ${showStrats && strategies.some((x) => x.plan.interest > 1) ? '<p class="hint">Справа — когда будете свободны и сколько уйдёт на проценты.</p>' : ''}`) : ''}
     ${open.length ? card(`Очередь${manual ? ' · свой порядок' : ''}`, '<button class="link" data-action="newLoan">+ Добавить</button>',
       queue.map((l, i) => debtRow(l, { n: i + 1, end: ends.get(l.id), arrows: manual ? { first: i === 0, last: i === queue.length - 1 } : null })).join(''), { tight: true }) : ''}
     ${dp.end && dp.series.length > 2 ? card('Как будет таять долг', '', `<div class="hero-chart">${lineChart(dp.series.slice(1).map((v, i) => ({ date: `${shiftKey(i)}-01`, value: v })), { height: 90, label: (pt) => monthShort(pt.date.slice(0, 7)), tip: (pt) => `конец месяца, ${monthWhen(pt.date.slice(0, 7))}: ${pt.value > 0 ? `осталось ${short(pt.value)}` : 'долгов нет 🎉'}` })}</div>`) : ''}

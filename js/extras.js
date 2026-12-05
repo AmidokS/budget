@@ -129,19 +129,6 @@ export function payoffOptions(loan) {
   });
 }
 
-/** Какой кредит гасить первым: с самой высокой ставкой (выгоднее) или самый маленький (быстрее закрыть). */
-export function payoffAdvice() {
-  const ls = store.loans().filter((l) => !store.loanState(l).done);
-  if (ls.length < 2) return null;
-  const withRate = ls.filter((l) => l.rate > 0);
-  if (withRate.length) {
-    const top = [...withRate].sort((a, b) => b.rate - a.rate)[0];
-    return { loan: top, reason: `у него самая высокая ставка (${top.rate}%) — доплаты по нему экономят больше всего на процентах` };
-  }
-  const small = [...ls].sort((a, b) => store.loanState(a).left - store.loanState(b).left)[0];
-  return { loan: small, reason: 'у него самый маленький остаток — закроете быстрее и освободите платёж' };
-}
-
 // ---------- Подписки ----------
 
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-zа-яёąćęłńóśźż0-9 ]/gi, '').trim();
@@ -168,7 +155,9 @@ export const findSubscriptions = () => store.cached('subs:' + today(), () => {
     const last = txs.reduce((m, t) => (t.date > m.date ? t : m), txs[0]);
     if (last.date < addDays(today(), -62)) continue; // давно не списывалось — уже не подписка
     const cat = store.categoryOf(last);
-    subs.push({ key, name: last.note || (key.startsWith('r:') ? store.get('recurring', last.recurringId)?.name : '') || cat.name, icon: cat.icon, monthly: median, yearly: median * 12, last: last.date, count: txs.length, person: last.person });
+    subs.push({ key, name: last.note || (key.startsWith('r:') ? store.get('recurring', last.recurringId)?.name : '') || cat.name, icon: cat.icon, monthly: median, yearly: median * 12, last: last.date, count: txs.length, person: last.person, rec: key.startsWith('r:'),
+      // жильё, коммуналка, кредиты — обязательное, а не подписка «на отмену»
+      must: store.isBillLike({ ...last, recurringId: null }) });
   }
   return subs.sort((a, b) => b.yearly - a.yearly);
 });

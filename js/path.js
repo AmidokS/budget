@@ -213,6 +213,17 @@ export function salaryPlanFor(person, amount) {
 
 const evScope = (e) => (e.kind === 'loan' ? 'fixed' : e.scope || store.get('categories', e.categoryId)?.scope || 'personal');
 
+/** Платежи по кредитам без автоплатежа (в «Регулярных» их нет): ближайший платёж каждого — до даты until включительно.
+ *  В бюджете месяца они идут строкой «долги», а для «до зарплаты» и «Ближайшего» их надо учесть отдельно. */
+export function manualLoanBills(until) {
+  const t = today();
+  return activeDebts().filter((l) => l.monthly > 0 && !store.get('recurring', 'rl_' + l.id)?.active).map((l) => {
+    const st = store.loanState(l);
+    return st.next && st.next >= t && st.next <= until && !st.done
+      ? { date: st.next, amount: -round(Math.min(l.monthly, st.left)), kind: 'loan', label: l.name, loanId: l.id } : null;
+  }).filter(Boolean);
+}
+
 /** До ближайшей зарплаты: сколько денег свободно после обязательных платежей и карманных, и сколько это в день. */
 export function untilPayday() {
   return store.cached('untilPayday:' + today(), () => {
@@ -221,7 +232,8 @@ export function untilPayday() {
     const next = ev.find((e) => e.kind === 'salary');
     if (!next) return null;
     const days = Math.max(1, daysTo(t, next.date));
-    const billsList = ev.filter((e) => e.kind !== 'salary' && e.amount < 0 && e.date < next.date && evScope(e) !== 'personal');
+    const billsList = [...ev.filter((e) => e.kind !== 'salary' && e.amount < 0 && e.date <= next.date && evScope(e) !== 'personal'), ...manualLoanBills(next.date)]
+      .sort((a, b) => a.date.localeCompare(b.date));
     const bills = round(-sum(billsList, (e) => e.amount));
     const cash = store.potBalance();
     const mk = monthKey();
