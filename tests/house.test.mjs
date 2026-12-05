@@ -174,3 +174,21 @@ test('свои готовые: несколько через запятую, з�
   // нельзя назвать своё так же, как другое готовое
   assert.equal(house.saveTemplate({ name: 'помыть посуду' }, trash), null);
 });
+
+test('готовые дела: раз в неделю и реже — на ближайшую субботу, уборка — по очереди; цветы — на сегодня', () => {
+  assert.equal(house.nextSaturday('2026-12-05'), '2026-12-05', 'суббота — сегодня');
+  assert.equal(house.nextSaturday('2026-12-07'), '2026-12-12', 'понедельник → суббота');
+  assert.equal(house.nextSaturday('2026-12-06'), '2026-12-12', 'воскресенье → следующая суббота');
+  const vac = house.taskFromTemplate(house.TASK_TEMPLATES.find((t) => t.name === 'Пропылесосить'));
+  assert.equal(vac.due, house.nextSaturday());
+  assert.equal(vac.who, 'turns');
+  const flowers = house.taskFromTemplate(house.TASK_TEMPLATES.find((t) => t.name === 'Полить цветы'));
+  assert.equal(flowers.due, today());
+  assert.equal(flowers.who, '');
+});
+
+test('привычные блюда: можно выбрать, какие добавить', () => {
+  assert.equal(house.addStarterDishes(['Плов', 'Борщ']), 2);
+  assert.deepEqual(house.dishes().map((d) => d.name).sort(), ['Борщ', 'Плов']);
+  assert.equal(house.addStarterDishes(['Плов']), 0, 'уже есть');
+});

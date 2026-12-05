@@ -327,6 +327,7 @@ export function transactionSheet(tx = null, preset = {}) {
         closeSheet();
         if (!editing) celebrate(); else haptic();
         checkBudget(rec);
+        if (!editing) preset.onSaved?.(rec);
       });
       body.querySelector('#txDelete')?.addEventListener('click', () => { closeSheet(true); deleteTransaction(tx); });
       if (editing) bindReactions(body, tx);

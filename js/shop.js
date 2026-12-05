@@ -105,8 +105,9 @@ export function shopView() {
     const home = !x.done && findPantry(x.name);
     const meta = [x.where && !whereFilter ? `📍 ${esc(x.where)}` : '', home && home.qty != null ? `дома: ${esc(qtyText(home))}` : '', x.note ? esc(x.note) : '',
       x.who !== meId && !x.done ? `${esc(store.personName(x.who))}, ${ago(x.createdAt)}` : ''].filter(Boolean).join(' · ');
-    return `<div class="shop-row ${x.done ? 'done' : ''} ${fresh ? 'fresh' : ''}">
-      <button class="shop-check" data-action="shopToggle" data-id="${x.id}" aria-label="${x.done ? 'Вернуть в список' : 'Куплено'}: ${esc(x.name)}">${x.done ? '✓' : ''}</button>
+    const pend = pending.has(x.id);
+    return `<div class="shop-row ${x.done ? 'done' : ''} ${pend ? 'pending' : ''} ${fresh ? 'fresh' : ''}">
+      <button class="shop-check" data-action="shopToggle" data-id="${x.id}" aria-label="${x.done ? 'Вернуть в список' : 'Куплено'}: ${esc(x.name)}">${x.done || pend ? '✓' : ''}</button>
       <button class="shop-name" data-action="shopEdit" data-id="${x.id}"><b>${x.urgent && !x.done ? '⚡ ' : ''}${esc(x.name)}${x.qty ? ` <span class="shop-qty">${esc(x.qty)}</span>` : ''}</b>${meta ? `<small>${meta}</small>` : ''}</button>
     </div>`;
   };
@@ -133,7 +134,7 @@ export function shopView() {
       : `<div class="empty"><span class="em">🛒</span><b>${done.length ? 'Всё куплено 🎉' : 'Список пуст'}</b><p>Добавьте, что нужно купить — ${esc(store.personName(store.partner()))} увидит это у себя в приложении. Можно сразу с количеством: «яйца 10», «молоко 2 л».</p></div>`}
     ${done.length ? card(`Куплено · ${done.length}`, `<button class="link" data-action="shopClear">Очистить</button>`, done.slice(0, 30).map(row).join('')
       + `<div style="padding:6px 18px 14px"><button class="btn ghost full sm" data-action="shopToExpense">🧾 Записать покупку в расходы</button></div>`, { tight: true }) : ''}
-    <p class="hint">💡 Товары разложены по отделам магазина. Купили — отметьте кружок: если товар есть в «Запасах», дома его станет больше само.</p>
+    ${all.length || done.length ? '<p class="hint">💡 Товары разложены по отделам магазина. Купили — отметьте кружок: если товар есть в «Запасах», дома его станет больше само.</p>' : ''}
   </div>`;
 }
 
@@ -150,21 +151,39 @@ export function bindShop(view) {
 
 // ---------- Действия ----------
 
+// Отметили «куплено» — строка зачёркивается на месте и уходит вниз через 2,5 с: список не прыгает под пальцем.
+// Нажали ещё раз за это время — отметка снимается.
+const pending = new Map();
+const PENDING_MS = 2500;
+function markRow(id, on) {
+  const b = document.querySelector(`#view .shop-check[data-id="${id}"]`);
+  b?.closest('.shop-row')?.classList.toggle('pending', on);
+  if (b) b.textContent = on ? '✓' : '';
+}
+
 export function toggleItem(id) {
   const x = store.get('shared', id);
   if (!x) return;
   haptic();
+  if (pending.has(id)) { clearTimeout(pending.get(id)); pending.delete(id); markRow(id, false); return; }
   if (!x.done) {
-    // купили — прибавить к запасу дома
-    const was = restock(x);
-    store.put('shared', { ...x, done: true, doneBy: store.me(), doneAt: Date.now(), restocked: was });
-    const home = was && store.get('shared', was.id);
-    if (!shopTodo().length) toast('Всё куплено 🎉', { type: 'success' });
-    else if (home) toast(`${home.name}: дома теперь ${qtyText(home)}`, { timeout: 2500 });
-  } else {
-    if (x.restocked) unrestock(x.restocked);
-    store.put('shared', { ...x, done: false, doneBy: null, doneAt: null, restocked: null });
+    pending.set(id, setTimeout(() => { pending.delete(id); buy(id); }, PENDING_MS));
+    markRow(id, true);
+    return;
   }
+  if (x.restocked) unrestock(x.restocked);
+  store.put('shared', { ...x, done: false, doneBy: null, doneAt: null, restocked: null });
+}
+
+function buy(id) {
+  const x = store.get('shared', id);
+  if (!x || x.done) return;
+  // купили — прибавить к запасу дома
+  const was = restock(x);
+  store.put('shared', { ...x, done: true, doneBy: store.me(), doneAt: Date.now(), restocked: was });
+  const home = was && store.get('shared', was.id);
+  if (!shopTodo().length) toast('Всё куплено 🎉', { type: 'success' });
+  else if (home) toast(`${home.name}: дома теперь ${qtyText(home)}`, { timeout: 2500 });
 }
 
 export function clearDone() {
@@ -183,13 +202,21 @@ export function pantryAllToShop() {
   if (n) { haptic(); toast(`В список +${n}`, { type: 'success' }); }
 }
 
-/** Купленное → одна трата из общих денег (Продукты): «Biedronka: молоко, хлеб…». Сам список купленного очищается кнопкой «Очистить». */
+/** Купленное → одна трата из общих денег: «Biedronka: молоко, хлеб…». Только бытовое и гигиена — «Дом и быт», иначе «Продукты».
+ *  Записали — эти пункты убираются из «Куплено» (можно вернуть). */
 export function doneToExpense() {
-  const done = shopDone().filter((x) => (x.doneAt || 0) > Date.now() - 3 * 864e5);
-  const names = (done.length ? done : shopDone()).map((x) => x.name);
+  const recent = shopDone().filter((x) => (x.doneAt || 0) > Date.now() - 3 * 864e5);
+  const done = recent.length ? recent : shopDone();
+  const names = done.map((x) => x.name);
   const list = names.length > 4 ? `${names.slice(0, 3).join(', ')} и ещё ${names.length - 3}` : names.join(', ');
   const note = `${usualShop()}: ${list}`;
-  transactionSheet(null, { type: 'expense', scope: 'shared', wallet: store.defaultWallet(store.me()), note, date: today(), categoryId: store.categoryId('expense', 'Продукты') });
+  const household = done.length && done.every((x) => ['home', 'care'].includes(catKey(x)));
+  const categoryId = (household && store.categoryId('expense', 'Дом и быт')) || store.categoryId('expense', 'Продукты');
+  transactionSheet(null, { type: 'expense', scope: 'shared', wallet: store.defaultWallet(store.me()), note, date: today(), categoryId,
+    onSaved: () => {
+      done.forEach((x) => store.remove('shared', x.id));
+      setTimeout(() => toast('Купленное убрано из списка', { action: 'Вернуть', onAction: () => done.forEach((x) => store.put('shared', { ...x })), timeout: 5000 }), 600);
+    } });
 }
 
 export function itemSheet(id) {

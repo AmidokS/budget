@@ -96,10 +96,11 @@ export const STARTER_DISHES = [
   { name: 'Суп с фрикадельками', icon: '🥣', items: ['Фарш', 'Картошка', 'Морковь', 'Лук', 'Вермишель'] },
   { name: 'Омлет с овощами', icon: '🍳', items: ['Яйца', 'Молоко', 'Помидоры', 'Перец'] },
 ];
-export function addStarterDishes() {
+/** Добавить привычные блюда (names — какие выбрали; без него — все). */
+export function addStarterDishes(names = null) {
   const have = new Set(dishes().map((d) => d.name.toLowerCase()));
   let n = 0;
-  for (const d of STARTER_DISHES) if (!have.has(d.name.toLowerCase())) { saveDish(d); n++; }
+  for (const d of STARTER_DISHES) if (!have.has(d.name.toLowerCase()) && (!names || names.includes(d.name))) { saveDish(d); n++; }
   return n;
 }
 
@@ -190,11 +191,11 @@ export function tasksDueFor(person = store.me(), t = today()) {
 
 /** Готовые дела по дому (следующий срок — от дня выполнения). */
 export const TASK_TEMPLATES = [
-  { group: 'home', name: 'Пропылесосить', icon: '🧹', every: 1, unit: 'week' },
-  { group: 'home', name: 'Помыть полы', icon: '🧽', every: 1, unit: 'week' },
-  { group: 'home', name: 'Поменять постельное бельё', icon: '🛏️', every: 2, unit: 'week' },
+  { group: 'home', name: 'Пропылесосить', icon: '🧹', every: 1, unit: 'week', who: 'turns' },
+  { group: 'home', name: 'Помыть полы', icon: '🧽', every: 1, unit: 'week', who: 'turns' },
+  { group: 'home', name: 'Поменять постельное бельё', icon: '🛏️', every: 2, unit: 'week', who: 'turns' },
   { group: 'home', name: 'Полить цветы', icon: '🪴', every: 4, unit: 'day' },
-  { group: 'home', name: 'Почистить холодильник', icon: '🧊', every: 1, unit: 'month' },
+  { group: 'home', name: 'Почистить холодильник', icon: '🧊', every: 1, unit: 'month', who: 'turns' },
   { group: 'home', name: 'Почистить стиральную машину', icon: '🫧', every: 1, unit: 'month' },
   { group: 'home', name: 'Поменять фильтр для воды', icon: '💧', every: 2, unit: 'month' },
 ];
@@ -244,9 +245,16 @@ export function addTemplates(text) {
   return n;
 }
 
-/** Нажали на готовое — сразу в список дел (на сегодня). */
+/** Ближайшая суббота (сегодня, если сегодня суббота). */
+export const nextSaturday = (t = today()) => addDays(t, (6 - parseDate(t).getDay() + 7) % 7);
+
+/** Нажали на готовое — сразу в список дел. Что повторяется раз в неделю и реже (уборка, бельё) — на ближайшую субботу,
+ *  чтобы несколько дел не свалились на сегодня; ежедневное и раз в несколько дней — на сегодня.
+ *  «По очереди» — только если в семье двое. */
 export function taskFromTemplate(t) {
-  return saveTask({ name: t.name, icon: t.icon, every: t.every, unit: t.unit || '', due: today(), who: t.who || '', warn: t.warn, fromDue: t.fromDue, note: t.note });
+  const due = t.unit && t.unit !== 'day' ? nextSaturday() : today();
+  const who = t.who === 'turns' && store.shared().people.length < 2 ? '' : t.who || '';
+  return saveTask({ name: t.name, icon: t.icon, every: t.every, unit: t.unit || '', due, who, warn: t.warn, fromDue: t.fromDue, note: t.note });
 }
 
 /** Убрать из «Готовых»: своё — удалить, встроенное — запомнить, что убрано. Возвращает, как вернуть. */

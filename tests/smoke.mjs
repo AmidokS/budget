@@ -221,7 +221,10 @@ const panRes = await page.evaluate(async () => {
   location.hash = '#/shop'; await wait();
   const grouped = !!document.querySelector(`#view [data-action="shopToggle"][data-id="${item.id}"]`);
   document.querySelector(`[data-action="shopToggle"][data-id="${item.id}"]`)?.click(); await wait();
-  const after = P.findPantry('сахар').qty;
+  // строка сначала зачёркивается на месте, вниз уходит через 2,5 с
+  const pend = !!document.querySelector(`#view .shop-row.pending [data-id="${item.id}"]`) && P.findPantry('сахар').qty === 1;
+  await wait(2700);
+  const after = pend ? P.findPantry('сахар').qty : -1;
   document.querySelector(`[data-action="shopToggle"][data-id="${item.id}"]`)?.click(); await wait();
   return grouped && after === 2 && P.findPantry('сахар').qty === 1 || `grouped=${grouped} after=${after} back=${P.findPantry('сахар').qty}`;
 });
@@ -241,7 +244,8 @@ ok('Меню: привычные блюда, блюдо на сегодня, п�
   const house = await import('/js/house.js');
   const { today } = await import('/js/utils.js');
   location.hash = '#/shop/menu'; await wait();
-  document.querySelector('#view [data-action="dishStarter"]')?.click(); await wait();
+  document.querySelector('#view [data-action="dishStarter"]')?.click(); await wait(400);
+  document.querySelector('dialog[open] button[type=submit]')?.click(); await wait();
   const plov = house.dishes().find((d) => d.name === 'Плов');
   if (!plov) return false;
   house.addMeal(today(), plov.id); await wait();

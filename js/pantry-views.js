@@ -28,7 +28,7 @@ function row(x) {
   return `<div class="pan-row ${cls}">
     <button class="shop-name" data-action="pantryEdit" data-id="${x.id}"><b>${esc(x.name)}</b>${meta ? `<small>${meta}</small>` : ''}</button>
     ${x.qty == null
-      ? `<button class="chip pan-ask" data-action="pantryEdit" data-id="${x.id}">сколько?</button>`
+      ? `<button class="chip pan-ask" data-action="pantryQty" data-id="${x.id}">сколько?</button>`
       : `<div class="pan-qty">
         <button data-action="pantryStep" data-id="${x.id}" data-d="-1" aria-label="Меньше: ${esc(x.name)}" ${x.qty <= 0 ? 'disabled' : ''}>−</button>
         <b>${esc(P.qtyText(x))}</b>
@@ -72,7 +72,7 @@ export function pantryView() {
     </div>`;
   }
   return `<div class="view">${head}${search}
-    <div class="chips scroll">${chip('all', 'Всё', all.length)}${chip('need', '⚠️ Заканчивается', need.length)}${chip('exp', '⏳ Срок', exp.length)}${chip('must', 'Всегда дома', must.length)}</div>
+    <div class="chips scroll">${chip('all', 'Всё', all.length)}${chip('need', '⚠️ Заканчивается', need.length)}${chip('exp', '⏳ Срок', exp.length)}${must.length < all.length ? chip('must', 'Всегда дома', must.length) : ''}</div>
     ${filter === 'all' && need.length ? `<div class="insight warn pan-need"><span class="spark">⚠️</span><p>Заканчивается: ${need.slice(0, 4).map((x) => esc(x.name.toLowerCase())).join(', ')}${need.length > 4 ? ` и ещё ${need.length - 4}` : ''}
       <small>${needOut.length ? `${needOut.length === need.length ? 'Ещё не в списке покупок' : `В списке уже ${need.length - needOut.length}, остальные — добавьте`}` : 'Всё уже в списке покупок 👍'}</small>
       ${needOut.length ? `<button class="btn sm primary" data-action="pantryAllToShop" style="margin-top:10px">🛒 Добавить в список${needOut.length > 1 ? ` (${needOut.length})` : ''}</button>` : ''}</p></div>` : ''}
@@ -173,6 +173,54 @@ export function pantrySheet(id, preset = {}) {
         if (!await confirmDialog(`Удалить «${x.name}» из запасов?`)) return;
         store.remove('shared', x.id); closeSheet(true);
         toast('Удалено', { action: 'Вернуть', onAction: () => store.put('shared', { ...x }), timeout: 5000 });
+      });
+    },
+  });
+}
+
+/** Запасы в том порядке, как они на экране: по отделам, внутри — по названию. */
+const inOrder = () => P.pantry().slice().sort((a, b) => catOrder(a.cat || guessCat(a.name)) - catOrder(b.cat || guessCat(b.name)) || a.name.localeCompare(b.name, 'ru'));
+
+/** «Сколько?» — быстро: − [число] + и единица. «Дальше» — следующий запас без количества, чтобы пройти все подряд. */
+export function pantryQtySheet(id) {
+  const x = store.get('shared', id);
+  if (!x) return;
+  const next = () => inOrder().find((y) => y.qty == null && y.id !== id);
+  const left = P.pantry().filter((y) => y.qty == null && y.id !== id).length;
+  const fmt = (n) => String(n).replace('.', ',');
+  openSheet({
+    title: `${esc(x.name)} — сколько дома?`,
+    body: `<form autocomplete="off" novalidate>
+      <div class="qty-pick">
+        <button type="button" class="icon-btn" data-q="-1" aria-label="Меньше">−</button>
+        <input class="input num" name="qty" inputmode="decimal" value="${x.qty == null ? 1 : fmt(x.qty)}" aria-label="Сколько есть">
+        <button type="button" class="icon-btn" data-q="1" aria-label="Больше">+</button>
+      </div>
+      ${picks('unit', UNITS.map((u) => ({ v: u.v, label: u.v })), x.unit || 'шт').replace('class="chips"', 'class="chips scroll"')}
+      <div class="row gap" style="margin-top:12px"><button type="button" class="btn ghost sm grow" data-zero>Нет дома</button><button type="button" class="btn ghost sm grow" data-more>Подробнее…</button></div>
+      <div class="form-actions"><button class="btn primary grow" type="submit">${left ? `Дальше → · ещё ${left}` : 'Готово'}</button></div>
+    </form>`,
+    onMount(body) {
+      const form = body.querySelector('form');
+      const num = () => Number(String(form.qty.value).replace(',', '.')) || 0;
+      const step = () => unitOf(radioValue(form, 'unit') || 'шт').step;
+      body.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => {
+        form.qty.value = fmt(Math.max(0, Math.round((num() + step() * Number(b.dataset.q)) * 100) / 100)); haptic();
+      }));
+      const save = (qty) => {
+        const before = P.pantryState(x);
+        const saved = P.savePantry({ ...x, qty, unit: radioValue(form, 'unit') || x.unit || 'шт' });
+        if (!before.low && P.pantryState(saved).low) { P.addToShop(saved); toast(`${saved.name} заканчивается — добавил в список покупок`, { type: 'success' }); }
+        const n = next();
+        if (n) { closeSheet(true); pantryQtySheet(n.id); } else closeSheet();
+      };
+      body.querySelector('[data-zero]').addEventListener('click', () => save(0));
+      body.querySelector('[data-more]').addEventListener('click', () => { closeSheet(true); pantrySheet(id); });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const q = Number(String(form.qty.value).replace(',', '.'));
+        if (!(q >= 0) || form.qty.value.trim() === '') { form.qty.focus(); shake(form.qty); return; }
+        save(q);
       });
     },
   });
