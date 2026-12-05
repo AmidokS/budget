@@ -170,9 +170,13 @@ function bindViewInputs(view) {
       const a = inp.value.trim() ? parseAmount(inp.value) : 0;
       if (!(a >= 0) || (k === 'hours' && a > 24)) { toast(k === 'hours' ? 'Часов в день — от 1 до 24' : 'Введите сумму', { type: 'error' }); return; }
       const paydays = store.shared().paydays.map((w) => ({ ...w }));
-      paydays[Number(inp.dataset.payday)][k] = k === 'hours' ? a : toBase(a);
-      store.setShared({ paydays });
-      toast('Сохранено', { type: 'success' });
+      const w = paydays[Number(inp.dataset.payday)];
+      w[k] = k === 'hours' ? a : toBase(a);
+      const s = store.shared();
+      // вписали сумму или ставку — доход этого человека считается по ним, а не по истории всех доходов
+      const offAuto = k !== 'hours' && a > 0 && s.incomeAuto?.[w.person];
+      store.setShared(offAuto ? { paydays, incomeAuto: { ...s.incomeAuto, [w.person]: false } } : { paydays });
+      toast(offAuto ? 'Сохранено — доход теперь по этой сумме' : 'Сохранено', { type: 'success' });
       return;
     }
     const v = Math.round(Number(inp.value));
