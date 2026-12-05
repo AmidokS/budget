@@ -161,19 +161,14 @@ ok('Главная: «Сегодня на общее можно»', await page.e
   return /сегодня на общее/i.test(document.getElementById('view').innerText);
 }));
 step = 'доходы: по истории';
-ok('Доходы: разбор по людям и источникам, переключатель «по истории» меняет бюджет', await page.evaluate(async () => {
+ok('Доходы: разбор по людям и источникам, без «Учёта работы» доход в бюджете — по истории', await page.evaluate(async () => {
   const wait = () => new Promise((r) => setTimeout(r, 300));
   location.hash = '#/money/income'; await wait();
   const v = document.getElementById('view').innerText;
-  const sw = document.querySelector('[data-income-auto]');
-  if (!/откуда/i.test(v) || !sw) return false;
-  sw.click(); await wait();
+  if (!/откуда/i.test(v) || document.querySelector('[data-income-auto]')) return false;
   location.hash = '#/money/budget'; await wait();
   const b = document.getElementById('view').innerText;
-  const ok = /доход на /i.test(b) && /по истории доходов|ещё ожидается \(обычно/.test(b);
-  location.hash = '#/money/income'; await wait();
-  document.querySelector('[data-income-auto]')?.click(); await wait();
-  return ok;
+  return /доход на /i.test(b) && /по истории доходов|ещё ожидается \(обычно/.test(b);
 }));
 step = 'кнопка «Назад»';
 ok('«Назад» возвращает туда, откуда пришли: бюджет → карманные → назад = бюджет', await page.evaluate(async () => {
