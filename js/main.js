@@ -166,17 +166,13 @@ function bindViewInputs(view) {
   }));
   view.querySelectorAll('[data-payday]').forEach((inp) => inp.addEventListener('change', () => {
     const k = inp.dataset.k;
-    if (k === 'amount' || k === 'rate' || k === 'hours') {
+    if (k === 'amount') {
       const a = inp.value.trim() ? parseAmount(inp.value) : 0;
-      if (!(a >= 0) || (k === 'hours' && a > 24)) { toast(k === 'hours' ? 'Часов в день — от 1 до 24' : 'Введите сумму', { type: 'error' }); return; }
+      if (!(a >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
       const paydays = store.shared().paydays.map((w) => ({ ...w }));
-      const w = paydays[Number(inp.dataset.payday)];
-      w[k] = k === 'hours' ? a : toBase(a);
-      const s = store.shared();
-      // вписали сумму или ставку — доход этого человека считается по ним, а не по истории всех доходов
-      const offAuto = k !== 'hours' && a > 0 && s.incomeAuto?.[w.person];
-      store.setShared(offAuto ? { paydays, incomeAuto: { ...s.incomeAuto, [w.person]: false } } : { paydays });
-      toast(offAuto ? 'Сохранено — доход теперь по этой сумме' : 'Сохранено', { type: 'success' });
+      paydays[Number(inp.dataset.payday)].amount = toBase(a);
+      store.setShared({ paydays });
+      toast('Сохранено', { type: 'success' });
       return;
     }
     const v = Math.round(Number(inp.value));
@@ -373,6 +369,7 @@ registerActions({
   debtExtra: () => forms.debtExtraSheet(),
   starterBuffer: () => forms.starterBufferSheet(),
   sharedLimit: () => forms.sharedLimitSheet(),
+  incomeMode: ({ p, v }) => store.setShared({ incomeAuto: { ...store.shared().incomeAuto, [p]: v === 'history' } }),
   addPayday: () => store.setShared({ paydays: [...store.shared().paydays, { person: store.me(), day: 10, from: 10, to: 10 }] }),
   delPayday: ({ i }) => store.setShared({ paydays: store.shared().paydays.filter((_, k) => k !== Number(i)) }),
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },

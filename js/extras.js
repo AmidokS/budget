@@ -18,36 +18,6 @@ export function avgSalary(person) {
 
 // ---------- Сколько придёт в зарплату: история → ставка или сумма из настроек → среднее ----------
 
-/** Пасха (григорианский календарь) — для польских праздников. */
-function easter(y) {
-  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const mo = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(y, mo - 1, day);
-}
-const FIXED_HOLIDAYS = ['01-01', '01-06', '05-01', '05-03', '08-15', '11-01', '11-11', '12-24', '12-25', '12-26'];
-/** Праздник в Польше (нерабочий день): фиксированные + пасхальный понедельник и Божье Тело. */
-export function isHoliday(iso) {
-  if (FIXED_HOLIDAYS.includes(iso.slice(5))) return true;
-  const e = easter(Number(iso.slice(0, 4)));
-  return [1, 60].some((k) => toISODate(new Date(e.getFullYear(), e.getMonth(), e.getDate() + k)) === iso);
-}
-/** Рабочие дни (пн–пт без праздников) между датами включительно. */
-export function workdays(from, to) {
-  let n = 0;
-  for (let d = from; d <= to; d = addDays(d, 1)) { const w = parseDate(d).getDay(); if (w !== 0 && w !== 6 && !isHoliday(d)) n++; }
-  return n;
-}
-/** За какие дни платят в эту выплату. Одна зарплата в месяц: число до 25-го — за прошлый месяц, с 25-го — за свой.
- *  Две и больше: до 15-го — за 16-е…конец прошлого месяца, позже — за 1–15 своего. */
-export function workPeriod(w, nominalIso) {
-  const n = store.shared().paydays.filter((p) => p.person === w.person).length;
-  const d = parseDate(nominalIso), y = d.getFullYear(), mo = d.getMonth(), day = d.getDate();
-  const iso = (m, dd) => toISODate(new Date(y, m, dd));
-  if (n <= 1) { const k = day < 25 ? -1 : 0; return { from: iso(mo + k, 1), to: iso(mo + k + 1, 0) }; }
-  return day <= 15 ? { from: iso(mo - 1, 16), to: iso(mo, 0) } : { from: iso(mo, 1), to: iso(mo, 15) };
-}
 /** Сколько приходило в это окно зарплаты раньше: среднее по последним (до 3) выплатам. */
 export function windowHistory(w, refIso = today()) {
   const sal = store.salaries(w.person);
@@ -65,19 +35,14 @@ export function windowHistory(w, refIso = today()) {
   }
   return sums.length ? { amount: round(sums.reduce((a, b) => a + b, 0) / sums.length), n: sums.length } : null;
 }
-/** Сколько ждать в выплату с этим числом: заполнена ставка — ставка × часы × рабочие дни, заполнена сумма — она;
- *  поля пустые — по истории зарплат (последние 3 выплаты в это число, иначе среднее всех). */
+/** Сколько ждать в выплату с этим числом: «Учёт работы» (у кого две зарплаты в месяц) → сумма из настроек →
+ *  история зарплат этого числа → среднее всех зарплат. Доход «по истории» (экран «Доходы») — сумму из настроек не берём. */
 export function windowAmount(w, nominalIso, refIso = today(), fromIso = null) {
   // «Учёт работы» считает выплаты по половинам месяца — подходит только тому, у кого две зарплаты в месяц
   const halves = store.shared().paydays.filter((p) => p.person === w.person).length >= 2;
   const work = fromIso && halves ? expectedForWindow(w.person, fromIso) : null;
   if (work) return { amount: work.amount, source: 'work', estimate: work.estimate };
-  if (w.rate > 0) {
-    const period = workPeriod(w, nominalIso);
-    const days = workdays(period.from, period.to);
-    return { amount: round(w.rate * (w.hours || 8) * days), source: 'rate', days, period };
-  }
-  if (w.amount > 0) return { amount: w.amount, source: 'manual' };
+  if (w.amount > 0 && !store.shared().incomeAuto?.[w.person]) return { amount: w.amount, source: 'manual' };
   const h = windowHistory(w, refIso);
   if (h) return { amount: h.amount, source: 'history', n: h.n };
   const avg = avgSalary(w.person);

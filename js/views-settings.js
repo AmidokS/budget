@@ -12,6 +12,7 @@ import { rate, ratesInfo } from './rates.js';
 import { esc, money, CURRENCIES, getCurrency, currencySign, toDisplay, monthTitle, monthKey, shortDate, plural, monthGen, weekdayName, APP_VERSION } from './utils.js';
 import { workCode, workData } from './work.js';
 import { avgSalary, nextWindow, windowHistory } from './extras.js';
+import { incomeStats } from './income.js';
 
 // ---------- Настройки ----------
 
@@ -78,27 +79,35 @@ export function settingsView(sub, syncState) {
   </div>`;
 }
 
-/** Сумма зарплаты в настройках: «обычно приходит ≈» или ставка × часы по будням, и по чему сейчас считается. */
-function payAmountRows(w, i, avg) {
-  const nx = nextWindow(w);
-  const hist = !!windowHistory(w);
-  const s = store.shared();
-  // ставка — для тех, у кого одна зарплата в месяц (почасовая работа); у кого две — только если уже вписана
-  const showRate = w.rate > 0 || s.paydays.filter((p) => p.person === w.person).length <= 1;
-  const auto = s.incomeAuto?.[w.person] && !(w.rate > 0) && !(w.amount > 0);
+/** Зарплаты одного человека: как считать доход (по истории операций или по суммам / «Учёту работы»), числа выплат. */
+function personPayBlock(p, s) {
+  const wins = s.paydays.map((w, i) => ({ w, i })).filter((x) => x.w.person === p.id);
+  const auto = !!s.incomeAuto?.[p.id];
+  const work = !!workData(p.id) && wins.length >= 2;
+  const seg = `<div class="seg">${[['history', 'По истории'], ['sum', work ? 'Учёт работы' : 'По сумме']].map(([v, l]) => `<button data-action="incomeMode" data-p="${p.id}" data-v="${v}" class="${(v === 'history') === auto ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const val = (v) => (v ? Math.round(toDisplay(v) * 100) / 100 : '');
-  const mon = (iso) => new Date(iso).toLocaleDateString('ru-RU', { month: 'long' });
-  const status = nx?.source === 'work' ? `По «Учёту работы»: ≈ ${money(nx.amount)}${nx.estimate ? ' (период ещё идёт)' : ''} — сумма выше сейчас не используется`
-    : auto ? 'Сейчас — по истории всех доходов (экран «Доходы»). Впишите сумму или ставку — будет по ним'
-    : !nx ? ''
-    : nx.source === 'history' ? `✓ Считается по истории: ≈ ${money(nx.amount)} (${nx.n === 1 ? 'по первой зарплате' : `среднее за ${nx.n} ${plural(nx.n, 'выплату', 'выплаты', 'выплат')}`})`
-    : nx.source === 'rate' ? `По ставке: ≈ ${money(nx.amount)} за ${mon(nx.period.from)}${nx.period.to.slice(8) === '15' ? ' (1–15)' : nx.period.from.slice(8) === '16' ? ' (16–конец)' : ''} — ${nx.days} ${plural(nx.days, 'рабочий день', 'рабочих дня', 'рабочих дней')}.${hist ? ' Очистите ставку и сумму — будет по истории' : ''}`
-    : nx.source === 'manual' ? `Считается по этой сумме.${hist ? ' Очистите поле — будет по истории' : ''}`
-    : nx.source === 'avg' ? `По среднему из внесённых зарплат: ≈ ${money(nx.amount)}`
-    : '';
-  return `<div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${val(w.amount)}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>
-        ${showRate ? `<div class="set-row pay-amount"><span class="small muted">или ставка</span><div class="row gap small muted"><input class="mini-input day num" inputmode="decimal" data-payday="${i}" data-k="rate" value="${val(w.rate)}" placeholder="25" aria-label="Ставка в час"> ${currencySign()}/ч × <input class="mini-input day num" inputmode="decimal" data-payday="${i}" data-k="hours" value="${w.hours || ''}" placeholder="8" aria-label="Часов в день"> ч</div></div>` : ''}
+  const dayRow = (w, i, label) => `<div class="set-row pay-amount"><span class="small muted">${label}</span><div class="row gap small muted">число <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="day" value="${w.day || w.to}" aria-label="Число зарплаты"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>`;
+  let body;
+  if (auto) {
+    const h = incomeStats(p.id);
+    body = `<p class="small ${h.n ? 'pos' : 'dim'} pay-status">${h.n ? `✓ Доход — по истории всех операций доходов: ≈ ${money(h.plan)} в месяц` : 'Доход — по истории операций доходов. Вносите всё, что приходит (зарплату, подработку, переводы) — через месяц появится сумма'} · <button class="link small" data-action="go" data-to="money/income">Доходы</button></p>
+      ${wins.map(({ w, i }, k) => dayRow(w, i, k ? 'ещё зарплата' : 'основная зарплата')).join('')}`;
+  } else {
+    body = wins.map(({ w, i }) => {
+      const nx = nextWindow(w);
+      const row = dayRow(w, i, 'зарплата');
+      if (nx?.source === 'work') return `${row}<p class="small dim pay-status">Из «Учёта работы»: ≈ ${money(nx.amount)}${nx.estimate ? ' (период ещё идёт)' : ''}</p>`;
+      const hist = !!windowHistory(w);
+      const avg = avgSalary(w.person);
+      const status = !nx ? ''
+        : nx.source === 'history' ? `✓ По истории зарплат: ≈ ${money(nx.amount)} (${nx.n === 1 ? 'по первой' : `среднее за ${nx.n} ${plural(nx.n, 'выплату', 'выплаты', 'выплат')}`})`
+        : nx.source === 'manual' ? `По этой сумме.${hist ? ' Очистите поле — будет по истории' : ''}`
+        : nx.source === 'avg' ? `По среднему из внесённых зарплат: ≈ ${money(nx.amount)}` : '';
+      return `${row}<div class="set-row pay-amount"><span class="small muted">обычно приходит ≈</span><input class="mini-input num" inputmode="decimal" data-payday="${i}" data-k="amount" value="${val(w.amount)}" placeholder="${avg ? Math.round(toDisplay(avg)) : 'сумма'}" aria-label="Обычная сумма зарплаты"></div>
         ${status ? `<p class="small ${nx.source === 'history' ? 'pos' : 'dim'} pay-status">${status}</p>` : ''}`;
+    }).join('') || '<p class="small dim pay-status">Зарплат нет — «+ Зарплата» сверху</p>';
+  }
+  return `<div class="pay-person"><div class="set-row"><b>${esc(p.name)}</b>${seg}</div>${body}</div>`;
 }
 
 /** Карманные, окна зарплат, планирование, «Учёт работы». */
@@ -110,12 +119,8 @@ function moneySettingsView() {
       ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span>${numIn('pocket', p.id, s.pocket[p.id] || 0)}</div>`).join('')}
       <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. Карманные пополняются из общих денег («Пополнить» в карточке карманных на главной), остаток переходит на следующий месяц.</p>`)}
     ${card('Зарплаты', `<button class="link" data-action="addPayday">+ Зарплата</button>`, `
-      ${s.paydays.map((w, i) => {
-        const avg = avgSalary(w.person);
-        return `<div class="set-row"><span>${esc(store.personName(w.person))}</span><div class="row gap small muted">число <input class="mini-input day num" inputmode="numeric" data-payday="${i}" data-k="day" value="${w.day || w.to}" aria-label="Число зарплаты"> <button class="icon-btn" style="width:40px;height:40px" data-action="delPayday" data-i="${i}" aria-label="Удалить">${icon('x', 16)}</button></div></div>
-        ${payAmountRows(w, i, avg)}`;
-      }).join('')}
-      <p class="small dim">Число, когда приходит зарплата: если это суббота или воскресенье — ждём в пятницу перед ним. Зарплата в последнюю неделю месяца (30-го, 28-го…) — это деньги на следующий месяц, в бюджете она считается за него. Сумма или ставка — для бюджета месяца, прогноза и напоминаний, пока зарплат ещё не было. Оставьте оба поля пустыми — тогда считается по истории внесённых зарплат: среднее за последние 3 выплаты${s.paydays.some((w) => !w.amount && !w.rate && !avgSalary(w.person)) ? '. Без суммы, ставки и истории такая зарплата в бюджете не учитывается' : ''}.</p>`)}
+      ${s.people.map((p) => personPayBlock(p, s)).join('')}
+      <p class="small dim">Если число выпадает на субботу или воскресенье — ждём в пятницу перед ним. Зарплата с 25-го и позже (30-е, 28-е…) — деньги на следующий месяц, в бюджете она считается за него.<br>«По истории» — доход считается по всем операциям доходов за прошлые месяцы (зарплата, подработка, переводы); число зарплаты нужно для «до зарплаты» и напоминаний. «Учёт работы» — суммы берутся из него; «По сумме» — из поля, а пустое поле — по истории внесённых зарплат.</p>`)}
     ${planCard(s)}
     ${workCard()}
   </div>`;

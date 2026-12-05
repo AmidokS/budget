@@ -3,7 +3,7 @@
 import { rate } from './rates.js';
 
 /** Версия приложения — та же, что VERSION в sw.js (это проверяет тест). */
-export const APP_VERSION = '3.25.3';
+export const APP_VERSION = '3.25.4';
 
 export const uid = (prefix = '') =>
   prefix + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
