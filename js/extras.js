@@ -207,8 +207,11 @@ export const findSubscriptions = () => store.cached('subs:' + today(), () => {
     if (!steady || perMonth > 1.6) continue;
     const last = txs.reduce((m, t) => (t.date > m.date ? t : m), txs[0]);
     if (last.date < addDays(today(), -62)) continue; // давно не списывалось — уже не подписка
+    // уже записано в регулярные (старые операции — ещё без ссылки на платёж): то же название или та же категория и сумма
+    if (!key.startsWith('r:') && store.recurring().some((r) => r.type !== 'income' && ((r.name && norm(r.name) === norm(last.note))
+      || (r.categoryId === last.categoryId && Math.abs(r.amount - median) <= Math.max(2, median * 0.15))))) continue;
     const cat = store.categoryOf(last);
-    subs.push({ key, name: last.note || (key.startsWith('r:') ? store.get('recurring', last.recurringId)?.name : '') || cat.name, icon: cat.icon, monthly: median, yearly: median * 12, last: last.date, count: txs.length, person: last.person, rec: key.startsWith('r:'),
+    subs.push({ key, name: last.note || (key.startsWith('r:') ? store.get('recurring', last.recurringId)?.name : '') || cat.name, icon: cat.icon, monthly: median, yearly: median * 12, last: last.date, count: txs.length, person: last.person, rec: key.startsWith('r:'), txId: last.id,
       // жильё, коммуналка, кредиты — обязательное, а не подписка «на отмену»
       must: store.isBillLike({ ...last, recurringId: null }) });
   }

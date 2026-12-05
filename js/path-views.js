@@ -136,7 +136,7 @@ export function pathView() {
         ${STEP_LINKS[x.key](st) ? `<div class="row gap">${STEP_LINKS[x.key](st)}</div>` : ''}
       </section>`;
     }).join('')}
-    <p class="hint center">Пока гасите долги, подушку сверх первого шага не пополняем: проценты и аренда съедают больше, чем принесла бы копилка.</p>
+    ${store.loans().some((l) => !store.loanState(l).done) ? '<p class="hint center">Пока гасите долги, подушку сверх первого шага не пополняем: проценты и аренда съедают больше, чем принесла бы копилка.</p>' : ''}
   </div>`;
 }
 
@@ -159,8 +159,8 @@ export function pathCard() {
 export function paydayVerdict(u) {
   if (u.free < 0) return `<span class="neg">Не хватает ${short(-u.free)} даже на обязательное — отложите необязательное до зарплаты</span>`;
   if (u.usual <= 0) return '<span class="dim">Посчитаю, сколько обычно уходит, когда будет больше записей</span>';
-  if (u.ok) return `<span class="pos">✅ Хватит: обычно уходит ≈ ${short(u.usual)} в день</span>`;
-  return `<span class="warn-t">⚠️ Обычно уходит ≈ ${short(u.usual)} в день — так деньги кончатся ${u.runsOut ? shortDate(u.runsOut) : 'раньше'}. Держитесь ${short(Math.max(0, u.perDay))} в день</span>`;
+  if (u.ok) return `<span class="pos">✅ Хватит: на общее обычно уходит ≈ ${short(u.usual)} в день</span>`;
+  return `<span class="warn-t">⚠️ На общее обычно уходит ≈ ${short(u.usual)} в день — так деньги кончатся ${u.runsOut ? shortDate(u.runsOut) : 'раньше'}. Держитесь ${short(Math.max(0, u.perDay))} в день</span>`;
 }
 
 /** Обязательные платежи: сколько в месяц и в год, доля от дохода, что освободится после долгов, подписки. */
@@ -175,6 +175,7 @@ export function fixedView() {
   if (!f.items.length) {
     return `<div class="view">${moneyTabs('money/fixed')}
       ${empty('📌', 'Пока нет регулярных платежей', 'Добавьте аренду (в том числе машины — раз в 2 недели), связь, интернет, подписки и платежи по кредитам — и здесь будет видно, сколько они съедают в месяц и в год.')}
+      ${subscriptionsCard()}
       <button class="btn primary full" data-action="newRec">${icon('plus')} Добавить платёж</button></div>`;
   }
   const over = f.share != null && f.share > 0.5;
@@ -210,7 +211,7 @@ export function budgetView() {
     ${u ? `<div class="hero">
       <div class="hero-lbl">До зарплаты ${u.days} ${plural(u.days, 'день', 'дня', 'дней')} · ${esc(u.next.label.replace(/^Зарплата · /, ''))}, ${shortDate(u.next.date)}</div>
       ${plenty(u) ? `${heroNum(u.free)}
-      <div class="hero-sub">свободно до зарплаты — с большим запасом (обычно уходит ≈ ${short(u.usual)} в день)</div>`
+      <div class="hero-sub">свободно до зарплаты — с большим запасом (на общее обычно уходит ≈ ${short(u.usual)} в день)</div>`
       : `${heroNum(Math.max(0, u.perDay), u.free < 0 ? 'neg' : '')}
       <div class="hero-sub">в день на общие траты · свободно до зарплаты ${short(u.free)}</div>`}
       ${plenty(u) ? '' : `<div class="small" style="margin-top:6px">${paydayVerdict(u)}</div>`}

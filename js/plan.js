@@ -6,6 +6,7 @@
 import * as store from './store.js';
 import { upcomingEvents, dailyBurn } from './extras.js';
 import { payDebt } from './debts.js';
+import { incomeFor } from './income.js';
 import { today, addDays, parseDate, toISODate, monthKey, shiftMonth, daysInMonth, money, plural, shortDate } from './utils.js';
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -42,12 +43,13 @@ export function txKind(t) {
   return categoryKind(store.get('categories', t.categoryId));
 }
 
-/** Куда ушёл доход месяца: необходимое / желания / осталось (отложено). Доли — от дохода. */
+/** Куда ушёл доход месяца: необходимое / желания / осталось (отложено). Доли — от дохода.
+ *  Доход — как в бюджете месяца: зарплата в последние дни прошлого месяца считается за этот. */
 export const moneySplit = (mk) => store.cached('split:' + mk, () => {
-  let income = 0, needs = 0, wants = 0;
+  let needs = 0, wants = 0;
+  const income = incomeFor(mk).reduce((s, t) => s + t.amount, 0);
   for (const t of store.txInMonth(mk)) {
-    if (t.type === 'income') income += t.amount;
-    else if (t.type === 'expense') { if (txKind(t) === 'need') needs += t.amount; else wants += t.amount; }
+    if (t.type === 'expense') { if (txKind(t) === 'need') needs += t.amount; else wants += t.amount; }
   }
   const savings = income - needs - wants;
   const p = (x) => (income > 0 ? Math.round((x / income) * 100) : null);

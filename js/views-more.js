@@ -35,12 +35,12 @@ export function forecastView() {
     <div class="hero">
       <div class="hero-lbl">Через ${fc.days} дней будет примерно</div>
       <div class="hero-num ${f.end.value < 0 ? 'neg' : ''}">${money(f.end.value, { compact: true }).replace(` ${currencySign()}`, '')}<span class="cur"> ${currencySign()}</span></div>
-      <div class="hero-sub">сейчас ${money(f.start, { compact: true })} · хотите сравнить варианты — «Путь → Что если»</div>
+      <div class="hero-sub">сейчас ${money(f.start, { compact: true })} · хотите сравнить варианты — «Шаги → Что если»</div>
     </div>
     <div class="seg full">${[30, 90, 180].map((d) => `<button data-action="fcDays" data-v="${d}" class="${fc.days === d ? 'on' : ''}">${d === 30 ? 'Месяц' : d === 90 ? '3 месяца' : 'Полгода'}</button>`).join('')}</div>
     ${card('', '', `${lineChart(f.points, { height: 170, marks: [{ date: f.min.date, color: f.min.value < 0 ? 'var(--expense)' : 'var(--warn)' }] })}
       <p class="small ${f.min.value < 0 ? 'neg' : 'muted'}">${f.min.value < 0 ? '⚠️ ' : ''}Самое «тонкое» место — ${shortDate(f.min.date)}: ${money(f.min.value, { compact: true })}</p>
-      <p class="small dim">Считается от денег во всех кошельках: ожидаемые зарплаты (по средней прошлых), регулярные платежи и кредиты, плюс обычные траты ≈ ${money(f.burn, { compact: true })} в день.</p>`)}
+      <p class="small dim">Считается от денег во всех кошельках: ожидаемые зарплаты (по средней прошлых), регулярные платежи и кредиты, плюс обычные траты — общие и личные вместе, без регулярных платежей — ≈ ${money(f.burn, { compact: true })} в день.</p>`)}
     ${evs.length ? card('Что впереди', '<button class="link" data-action="analyticsModeGo" data-v="calendar">Календарь</button>', evs.map((e) => `<div class="item" style="padding:9px 18px"><span class="em sm">${e.kind === 'salary' ? '💼' : e.kind === 'loan' ? '🏦' : '🔁'}</span>
       <span class="t"><b>${esc(e.label)}</b><small>${shortDate(e.date)}${e.estimate ? ' · примерно' : ''}</small></span>
       <span class="v num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, { sign: true, compact: true })}</span></div>`).join(''), { tight: true }) : ''}
@@ -60,11 +60,14 @@ export function subscriptionsCard() {
   const row = (v) => `<div class="item" style="padding:9px 18px"><span class="em sm">${esc(v.icon)}</span>
       <span class="t"><b>${esc(v.name)}</b><small>последний раз ${shortDate(v.last)}</small></span>
       <span class="v num">${money(v.monthly, { compact: true })}<small>${money(v.yearly, { compact: true })} в год</small></span></div>`;
+  // обязательное — нажал, и форма регулярного платежа уже заполнена: название, сумма, категория, число, карта
+  const mustRow = (v) => `<button class="item" style="padding:9px 18px" data-action="recFromTx" data-id="${esc(v.txId)}"><span class="em sm">${esc(v.icon)}</span>
+      <span class="t"><b>${esc(v.name)}</b><small>каждый месяц · последний раз ${shortDate(v.last)}</small></span>
+      <span class="v num">${money(v.monthly, { compact: true })}<small>+ в обязательные</small></span></button>`;
   return (subs.length ? card('Подписки и регулярное', `<span class="small dim">${money(yearly, { compact: true })} в год</span>`, subs.slice(0, 6).map(row).join('')
     + `<p class="small dim" style="padding:4px 18px 10px">Нашёл по операциям, которые повторяются каждый месяц на одну и ту же сумму. Есть что отменить?</p>`, { tight: true }) : '')
-    + (fixedLike.length ? card('Похоже на обязательные', '', fixedLike.slice(0, 4).map(row).join('')
-    + `<p class="small dim" style="padding:4px 18px 6px">Платится каждый месяц, но не записано в регулярные. Добавьте — и бюджет и «до зарплаты» будут учитывать это заранее.</p>
-      <div style="padding:0 18px 14px"><button class="btn sm primary" data-action="newRec">+ В обязательные</button></div>`, { tight: true }) : '');
+    + (fixedLike.length ? card('Похоже на обязательные', '', fixedLike.slice(0, 4).map(mustRow).join('')
+    + `<p class="small dim" style="padding:4px 18px 14px">Платится каждый месяц, но не записано в регулярные. Нажмите — и бюджет и «до зарплаты» будут учитывать это заранее.</p>`, { tight: true }) : '');
 }
 
 // ---------- Календарь ----------

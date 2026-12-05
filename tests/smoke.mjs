@@ -158,6 +158,8 @@ ok('Что если: ползунок сразу меняет результат
 }));
 ok('Главная: «Сегодня на общее можно»', await page.evaluate(async () => {
   location.hash = '#/home'; await new Promise((r) => setTimeout(r, 300));
+  // карточка «Сегодня на общее» — на «Я» (на «Общем» то же самое уже сказано крупно сверху)
+  document.querySelector('[data-action="homeScope"][data-v="me"]')?.click(); await new Promise((r) => setTimeout(r, 300));
   return /сегодня на общее/i.test(document.getElementById('view').innerText);
 }));
 step = 'доходы: по истории';

@@ -270,6 +270,7 @@ registerActions({
   editBudget: ({ id }) => forms.budgetSheet(store.get('budgets', id)),
   newRec: () => forms.recurringSheet(),
   editRec: ({ id }) => forms.recurringSheet(store.get('recurring', id)),
+  recFromTx: ({ id }) => { const t = store.get('transactions', id); if (t) forms.recurringSheet(null, t); },
 
   currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
   personColor: ({ i, c }) => { const people = store.shared().people.map((p) => ({ ...p })); people[Number(i)].color = c; store.setShared({ people }); },

@@ -36,12 +36,22 @@ export function firstFullMonth() {
   return first.endsWith('-01') ? first.slice(0, 7) : shiftMonth(first.slice(0, 7), 1);
 }
 
+/** Первый месяц, доход которого учтён полностью. Если у кого-то зарплата в конце месяца (25-го и позже), она идёт
+ *  в доход следующего месяца — тогда месяц полный, только если учёт начат до этой зарплаты в прошлом месяце.
+ *  Иначе первый месяц выглядит «вдвое меньше» и доход кажется скачущим. */
+export function firstFullIncomeMonth() {
+  const late = store.shared().paydays.map((p) => Number(p.day)).filter((d) => d >= 25);
+  if (!late.length) return firstFullMonth();
+  const first = store.list('transactions').reduce((m, t) => (t.date && t.date < m ? t.date : m), today());
+  return shiftMonth(first.slice(0, 7), Number(first.slice(8, 10)) <= Math.min(...late) - 3 ? 1 : 2);
+}
+
 /** Доходы человека по последним (до 3) полным месяцам: в среднем, разброс, по источникам и дням;
  *  plan — сколько надёжно закладывать в бюджет (не больше среднего и середины), got / left — в этом месяце. */
 export function incomeStats(person) {
   return store.cached(`incomeStats:${today()}:${person}`, () => {
     const cur = monthKey();
-    const full = firstFullMonth();
+    const full = firstFullIncomeMonth();
     let months = [];
     for (let i = 1; i <= 12 && months.length < 3; i++) {
       const mk = shiftMonth(cur, -i);

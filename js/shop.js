@@ -131,9 +131,12 @@ export function shopView() {
     ${todo.length
       ? card(`Купить · ${todo.length}${whereFilter ? ` в ${esc(whereFilter)}` : ''}`, doneToday ? `<span class="small dim">куплено ${doneToday}</span>` : '', sections, { tight: true })
       : all.length ? `<p class="hint center">В «${esc(whereFilter)}» больше ничего — снимите фильтр, чтобы увидеть остальное.</p>`
-      : `<div class="empty"><span class="em">🛒</span><b>${done.length ? 'Всё куплено 🎉' : 'Список пуст'}</b><p>Добавьте, что нужно купить — ${esc(store.personName(store.partner()))} увидит это у себя в приложении. Можно сразу с количеством: «яйца 10», «молоко 2 л».</p></div>`}
+      // всё куплено — следующий шаг один: записать трату. Кнопка сверху, а не под списком купленного
+      : done.length ? `<div class="card center" style="padding:18px"><b>Всё куплено 🎉</b>
+          <button class="btn primary full" style="margin-top:12px" data-action="shopToExpense">🧾 Записать покупку в расходы</button></div>`
+      : `<div class="empty"><span class="em">🛒</span><b>Список пуст</b><p>Добавьте, что нужно купить — ${esc(store.personName(store.partner()))} увидит это у себя в приложении. Можно сразу с количеством: «яйца 10», «молоко 2 л».</p></div>`}
     ${done.length ? card(`Куплено · ${done.length}`, `<button class="link" data-action="shopClear">Очистить</button>`, done.slice(0, 30).map(row).join('')
-      + `<div style="padding:6px 18px 14px"><button class="btn ghost full sm" data-action="shopToExpense">🧾 Записать покупку в расходы</button></div>`, { tight: true }) : ''}
+      + (todo.length || all.length ? `<div style="padding:6px 18px 14px"><button class="btn ghost full sm" data-action="shopToExpense">🧾 Записать покупку в расходы</button></div>` : ''), { tight: true }) : ''}
     ${all.length || done.length ? '<p class="hint">💡 Товары разложены по отделам магазина. Купили — отметьте кружок: если товар есть в «Запасах», дома его станет больше само.</p>' : ''}
   </div>`;
 }

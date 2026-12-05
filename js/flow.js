@@ -32,6 +32,8 @@ export function leaks(txs, { prev = [], mk, days }) {
   const smallTotal = round(sum(small, (t) => t.amount));
   const prevSmall = round(sum(prev.filter((t) => flex(t) && t.amount <= SMALL), (t) => t.amount));
 
+  // «≈ в год» по первым дням месяца — шум (две покупки за 5 дней → «16 000 в год»): считаем, только когда прошло 2 недели
+  const yearly = (x) => (days >= 14 ? round((x / days) * 365) : null);
   const m = new Map();
   for (const t of xs) {
     if (!t.note?.trim()) continue;
@@ -42,7 +44,7 @@ export function leaks(txs, { prev = [], mk, days }) {
     m.set(k, p);
   }
   const places = [...m.values()].filter((p) => p.count >= 2).sort((a, b) => b.total - a.total).slice(0, 5)
-    .map((p) => ({ ...p, total: round(p.total), perYear: round((p.total / days) * 365) }));
+    .map((p) => ({ ...p, total: round(p.total), perYear: yearly(p.total) }));
 
   // День недели: в среднем за такой день против обычного дня
   const y = Number(mk.slice(0, 4)), mo = Number(mk.slice(5, 7)) - 1;
@@ -57,7 +59,7 @@ export function leaks(txs, { prev = [], mk, days }) {
   const daysWith = new Set(xs.map((t) => t.date)).size;
   return {
     total: round(total), days, daysWith,
-    small: { count: small.length, total: smallTotal, prev: prevSmall, perYear: round((smallTotal / Math.max(1, days)) * 365), share: total ? smallTotal / total : 0 },
+    small: { count: small.length, total: smallTotal, prev: prevSmall, perYear: yearly(smallTotal), share: total ? smallTotal / total : 0 },
     places, weekday,
   };
 }

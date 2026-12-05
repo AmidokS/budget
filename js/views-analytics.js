@@ -153,11 +153,11 @@ function leaksCard(month, prev, days, prevLabel) {
   const cmp = s.prev ? Math.round(((s.total - s.prev) / s.prev) * 100) : null;
   return card('🕳️ Куда утекло', '', `
     ${s.count ? `<div class="leak-head"><b class="num">${money(s.total, { compact: true })}</b><span>на мелочи до ${SMALL} zł · ${s.count} ${plural(s.count, 'покупка', 'покупки', 'покупок')}</span></div>
-    <p class="small muted">${Math.round(s.share * 100)}% всех трат${cmp !== null && Math.abs(cmp) >= 5 ? ` · <span class="${cmp > 0 ? 'neg' : 'pos'}">${cmp > 0 ? '+' : ''}${cmp}% к ${prevLabel}</span>` : ''}. Если так и дальше — <b>≈ ${money(s.perYear, { compact: true })} в год</b>.</p>` : ''}
+    <p class="small muted">${Math.round(s.share * 100)}% всех трат${cmp !== null && Math.abs(cmp) >= 5 ? ` · <span class="${cmp > 0 ? 'neg' : 'pos'}">${cmp > 0 ? '+' : ''}${cmp}% к ${prevLabel}</span>` : ''}.${s.perYear != null ? ` Если так и дальше — <b>≈ ${money(s.perYear, { compact: true })} в год</b>.` : ''}</p>` : ''}
     ${l.places.length ? `<div class="leak-sub">Где тратите больше всего</div>${l.places.map((p) => `
       <button class="item" style="padding:8px 0" data-action="searchNote" data-q="${esc(p.name)}">
         <span class="em sm">${esc(p.cat.icon)}</span>
-        <span class="t"><b>${esc(p.name)}</b><small>${p.count} ${plural(p.count, 'раз', 'раза', 'раз')} · ≈ ${money(p.perYear, { compact: true })} в год</small></span>
+        <span class="t"><b>${esc(p.name)}</b><small>${p.count} ${plural(p.count, 'раз', 'раза', 'раз')}${p.perYear != null ? ` · ≈ ${money(p.perYear, { compact: true })} в год` : ''}</small></span>
         <span class="v num">${money(p.total, { compact: true })}</span></button>`).join('')}`
       : `<p class="small dim">💡 Пишите в заметке название магазина (Biedronka, Żabka, KFC) — и здесь будет видно, где тратите чаще всего.</p>`}
     ${l.weekday ? `<p class="small leak-dow">📅 ${l.weekday.name[0].toUpperCase() + l.weekday.name.slice(1)} тратите больше всего: в среднем <b>${money(l.weekday.avg, { compact: true })}</b> за день, обычный день — ${money(l.weekday.usual, { compact: true })}.</p>` : ''}

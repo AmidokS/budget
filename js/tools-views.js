@@ -41,7 +41,7 @@ export function todayCard() {
     return `<button class="card today-card" data-action="go" data-to="money/budget">
       <span class="hero-lbl">Сегодня на общее</span>
       <span class="row between" style="align-items:baseline;gap:10px"><b class="pos" style="font-size:20px;white-space:nowrap">✓ С запасом</b>
-        <span class="small muted" style="text-align:right">${a.spent ? `потрачено ${short(a.spent)} · ` : ''}обычно ≈ ${short(u.usual)} в день</span></span>
+        <span class="small muted" style="text-align:right">${a.spent ? `потрачено ${short(a.spent)} · ` : ''}обычно на общее ≈ ${short(u.usual)} в день</span></span>
       <small class="dim">До зарплаты хватит с большим запасом. Лишнее лучше направить на долг или в запас — «Бюджет месяца» ›</small></button>`;
   }
   const y = rememberLimit(a.limit)[addDays(today(), -1)];

@@ -254,8 +254,9 @@ export function splitCard(mk) {
   // месяц ещё идёт (до 25-го): «осталось» — это пока не результат, хвалить и ругать рано
   const early = mk === monthKey() && new Date().getDate() < 25;
   if (s.income > 0) {
-    if (s.pct.needs > 50) tips.push(`Необходимое забирает ${s.pct.needs}% дохода — посмотрите, что можно пересмотреть: связь, подписки, страховки.`);
-    if (s.pct.wants > 30) tips.push(`На желания ушло ${s.pct.wants}% — больше обычного ориентира в 30%.`);
+    // в начале месяца аренда уже заплачена, а пришла только часть зарплат — «необходимое 69%» пугает зря
+    if (!early && s.pct.needs > 50) tips.push(`Необходимое забирает ${s.pct.needs}% дохода — посмотрите, что можно пересмотреть: связь, подписки, страховки.`);
+    if (!early && s.pct.wants > 30) tips.push(`На желания ушло ${s.pct.wants}% — больше обычного ориентира в 30%.`);
     if (early) tips.push(`Месяц ещё идёт: пока не потрачено ${Math.max(0, s.pct.savings)}% дохода. Итог будет виден в конце месяца.`);
     else if (s.pct.savings >= 20) tips.push(`Осталось ${s.pct.savings}% дохода — отличный результат, отложите это в цели.`);
     else if (s.pct.savings < 0) tips.push('Расходы больше доходов — месяц ушёл в минус.');
@@ -271,7 +272,7 @@ export function splitCard(mk) {
       ${row('Желания', 'var(--c-wants)', s.wants, s.pct.wants, 'до 30%', s.pct.wants != null && s.pct.wants <= 30)}
       ${s.income > 0 ? row('Осталось', 'var(--c-save)', s.savings, s.pct.savings, 'от 20%', s.pct.savings >= 20) : ''}
     </div>
-    ${s.income > 0 ? '' : '<p class="small dim">Доходов в этом месяце пока нет — проценты считаются от дохода.</p>'}
+    ${s.income > 0 ? '' : '<p class="small dim">Доходов на этот месяц пока нет — проценты считаются от дохода. Зарплата в последние дни прошлого месяца считается за этот, как в бюджете.</p>'}
     ${tips.length ? `<p class="small muted">${esc(tips[0])}</p>` : ''}`);
 }
 
@@ -295,9 +296,9 @@ export function cushionCard() {
   const c = plan.cushionState();
   const ess = c.essentials;
   if (!c.goal) {
-    return card('🛟 Подушка безопасности', '', `
-      <p class="small muted">Запас на случай болезни, потери работы или поломки машины. Обычно советуют 3–6 месяцев обязательных трат${ess > 0 ? ` — у вас это ${short(c.target3)}–${short(c.target6)}` : ''}.</p>
-      <button class="btn ghost full" data-action="newCushion">🛟 Начать подушку</button>`);
+    // подушки ещё нет — подробно о ней в «4 шагах» (шаг 1), здесь не повторяем, только одна строка-ссылка
+    return `<button class="item ai-row" data-action="go" data-to="money/path"><span class="em sm">🛟</span>
+      <span class="t"><b>Подушки пока нет</b><small>это первый из «4 шагов»${ess > 0 ? ` · потом 3–6 месяцев обязательных: ${short(c.target3)}–${short(c.target6)}` : ''}</small></span><span class="rc-go">›</span></button>`;
   }
   const months = c.months ?? 0;
   const lvl = { great: ['pos', 'Отличный запас'], ok: ['pos', 'Хороший запас'], low: ['warn-t', 'Пока маловато'], none: ['warn-t', 'Только начали'], unknown: ['dim', ''] }[c.level];

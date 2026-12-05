@@ -76,7 +76,15 @@ export function walletSheet(w = null) {
         const untouched = w && form.balance.value === form.balance.defaultValue;
         const diff = !untouched && target != null && Number.isFinite(target) ? Math.round((target - cur) * 100) / 100 : 0;
         if (Math.abs(diff) >= 0.01) {
-          store.put('transactions', { type: 'adjust', wallet: rec.id, amount: diff, person: rec.owner === 'common' ? store.me() : rec.owner, date: today(), note: w ? 'Корректировка баланса' : 'Начальный остаток', createdAt: Date.now() });
+          // поправили остаток ещё раз в тот же день (опечатка) — одна корректировка за день, а не цепочка «+1 100 / −1 100»
+          const same = store.list('transactions').find((t) => t.type === 'adjust' && t.wallet === rec.id && t.date === today());
+          if (same) {
+            const amount = Math.round((same.amount + diff) * 100) / 100;
+            if (Math.abs(amount) < 0.01) store.remove('transactions', same.id);
+            else store.put('transactions', { ...same, amount });
+          } else {
+            store.put('transactions', { type: 'adjust', wallet: rec.id, amount: diff, person: rec.owner === 'common' ? store.me() : rec.owner, date: today(), note: w ? 'Корректировка баланса' : 'Начальный остаток', createdAt: Date.now() });
+          }
         }
         closeSheet(); toast(Math.abs(diff) >= 0.01 ? `Баланс: ${money(target)}` : 'Кошелёк сохранён', { type: 'success' });
       });

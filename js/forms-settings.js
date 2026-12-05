@@ -100,15 +100,20 @@ export function budgetSheet(budget = null) {
 
 // ---------- Регулярная операция ----------
 
-export function recurringSheet(r = null) {
+/** r — что меняем; from — операция-образец для нового платежа (из «Похоже на обязательные»). */
+export function recurringSheet(r = null, from = null) {
+  const f = r ? null : from && {
+    name: from.note || store.categoryOf(from).name, amount: from.amount, categoryId: from.categoryId,
+    day: Number(from.date.slice(8, 10)), scope: from.scope === 'personal' ? 'personal' : 'fixed', person: from.person, wallet: from.wallet,
+  };
   let type = r?.type || 'expense';
   const d = new Date();
   openSheet({
     title: r ? 'Регулярная операция' : 'Новая регулярная операция',
     body: `<form autocomplete="off">
       ${seg('type', [{ v: 'expense', label: 'Расход' }, { v: 'income', label: 'Доход' }], type)}
-      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(r?.name || '')}" placeholder="Аренда, Netflix…"></label>
-      <label class="field"><span class="label">Сумма, ${esc(currencySign())}</span><input class="input num" name="amount" inputmode="decimal" required value="${r ? inputValue(r.amount) : ''}" placeholder="0"></label>
+      <label class="field"><span class="label">Название</span><input class="input" name="name" required maxlength="40" value="${esc(r?.name || f?.name || '')}" placeholder="Аренда, Netflix…"></label>
+      <label class="field"><span class="label">Сумма, ${esc(currencySign())}</span><input class="input num" name="amount" inputmode="decimal" required value="${r ? inputValue(r.amount) : f ? inputValue(f.amount) : ''}" placeholder="0"></label>
       <label class="field"><span class="label">Категория</span><select class="input" name="categoryId"></select></label>
       <div class="row gap">
         <label class="field grow"><span class="label">Повтор</span><select class="input" name="freq">
@@ -117,7 +122,7 @@ export function recurringSheet(r = null) {
           <option value="biweekly" ${r?.freq === 'biweekly' ? 'selected' : ''}>Каждые 2 недели</option>
           <option value="yearly" ${r?.freq === 'yearly' ? 'selected' : ''}>Каждый год</option></select></label>
         <label class="field" style="width:100px" data-for="monthly yearly"><span class="label">Число</span>
-          <select class="input" name="day">${Array.from({ length: 31 }, (_, i) => `<option ${(r?.day || d.getDate()) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+          <select class="input" name="day">${Array.from({ length: 31 }, (_, i) => `<option ${(r?.day || f?.day || d.getDate()) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
       </div>
       <div class="row gap">
         <label class="field grow" data-for="yearly"><span class="label">Месяц</span>
@@ -127,15 +132,15 @@ export function recurringSheet(r = null) {
         <label class="field grow" data-for="weekly"><span class="label">День недели</span>
           <select class="input" name="weekday">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<option value="${i}" ${(r?.weekday ?? 1) === i ? 'selected' : ''}>${weekdayName(i)}</option>`).join('')}</select></label>
       </div>
-      <div class="field" id="recScope" ${type === 'expense' ? '' : 'hidden'}><div class="label">Чья трата</div>${seg('scope', SCOPES, r?.scope || 'shared')}</div>
-      <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), r?.person && r.person !== store.COMMON ? r.person : store.me())}</div>
-      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), r?.wallet || store.defaultWallet(store.me()))}</div>
+      <div class="field" id="recScope" ${type === 'expense' ? '' : 'hidden'}><div class="label">Чья трата</div>${seg('scope', SCOPES, r?.scope || f?.scope || 'shared')}</div>
+      <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), r?.person && r.person !== store.COMMON ? r.person : f?.person || store.me())}</div>
+      <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), r?.wallet || f?.wallet || store.defaultWallet(store.me()))}</div>
       <p class="hint" id="recNext"></p>
       ${actions(!!r, 'Сохранить', 'rDelete')}
     </form>`,
     onMount(body) {
       const form = body.querySelector('form');
-      const fillCats = () => { form.categoryId.innerHTML = store.categories(type).map((c) => `<option value="${c.id}" ${c.id === r?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join(''); };
+      const fillCats = () => { form.categoryId.innerHTML = store.categories(type).map((c) => `<option value="${c.id}" ${c.id === (r || f)?.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join(''); };
       const calcNext = () => store.nextOccurrence({ freq: form.freq.value, day: form.day.value, weekday: form.weekday.value, month: form.month.value, start: form.start.value }, addDays(today(), -1));
       const sync = () => {
         body.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(form.freq.value); });

@@ -189,7 +189,6 @@ function homeCommon() {
       <button class="chip" data-action="go" data-to="money/budget">📋 Бюджет месяца</button>
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
     </div>
-    ${todayCard()}
     ${houseCard()}
     ${moreBlock('common', [salaryMovesCard(), monthCloseCard(), insightCard(ins)], [
       sharedTx.length ? fairShareCard(mk) : '',
