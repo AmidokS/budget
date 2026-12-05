@@ -22,7 +22,7 @@ function startCard() {
   const meId = store.me();
   const steps = [
     { done: store.wallets().some((w) => Math.abs(store.walletBalance(w.id)) >= 0.01), t: 'Сколько сейчас на картах', sub: 'Впишите остатки — от них считается всё остальное', a: `data-action="go" data-to="money"` },
-    { done: s.paydays.some((w) => w.amount > 0) || Object.values(s.incomeAuto || {}).some(Boolean), t: 'Когда и сколько зарплата', sub: 'Дни и примерные суммы — для «до зарплаты» и бюджета', a: `data-action="go" data-to="settings/money"` },
+    { done: s.paydays.length > 0, t: 'Когда и сколько зарплата', sub: 'Дни и примерные суммы — для «до зарплаты» и бюджета', a: `data-action="go" data-to="settings/money"` },
     { done: false, t: 'Карманные на месяц', sub: `Лимит личных трат: ${s.people.map((p) => `${esc(p.name)} ${s.pocket[p.id] ? money(s.pocket[p.id], { compact: true }) : 'без лимита'}`).join(', ')} — можно поменять`, a: `data-action="go" data-to="settings/money"` },
     { done: !!getLocalFamily(), t: 'Второй телефон', sub: 'Создайте семью — траты будут видны обоим', a: `data-action="go" data-to="settings/family"` },
     { done: false, t: 'Первая трата', sub: 'Кнопка «+» внизу или клавиша N на компьютере', a: 'data-action="addTx"' },

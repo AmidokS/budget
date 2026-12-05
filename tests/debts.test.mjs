@@ -183,36 +183,35 @@ test('до зарплаты: деньги минус платежи до неё 
   assert.ok(u.days >= 1);
 });
 
-test('зарплата, которую ещё не вносили: без суммы не учитывается, со своей суммой окна — учитывается', async () => {
+test('зарплата, которую ещё не вносили: без истории сумма неизвестна, с историей — по ней', async () => {
   const { upcomingEvents } = await import('../js/extras.js');
-  store.setShared({ paydays: [{ person: 'lera', from: 1, to: 31 }] });
-  const lera = () => upcomingEvents(40).find((e) => e.kind === 'salary' && e.person === 'lera');
+  store.setShared({ paydays: [{ person: 'lera', day: 10, from: 10, to: 10 }] });
+  const lera = () => upcomingEvents(70).filter((e) => e.kind === 'salary' && e.person === 'lera').pop();
   assert.equal(lera().amount, 0);
   assert.ok(lera().unknown, 'сумма неизвестна');
-  store.setShared({ paydays: [{ person: 'lera', from: 1, to: 31, amount: 5500 }] });
+  store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 5500, person: 'lera', date: `${shiftMonth(mk, -1)}-10`, createdAt: Date.now() });
   assert.equal(lera().amount, 5500);
   assert.ok(!lera().unknown);
 });
 
-test('зарплата: сумма из настроек → история; «по истории» и «Учёт работы» — как задумано', async () => {
+test('зарплата: у кого «Учёт работы» и две зарплаты — из него, у остальных — по истории', async () => {
   const { windowAmount, nextWindow, upcomingEvents } = await import('../js/extras.js');
+  const { incomeAuto, incomeByWork } = await import('../js/income.js');
   const w = { person: 'lera', day: 10, from: 10, to: 10, amount: 3750 };
   store.setShared({ paydays: [w] });
-  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05').source, 'manual');
-  // пришла зарплата (внесли на 2 дня позже): поле заполнено — по нему, пустое — по истории
+  // сумма из старых настроек больше не используется — только история
+  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05').source, 'none');
   store.put('transactions', { type: 'income', categoryId: store.categoryId('income', 'Зарплата'), amount: 3800, person: 'lera', date: '2026-11-12', createdAt: Date.now() });
-  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05').amount, 3750);
-  const h = windowAmount({ ...w, amount: 0 }, '2026-12-10', '2026-12-05');
+  const h = windowAmount(w, '2026-12-10', '2026-12-05');
   assert.equal(h.source, 'history');
   assert.equal(h.amount, 3800);
-  // доход «по истории» — сумма из настроек не используется
-  store.setShared({ incomeAuto: { lera: true } });
-  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05').amount, 3800);
-  store.setShared({ incomeAuto: {} });
+  assert.ok(incomeAuto('lera'), 'Лера — по истории');
   // «Учёт работы» (выплаты по половинам месяца) к одной зарплате в месяц не применяется
   store.put('shared', { id: 'work_lera', person: 'lera', at: Date.now(), v: 2, periods: [{ from: '2026-11-16', to: '2026-11-30', second: true, amount: 6751, finished: true }] });
-  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05', '2026-12-10').source, 'manual');
+  assert.ok(!incomeByWork('lera'));
+  assert.equal(windowAmount(w, '2026-12-10', '2026-12-05', '2026-12-10').source, 'history');
   store.setShared({ paydays: [w, { person: 'lera', day: 25, from: 25, to: 25 }] });
+  assert.ok(incomeByWork('lera') && !incomeAuto('lera'));
   assert.equal(windowAmount(w, '2026-12-10', '2026-12-05', '2026-12-10').amount, 6751, 'при двух зарплатах — по «Учёту работы»');
   store.remove('shared', 'work_lera');
   store.setShared({ paydays: [w] });
@@ -244,6 +243,8 @@ test('день зарплаты: своё число, если выходной 
 
 test('зарплата 30-го — деньги на следующий месяц: в бюджете этого месяца её нет, запаса на начало следующего не нужно', () => {
   store.setShared({ paydays: [{ person: 'arthur', day: 15 }, { person: 'arthur', day: 30 }, { person: 'lera', day: 10 }], sharedLimit: 3100 });
+  // у Артура «Учёт работы»: его зарплаты — отдельными строками бюджета
+  store.put('shared', { id: 'work_arthur', person: 'arthur', at: Date.now(), v: 2, periods: [{ from: `${shiftMonth(mk, -1)}-01`, to: `${shiftMonth(mk, -1)}-15`, amount: 2600, finished: true }, { from: `${shiftMonth(mk, -1)}-16`, to: `${shiftMonth(mk, -1)}-28`, second: true, amount: 6700, finished: true }] });
   assert.deepEqual(path.firstPayday('2027-01'), { date: '2027-01-08', person: 'lera' });
   const b = path.monthBudget();
   assert.ok(!b.lines.some((l) => l.key === 'next'), 'зарплата 30-го сама кормит начало следующего месяца');
@@ -251,6 +252,7 @@ test('зарплата 30-го — деньги на следующий меся
   assert.ok(b.income.salaries.every((e) => e.forMonth === mk), 'в доходе только зарплаты на этот месяц');
   assert.ok(b.income.forNext.some((x) => x.person === 'arthur'), 'зарплата 30-го показана как деньги на следующий месяц');
   assert.equal(b.income.plan, Math.round((b.income.fact + b.income.ahead) * 100) / 100);
+  store.remove('shared', 'work_arthur');
 });
 
 test('без зарплаты в конце месяца: начало месяца — на прошлый, начало следующего — откладываем до первой зарплаты', () => {
@@ -296,9 +298,8 @@ test('доходы по истории: несколько источников,
   assert.equal(h.got, 1000);
   assert.equal(h.left, 3400);
   // в бюджете: доход Леры — по истории, а не по окну зарплаты
-  store.setShared({ incomeAuto: { lera: true } });
   const b = path.monthBudget();
-  assert.deepEqual(b.income.byHistory.map((x) => [x.person, x.left]), [['lera', 3400]]);
+  assert.equal(b.income.byHistory.find((x) => x.person === 'lera').left, 3400);
   assert.ok(!b.income.salaries.some((e) => e.person === 'lera'));
   assert.equal(b.income.received.find((r) => r.person === 'lera').amount, 1000);
 });
@@ -408,11 +409,6 @@ test('закрытие месяца: месяц, в котором учёт то
   assert.equal(path.monthClose(prev).partial, true, 'учёт начался 16-го — траты до него не записаны');
   put({ type: 'expense', scope: 'shared', categoryId: store.categoryId('expense', 'Продукты'), amount: 10, date: `${prev}-01` });
   assert.equal(path.monthClose(prev).partial, false);
-});
-
-test('что если: у кого нет истории доходов — берём сумму зарплаты из настроек', () => {
-  store.setShared({ paydays: [{ person: 'arthur', day: 15, amount: 3000 }, { person: 'arthur', day: 30, amount: 2000 }, { person: 'lera', day: 10, amount: 4000 }] });
-  assert.equal(path.whatIfBase().income, 9000);
 });
 
 test('до зарплаты: платёж по кредиту без автоплатежа и платежи в сам день зарплаты тоже вычитаются', () => {

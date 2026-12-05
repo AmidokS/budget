@@ -32,9 +32,7 @@ function personCard(p) {
       <span class="v num">${short(x.perMonth)}<small>${h.sources.length > 1 ? `${pct(x.share)}% · ` : ''}в месяц</small></span></div>`).join('')}
     <div class="inc-plan">
       <div><b>Надёжно закладывать: ≈ ${short(h.plan)} в месяц</b>
-        <small>${auto ? `Так и считает бюджет месяца: ${h.got ? `уже пришло ${short(h.got)}, ` : ''}ещё ожидается ≈ ${short(h.left)}.` : 'Не больше среднего — чтобы не планировать деньги, которых может не быть.'}</small></div>
-      <div class="set-row"><span>Считать доход в бюджете по истории<small class="dim" style="display:block;font-weight:500">${auto ? 'Включено: сумма в настройках зарплаты не нужна' : 'Удобно, когда источников несколько и сумма каждый раз разная'}</small></span>
-        <label class="switch"><input type="checkbox" data-income-auto="${p.id}" ${auto ? 'checked' : ''}><span></span></label></div>
+        <small>${auto ? `Так и считает бюджет месяца: ${h.got ? `уже пришло ${short(h.got)}, ` : ''}ещё ожидается ≈ ${short(h.left)}.` : 'Бюджет месяца берёт зарплату из «Учёта работы», а эта сумма — для сравнения.'}</small></div>
     </div>`);
 }
 

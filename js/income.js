@@ -3,6 +3,7 @@
 // может брать доход не из одной суммы в настройках, а из того, сколько обычно приходит.
 
 import * as store from './store.js';
+import { workData } from './work.js';
 import { monthKey, shiftMonth, today } from './utils.js';
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -92,5 +93,7 @@ export function incomeStats(person) {
   });
 }
 
-/** Считать ли доход человека в бюджете по истории (включается на экране «Доходы»). */
-export const incomeAuto = (person) => !!store.shared().incomeAuto?.[person];
+/** Зарплата из «Учёта работы»: он подключён и зарплат две в месяц (он считает выплаты по половинам месяца). */
+export const incomeByWork = (person) => !!workData(person) && store.shared().paydays.filter((w) => w.person === person).length >= 2;
+/** Доход человека в бюджете — по истории операций доходов (у всех, кроме тех, у кого «Учёт работы»). */
+export const incomeAuto = (person) => !incomeByWork(person);

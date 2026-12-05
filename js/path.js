@@ -5,7 +5,7 @@ import * as store from './store.js';
 import * as plan from './plan.js';
 import { debtPlan, debtTotals, debtIcon, isQuickWin, debtFrees, debtStops, perMonth, activeDebts, payFromOf } from './debts.js';
 import { upcomingEvents, nextWindow } from './extras.js';
-import { incomeFor, incomeStats, firstFullMonth } from './income.js';
+import { incomeFor, incomeStats, firstFullMonth, incomeAuto } from './income.js';
 import { today, addDays, parseDate, monthKey, shiftMonth, daysInMonth, money, plural } from './utils.js';
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -293,7 +293,7 @@ export function monthBudget() {
     }
     // Доход — деньги на этот месяц: зарплата за 30-е прошлого месяца (даже пришедшая 1-го) — сюда,
     // а зарплата 30-го этого месяца — уже на следующий, она в его бюджете.
-    const auto = s.incomeAuto || {};
+    const auto = Object.fromEntries(s.people.map((p) => [p.id, incomeAuto(p.id)]));
     const got = incomeFor(mk);
     fact.income = sum(got, (x) => x.amount);
     for (const k of Object.keys(fact)) fact[k] = round(fact[k]);

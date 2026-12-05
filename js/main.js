@@ -165,16 +165,6 @@ function bindViewInputs(view) {
     scheduleReminders();
   }));
   view.querySelectorAll('[data-payday]').forEach((inp) => inp.addEventListener('change', () => {
-    const k = inp.dataset.k;
-    if (k === 'amount') {
-      const a = inp.value.trim() ? parseAmount(inp.value) : 0;
-      if (!(a >= 0)) { toast('Введите сумму', { type: 'error' }); return; }
-      const paydays = store.shared().paydays.map((w) => ({ ...w }));
-      paydays[Number(inp.dataset.payday)].amount = toBase(a);
-      store.setShared({ paydays });
-      toast('Сохранено', { type: 'success' });
-      return;
-    }
     const v = Math.round(Number(inp.value));
     if (!(v >= 1 && v <= 31)) { toast('Число от 1 до 31', { type: 'error' }); return; }
     const paydays = store.shared().paydays.map((w) => ({ ...w }));
@@ -200,11 +190,6 @@ function bindViewInputs(view) {
     e.target.value = '';
   });
   view.querySelectorAll('[data-wi]').forEach((inp) => inp.addEventListener('input', () => tools.whatIfInput(view, inp)));
-  view.querySelectorAll('[data-income-auto]').forEach((inp) => inp.addEventListener('change', () => {
-    const p = inp.dataset.incomeAuto;
-    store.setShared({ incomeAuto: { ...store.shared().incomeAuto, [p]: inp.checked } });
-    toast(inp.checked ? `Доход: ${store.personName(p)} — теперь по истории` : 'Доход — снова по суммам зарплат в настройках', { type: 'success' });
-  }));
   view.querySelectorAll('[data-rec-toggle]').forEach((inp) => inp.addEventListener('change', () => {
     const r = store.get('recurring', inp.dataset.recToggle);
     if (!r) return;
@@ -369,7 +354,6 @@ registerActions({
   debtExtra: () => forms.debtExtraSheet(),
   starterBuffer: () => forms.starterBufferSheet(),
   sharedLimit: () => forms.sharedLimitSheet(),
-  incomeMode: ({ p, v }) => store.setShared({ incomeAuto: { ...store.shared().incomeAuto, [p]: v === 'history' } }),
   addPayday: () => store.setShared({ paydays: [...store.shared().paydays, { person: store.me(), day: 10, from: 10, to: 10 }] }),
   delPayday: ({ i }) => store.setShared({ paydays: store.shared().paydays.filter((_, k) => k !== Number(i)) }),
   createFamily: async () => { await sync.setFamily(sync.newFamilyId()); toast('Семья создана. Теперь подключите второй телефон', { type: 'success' }); },

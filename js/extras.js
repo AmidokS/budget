@@ -4,6 +4,7 @@
 import * as store from './store.js';
 import { today, addDays, parseDate, toISODate, monthKey, shiftMonth, daysInMonth } from './utils.js';
 import { expectedForWindow } from './work.js';
+import { incomeByWork } from './income.js';
 
 const DAY = 864e5;
 const round = (n) => Math.round(n * 100) / 100;
@@ -38,11 +39,8 @@ export function windowHistory(w, refIso = today()) {
 /** Сколько ждать в выплату с этим числом: «Учёт работы» (у кого две зарплаты в месяц) → сумма из настроек →
  *  история зарплат этого числа → среднее всех зарплат. Доход «по истории» (экран «Доходы») — сумму из настроек не берём. */
 export function windowAmount(w, nominalIso, refIso = today(), fromIso = null) {
-  // «Учёт работы» считает выплаты по половинам месяца — подходит только тому, у кого две зарплаты в месяц
-  const halves = store.shared().paydays.filter((p) => p.person === w.person).length >= 2;
-  const work = fromIso && halves ? expectedForWindow(w.person, fromIso) : null;
+  const work = fromIso && incomeByWork(w.person) ? expectedForWindow(w.person, fromIso) : null;
   if (work) return { amount: work.amount, source: 'work', estimate: work.estimate };
-  if (w.amount > 0 && !store.shared().incomeAuto?.[w.person]) return { amount: w.amount, source: 'manual' };
   const h = windowHistory(w, refIso);
   if (h) return { amount: h.amount, source: 'history', n: h.n };
   const avg = avgSalary(w.person);
