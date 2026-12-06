@@ -266,6 +266,8 @@ export function shared() {
     // С декабря 2026 карманные не начисляются сами: их пополняют переводом из котла,
     // а сумма «карманные» стала лимитом трат в месяц. Баланс с этого месяца начинается с нуля.
     pocketTopupSince: s.pocketTopupSince || '2026-12',
+    // В начале месяца карманные пополняются сами — до лимита (с учётом остатка прошлого месяца). Выключается в настройках.
+    pocketAuto: s.pocketAuto !== false,
     // Как делить общие траты: поровну или пропорционально доходу
     potMode: s.potMode === 'income' ? 'income' : 'equal',
     // Правило 48 часов: личную покупку от этой суммы предлагаем сначала «отложить подумать» (0 — выключено)
@@ -720,6 +722,26 @@ export function nextOccurrence(r, fromIso) {
 }
 
 /** Создать операции по всем наступившим регулярным платежам. Идемпотентно (id = rec + дата). */
+/** Автопополнение карманных: раз в месяц, каждому с лимитом — до лимита. id одинаковый на обоих телефонах
+ *  (pk_<кто>_<месяц>), поэтому два телефона не пополнят дважды; удалённое вручную не возвращается.
+ *  Если в этом месяце уже пополняли вручную — не трогаем. Возвращает, сколько пополнений создано. */
+export function runPocketAuto(mk = today().slice(0, 7)) {
+  const s = shared();
+  if (!s.pocketAuto || mk < s.pocketTopupSince) return 0;
+  let n = 0;
+  for (const p of s.people) {
+    const limit = pocketLimit(p.id);
+    const id = `pk_${p.id}_${mk}`;
+    if (!(limit > 0) || data.transactions[id] || pocketTopups(p.id, mk) > 0) continue;
+    const amount = Math.round(Math.max(0, limit - Math.max(0, pocketCarry(p.id, mk))) * 100) / 100;
+    if (!(amount > 0)) continue;
+    put('transactions', { id, type: 'transfer', pocket: true, auto: true, amount, from: POT, to: defaultWallet(p.id), person: p.id,
+      date: `${mk}-01`, note: '🎈 Карманные на месяц', createdAt: now() });
+    n++;
+  }
+  return n;
+}
+
 export function runRecurring() {
   const t = today();
   let created = 0;

@@ -65,3 +65,28 @@ test('похоже на обязательные: аренда находитс�
   store.put('recurring', { type: 'expense', name: 'аренда', amount: 2800, categoryId: cat('Жильё и коммуналка'), freq: 'monthly', day: 2, active: false, nextDate: addDays(today(), 400) });
   assert.equal(findSubscriptions().find((v) => v.name === 'Аренда'), undefined);
 });
+
+test('карманные: 1-го числа пополняются сами до лимита, один раз, остаток прошлого месяца учитывается', () => {
+  const mk0 = '2027-01', prev = '2026-12';
+  store.setShared({ pocket: { arthur: 600, lera: 0 }, pocketAuto: true });
+  // в декабре пополнили 600, потратили 450 — остаток 150 переходит
+  put({ type: 'transfer', pocket: true, amount: 600, from: store.POT, to: 'w_arthur', date: `${prev}-01` });
+  put({ type: 'expense', categoryId: cat('Кафе и рестораны'), scope: 'personal', amount: 450, date: `${prev}-10` });
+  assert.equal(store.runPocketAuto(mk0), 1, 'у Леры лимита нет — ей не пополняем');
+  assert.equal(store.pocketTopups('arthur', mk0), 450, 'до лимита: 600 − остаток 150');
+  assert.equal(store.pocketBalance('arthur', mk0), 600);
+  assert.equal(store.runPocketAuto(mk0), 0, 'второй раз (или второй телефон) — не пополняет');
+  // удалили автопополнение вручную — само не вернётся
+  store.remove('transactions', `pk_arthur_${mk0}`);
+  assert.equal(store.runPocketAuto(mk0), 0);
+});
+
+test('карманные: уже пополнили вручную или автопополнение выключено — не трогаем', () => {
+  const mk0 = '2027-02';
+  store.setShared({ pocket: { arthur: 600, lera: 500 }, pocketAuto: true });
+  put({ type: 'transfer', pocket: true, amount: 100, from: store.POT, to: 'w_arthur', date: `${mk0}-01` });
+  assert.equal(store.runPocketAuto(mk0), 1, 'только Лере');
+  assert.equal(store.pocketTopups('arthur', mk0), 100);
+  store.setShared({ pocketAuto: false });
+  assert.equal(store.runPocketAuto('2027-03'), 0);
+});

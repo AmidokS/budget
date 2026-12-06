@@ -129,7 +129,13 @@ await visit('#/home', 'Главная · Я');
 await visit('#/home', 'Главная · Общее', () => click('[data-action="homeScope"][data-v="common"], [data-action="homeScope"]:not(.on)'));
 await visit('#/money', 'Деньги · Счета');
 await visit('#/money/plans', 'Деньги · Планы');
-await visit('#/money/week', 'Итоги недели');
+await visit('#/money/week', 'Итоги недели (старая ссылка → Анализ · Неделя)');
+ok('Итоги недели — в «Анализе»: старая ссылка открывает «Анализ → Неделя»', await page.evaluate(async () => {
+  await new Promise((r) => setTimeout(r, 300));
+  const ok = location.hash === '#/analytics' && !!document.querySelector('[data-action="analyticsMode"][data-v="week"].on') && /повседневные траты за неделю/i.test(document.getElementById('view').innerText);
+  document.querySelector('[data-action="analyticsMode"][data-v="month"]')?.click();
+  return ok;
+}));
 await visit('#/money/forecast', 'Прогноз');
 await visit('#/money/path', '4 шага');
 await visit('#/money/debts', 'Долги');
@@ -355,7 +361,7 @@ ok('Навигация: внизу Главная · Деньги · Дом · �
   for (const [to] of MONEY_TABS) {
     document.querySelector(`#view [data-action="subTab"][data-to="${to}"]`)?.click(); await wait(250);
     all &&= location.hash === '#/' + to && !!document.querySelector(`#view [data-action="subTab"][data-to="${to}"].on`)
-      && document.querySelectorAll('#view .subnav > button').length === 5
+      && document.querySelectorAll('#view .subnav > button').length === 4
       && document.querySelector('.tabbar [data-tab="money"]').classList.contains('on');
   }
   history.back(); await wait();

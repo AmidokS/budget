@@ -176,7 +176,8 @@ export function fixedView() {
     return `<div class="view">${moneyTabs('money/fixed')}
       ${empty('📌', 'Пока нет регулярных платежей', 'Добавьте аренду (в том числе машины — раз в 2 недели), связь, интернет, подписки и платежи по кредитам — и здесь будет видно, сколько они съедают в месяц и в год.')}
       ${subscriptionsCard()}
-      <button class="btn primary full" data-action="newRec">${icon('plus')} Добавить платёж</button></div>`;
+      <button class="btn primary full" data-action="newRec">${icon('plus')} Добавить платёж</button>
+      ${store.recurring().length ? '<button class="btn ghost full" data-action="go" data-to="settings/recurring">Все регулярные, и доходы</button>' : ''}</div>`;
   }
   const over = f.share != null && f.share > 0.5;
   return `<div class="view">
@@ -198,7 +199,7 @@ export function fixedView() {
     ${f.top ? `<p class="hint">💡 Самая тяжёлая статья — <b>${esc(store.recName(f.top.r))}</b>: ${short(f.top.py)} в год. Если её получится уменьшить хотя бы на 10% — это ${short(f.top.py * 0.1)} в год. Тарифы связи и интернета, страховки и подписки стоит пересматривать раз в год.</p>` : ''}
     ${f.personal.length ? card('Личные — из карманных', `<span class="small dim">${short(f.personalTotal)} в месяц</span>`, f.personal.map(row).join(''), { tight: true }) : ''}
     ${subscriptionsCard()}
-    <div class="row gap"><button class="btn ghost grow" data-action="newRec">${icon('plus')} Платёж</button><button class="btn ghost grow" data-action="go" data-to="settings/recurring">Регулярные операции</button></div>
+    <div class="row gap"><button class="btn ghost grow" data-action="newRec">${icon('plus')} Платёж</button><button class="btn ghost grow" data-action="go" data-to="settings/recurring">Все регулярные, и доходы</button></div>
   </div>`;
 }
 
@@ -238,14 +239,15 @@ export function budgetView() {
         <span class="t"><b>${l.label}</b>${l.keep ? '' : bar(l.fact, l.plan || 1, { thin: true })}<small>${esc(l.hint)}${l.keep ? '' : ` · ${short(l.fact)} из ${l.estimate ? '≈' : ''}${short(l.plan)}`}</small></span>
         <span class="v num ${l.left < 0 ? 'neg' : ''}">${l.left >= 0 ? short(l.left) : `−${short(-l.left)}`}<small>${l.keep ? 'оставить' : l.left >= 0 ? 'осталось' : 'сверх плана'}</small></span>
       </button>`).join(''), { tight: true })}
-    ${b.unassigned > 1 ? `<div class="pay-block"><b>Из дохода ${monthGen(b.mk)} без дела: ${short(b.unassigned)}</b>
+    ${b.unassigned > 1 ? `<div class="pay-block"><b>Не распределено из дохода ${monthGen(b.mk)}: ${short(b.unassigned)}</b>
         <span class="small dim">Это доход месяца минус план выше (а не деньги на счетах). Дайте этим злотым работу — на долги или в запас, иначе они «растворятся».</span>
-        <div class="row gap">${debts().some((l) => !store.loanState(l).done) ? '<button class="btn primary sm grow" data-action="debtExtra">На долги</button>' : ''}<button class="btn ghost sm grow" data-action="go" data-to="money/whatif">🔮 Что если</button></div></div>`
+        <div class="row gap">${debts().some((l) => !store.loanState(l).done) ? '<button class="btn primary sm grow" data-action="debtExtra">На долги</button>' : ''}</div></div>`
       : b.unassigned < -1 ? `<div class="pay-block warn"><b>План больше дохода на ${short(-b.unassigned)}</b>
         <span class="small dim">Так появляются новые долги. Урежьте общие траты или карманные — или отложите что-то до следующей зарплаты.</span>
         <div class="row gap"><button class="btn ghost sm grow" data-action="sharedLimit">Общие траты</button><button class="btn ghost sm grow" data-action="go" data-to="settings/money">Карманные</button></div></div>`
       : '<p class="hint center">✅ Каждый злотый распределён</p>'}
-    ${b.noRecurring ? '<p class="hint">💡 Добавьте регулярные платежи — аренду (в том числе машины, раз в 2 недели), связь, подписки. Тогда бюджет и «до зарплаты» учтут их заранее. <button class="link small" data-action="go" data-to="settings/recurring">Регулярные платежи</button></p>' : ''}
+    ${b.noRecurring ? '<p class="hint">💡 Добавьте регулярные платежи — аренду (в том числе машины, раз в 2 недели), связь, подписки. Тогда бюджет и «до зарплаты» учтут их заранее. <button class="link small" data-action="go" data-to="money/fixed">Платежи</button></p>' : ''}
     ${s.sharedLimit ? '' : '<p class="hint">Общие траты пока считаются «как обычно» по прошлым месяцам. <button class="link small" data-action="sharedLimit">Задать свою сумму</button></p>'}
+    ${card('', '', `<button class="item" data-action="go" data-to="settings/budgets"><span class="em sm">📏</span><span class="t"><b>Лимиты по категориям</b><small>${store.budgets().length ? `${store.budgets().length} шт.` : 'необязательно: предупредит, когда траты на категорию подходят к лимиту'}</small></span><span class="rc-go">›</span></button>`, { tight: true })}
   </div>`;
 }

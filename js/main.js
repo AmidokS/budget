@@ -2,9 +2,9 @@
 
 import * as store from './store.js';
 import * as sync from './sync.js';
-import { ui, registerActions, toast, confirmDialog, closeSheet } from './ui.js';
+import { ui, registerActions, toast, confirmDialog, closeSheet, openSheet } from './ui.js';
 import * as forms from './forms.js';
-import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar, weekView } from './views.js';
+import { homeView, opsView, analyticsView, moneyView, settingsView, syncStatusText, topbar } from './views.js';
 import { forecastView } from './views-more.js';
 import { wishesView, wishSheet, hydratePhotos } from './wishes.js';
 import { initGestures } from './gestures.js';
@@ -25,7 +25,7 @@ import { bindImport } from './import-view.js';
 import { autoBackup, makeBackup, restoreBackup, downloadBackup } from './backup.js';
 import { scheduleReminders, scheduleSoon, setNotifySettings, enableNotifications } from './notify.js';
 import { fetchPayout, refreshWork } from './work.js';
-import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase, inputValue } from './utils.js';
+import { shiftMonth, monthKey, setCurrency, download, today, addDays, debounce, parseAmount, toBase, inputValue, esc } from './utils.js';
 
 // Память телефона переполнена — изменения не сохраняются локально, только уходят на сервер.
 // Слушатель ставим до загрузки, чтобы не пропустить ошибку при первом сохранении.
@@ -54,6 +54,8 @@ function render() {
   if (document.hidden) { renderPending = true; return; }
   renderPending = false;
   const { page, sub } = route();
+  // «Итоги недели» переехали в «Анализ» (старые ссылки и напоминания ведут сюда)
+  if (page === 'money' && sub === 'week') { ui.analyticsMode = 'week'; history.replaceState(null, '', location.pathname + location.search + '#/analytics'); render(); return; }
   if (!(page === 'money' && sub === 'whatif')) tools.whatIfLeave();
   const view = document.getElementById('view');
   const active = document.activeElement;
@@ -66,7 +68,7 @@ function render() {
     case 'analytics': html = analyticsView(); break;
     case 'wishes': html = wishesView(); break;
     case 'shop': html = sub === 'menu' ? houseViews.menuView() : sub === 'tasks' ? houseViews.tasksView() : sub === 'pantry' ? pantryViews.pantryView() : shop.shopView(); break;
-    case 'money': html = sub === 'forecast' ? forecastView() : sub === 'week' ? weekView() : sub === 'path' ? pathView()
+    case 'money': html = sub === 'forecast' ? forecastView() : sub === 'path' ? pathView()
       : sub === 'debts' ? debtsView() : sub === 'budget' ? budgetView() : sub === 'fixed' ? fixedView() : sub === 'income' ? incomeView() : sub === 'whatif' ? tools.whatIfView() : moneyView(sub); break;
     case 'settings': html = settingsView(sub, syncState); break;
     default: html = homeView();
@@ -207,7 +209,20 @@ function bindViewInputs(view) {
 
 // ---------- Семья ----------
 
-async function joinFamily(code) {
+/** Чей это телефон: от этого зависят «мои» траты и карманные на главной. Второй телефон спрашиваем сразу. */
+function askWhoSheet() {
+  const people = store.shared().people;
+  openSheet({
+    title: 'Чей это телефон?',
+    body: `<p class="lead">От этого зависит, на кого записываются траты и чьи карманные на главной. Поменять можно в Настройках.</p>
+      <div class="col gap">${people.map((p) => `<button class="btn ${p.id === store.me() ? 'primary' : 'ghost'} full" data-who="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>`,
+    onMount(body) {
+      body.querySelectorAll('[data-who]').forEach((b) => b.addEventListener('click', () => { closeSheet(); store.setLocal('me', b.dataset.who); toast(`Этот телефон — ${store.personName(b.dataset.who)}`, { type: 'success' }); }));
+    },
+  });
+}
+
+async function joinFamily(code, who = '') {
   code = (code || '').trim();
   if (!/^[A-Za-z0-9_-]{6,80}$/.test(code)) { toast('Код выглядит неправильно', { type: 'error' }); return; }
   if (code === sync.familyId()) { toast('Вы уже в этой семье'); return; }
@@ -217,8 +232,10 @@ async function joinFamily(code) {
     : 'Подключиться к семье с этим кодом?', { ok: 'Подключиться', danger: false, title: 'Подключение к семье' });
   if (!ok) return;
   await sync.setFamily(code);
-  toast('Подключено! Данные синхронизируются', { type: 'success' });
   location.hash = '#/home';
+  // ссылка-приглашение знает, для кого она; иначе — спросить
+  if (who && store.shared().people.some((p) => p.id === who)) { store.setLocal('me', who); toast(`Подключено! Этот телефон — ${store.personName(who)}`, { type: 'success' }); }
+  else { toast('Подключено! Данные синхронизируются', { type: 'success' }); askWhoSheet(); }
 }
 
 function handleJoinLink() {
@@ -230,8 +247,9 @@ function handleJoinLink() {
   }
   const m = location.hash.match(/join=([A-Za-z0-9_-]+)/);
   if (!m) return;
+  const who = location.hash.match(/[&?]who=([a-z0-9_-]+)/i)?.[1] || '';
   history.replaceState(null, '', location.pathname + location.search + '#/home');
-  joinFamily(m[1]);
+  joinFamily(m[1], who);
 }
 
 // ---------- Действия ----------
@@ -275,6 +293,8 @@ registerActions({
   currency: ({ c }) => { setCurrency(c); store.setLocal('currency', c); refreshRates(); },
   personColor: ({ i, c }) => { const people = store.shared().people.map((p) => ({ ...p })); people[Number(i)].color = c; store.setShared({ people }); },
   tipsReset: () => { store.setLocal('tipsSeen', {}); toast('Подсказки снова видны', { type: 'success' }); },
+  pocketLimit: () => forms.pocketTopupSheet(store.me(), null, '', { focusLimit: true }),
+  pocketAuto: ({ v }) => { store.setShared({ pocketAuto: v === 'on' }); if (v === 'on') store.runPocketAuto(); },
   setMe: ({ id }) => { store.setLocal('me', id); toast(`Этот телефон — ${store.personName(id)}`, { type: 'success' }); },
   homeScope: ({ v }) => { ui.homeScope = v; render(); },
   homeMore: ({ v }) => { ui.homeMore = { ...(ui.homeMore || {}), [v]: !ui.homeMore?.[v] }; render(); },
@@ -351,7 +371,8 @@ registerActions({
     try { await navigator.clipboard.writeText(sync.familyId()); toast('Код скопирован', { type: 'success' }); } catch { toast('Не удалось скопировать', { type: 'error' }); }
   },
   shareFamily: async () => {
-    const url = `${location.origin}${location.pathname}#join=${sync.familyId()}`;
+    // в ссылке — для кого она (второй человек): подключившись, телефон сразу знает, чей он
+    const url = `${location.origin}${location.pathname}#join=${sync.familyId()}&who=${store.partner()}`;
     if (window.AndroidApp?.share) { window.AndroidApp.share('Наш бюджет', `Подключайся к нашему общему бюджету: ${url}`); return; }
     if (navigator.share) {
       try { await navigator.share({ title: 'Наш бюджет', text: 'Подключайся к нашему общему бюджету', url }); } catch { /* отмена */ }
@@ -474,10 +495,11 @@ sync.start();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (renderPending) render();
-  store.runRecurring(); refreshRates(); refreshWork(); sync.registerDevice();
+  store.runRecurring(); store.runPocketAuto(); refreshRates(); refreshWork(); sync.registerDevice();
 });
 // Раз в неделю — резервная копия в памяти телефона; отметиться в списке устройств; поставить напоминания
-setTimeout(() => { autoBackup(); sync.registerDevice(); scheduleReminders(); }, 2500);
+// Карманные на новый месяц — чуть позже старта, когда синхронизация уже принесла пополнения со второго телефона
+setTimeout(() => { autoBackup(); sync.registerDevice(); scheduleReminders(); store.runPocketAuto(); }, 2500);
 // новые курсы — суммы в другой валюте сразу пересчитываются на экране
 onRates(() => render());
 refreshRates();

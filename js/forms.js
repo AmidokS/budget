@@ -91,17 +91,18 @@ export function transactionSheet(tx = null, preset = {}) {
       ${!editing ? `<div class="chips scroll recents" id="recents">${recentsHtml(type)}</div>` : ''}
       <label class="field note-field"><input class="input" name="note" list="noteList" maxlength="120" placeholder="Где или что: Biedronka, подарок маме…" aria-label="Комментарий" value="${esc(tx?.note || preset.note || '')}">
         <datalist id="noteList">${notes.map((t) => `<option value="${esc(t.note)}">`).join('')}</datalist></label>
-      <div class="field"><div class="label">Категория</div><div class="cat-grid" id="catGrid">${grid(type, catId)}</div></div>
-      <div class="field" id="salaryWho" hidden><div class="label">Чья зарплата</div>${seg('salaryWho', peopleOptions(), person)}</div>
-      <div class="field" id="scopeField" ${type === 'expense' && (editing || catId) ? '' : 'hidden'}>
-        ${seg('scope', SCOPES, scope)}
-        <p class="hint" id="scopeHint"></p></div>
+      <!-- общая/личная, карта, кто, дата — одной строкой над категориями (внизу её закрывала цифровая клавиатура) -->
       <button type="button" class="details-toggle" id="detailsToggle"><span id="detailsSummary"></span><span class="chev">${icon('right', 18)}</span></button>
       <div id="details" hidden>
+        <div class="field" id="scopeField" ${type === 'expense' ? '' : 'hidden'}>
+          ${seg('scope', SCOPES, scope)}
+          <p class="hint" id="scopeHint"></p></div>
         <div class="field"><div class="label">Кошелёк</div>${picks('wallet', walletOptions(), wallet)}</div>
         <div class="field"><div class="label">Кто</div>${picks('person', peopleOptions(), person)}</div>
         <div class="field"><div class="label">Дата</div>${datePicks(date)}</div>
       </div>
+      <div class="field"><div class="label">Категория</div><div class="cat-grid" id="catGrid">${grid(type, catId)}</div></div>
+      <div class="field" id="salaryWho" hidden><div class="label">Чья зарплата</div>${seg('salaryWho', peopleOptions(), person)}</div>
       ${editing ? reactionsBlock(tx) : ''}
       ${actions(editing, editing ? 'Сохранить' : 'Добавить', 'txDelete')}
     </form>`,
@@ -126,7 +127,9 @@ export function transactionSheet(tx = null, preset = {}) {
       });
 
       // --- «Общая / Личная»
+      let refreshSummary = () => {};
       const scopeHint = () => {
+        refreshSummary();
         const who = store.personName(radioValue(form, 'person'));
         body.querySelector('#scopeHint').textContent = scope === 'shared'
           ? `Общая трата — делим на двоих (платит ${who})`
@@ -141,8 +144,10 @@ export function transactionSheet(tx = null, preset = {}) {
         const w = store.get('wallets', radioValue(form, 'wallet'));
         const d = form.date.value;
         const dl = d === today() ? 'Сегодня' : d === addDays(today(), -1) ? 'Вчера' : shortDate(d);
-        body.querySelector('#detailsSummary').textContent = `${w ? `${w.icon} ${w.name}` : 'Кошелёк'} · ${store.personName(radioValue(form, 'person'))} · ${dl}`;
+        const sc = type === 'expense' ? `${SCOPES.find((x) => x.v === scope)?.label || ''} · ` : '';
+        body.querySelector('#detailsSummary').textContent = `${sc}${w ? `${w.icon} ${w.name}` : 'Кошелёк'} · ${store.personName(radioValue(form, 'person'))} · ${dl}`;
       };
+      refreshSummary = summary;
       body.querySelector('#detailsToggle').addEventListener('click', () => {
         const d = body.querySelector('#details');
         d.hidden = !d.hidden;
@@ -175,9 +180,9 @@ export function transactionSheet(tx = null, preset = {}) {
         amount.closest('.amount-field').className = `amount-field ${type}`;
         body.querySelector('#catGrid').innerHTML = grid(type);
         const rc = body.querySelector('#recents'); if (rc) rc.innerHTML = recentsHtml(type);
-        body.querySelector('#scopeField').hidden = true; // покажется, когда выберут категорию
+        body.querySelector('#scopeField').hidden = type !== 'expense';
         catTouched = false;
-        salaryUi();
+        salaryUi(); refreshSummary();
       });
 
       // --- категории
@@ -373,7 +378,7 @@ export function salaryArrivedSheet(amount = '') {
 
 // ---------- Карманные: пополнение из котла и лимит ----------
 
-export function pocketTopupSheet(person = store.me(), tx = null, amount = '') {
+export function pocketTopupSheet(person = store.me(), tx = null, amount = '', { focusLimit = false } = {}) {
   const mk = today().slice(0, 7);
   const editing = !!tx;
   person = tx?.person || person;
@@ -411,7 +416,8 @@ export function pocketTopupSheet(person = store.me(), tx = null, amount = '') {
           + steps.map((v) => `<button type="button" class="chip" data-v="${v}">${v} ${esc(currencySign())}</button>`).join('');
       };
       fill();
-      if (!editing) setTimeout(() => form.amount.focus(), 280);
+      if (focusLimit) setTimeout(() => { form.limit.focus(); form.limit.select?.(); }, 280);
+      else if (!editing) setTimeout(() => form.amount.focus(), 280);
       form.addEventListener('change', (e) => { if (e.target.name === 'person') fill(); });
       body.querySelector('#quick').addEventListener('click', (e) => {
         const b = e.target.closest('[data-v]'); if (!b) return;

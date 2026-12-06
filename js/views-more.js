@@ -35,7 +35,7 @@ export function forecastView() {
     <div class="hero">
       <div class="hero-lbl">Через ${fc.days} дней будет примерно</div>
       <div class="hero-num ${f.end.value < 0 ? 'neg' : ''}">${money(f.end.value, { compact: true }).replace(` ${currencySign()}`, '')}<span class="cur"> ${currencySign()}</span></div>
-      <div class="hero-sub">сейчас ${money(f.start, { compact: true })} · хотите сравнить варианты — «Шаги → Что если»</div>
+      <div class="hero-sub">сейчас ${money(f.start, { compact: true })} · хотите сравнить варианты — «Что если» рядом</div>
     </div>
     <div class="seg full">${[30, 90, 180].map((d) => `<button data-action="fcDays" data-v="${d}" class="${fc.days === d ? 'on' : ''}">${d === 30 ? 'Месяц' : d === 90 ? '3 месяца' : 'Полгода'}</button>`).join('')}</div>
     ${card('', '', `${lineChart(f.points, { height: 170, marks: [{ date: f.min.date, color: f.min.value < 0 ? 'var(--expense)' : 'var(--warn)' }] })}

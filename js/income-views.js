@@ -2,6 +2,7 @@
 // Для дохода из нескольких источников можно включить «считать бюджет по истории». Расчёты — в income.js.
 
 import * as store from './store.js';
+import { workCard } from './views-settings.js';
 import { card, bar, heroNum, empty, moneyTabs } from './view-kit.js';
 import { incomeStats, incomeAuto } from './income.js';
 import { monthName } from './path.js';
@@ -41,7 +42,8 @@ export function incomeView() {
   const all = people.map((p) => incomeStats(p.id));
   if (!all.some((h) => h.n)) {
     return `<div class="view">${moneyTabs('money/income')}
-      ${empty('💰', 'Пока мало данных', 'Здесь будет видно, сколько каждый получает в месяц, из каких источников и в какие дни. Вносите все доходы — и через месяц появится разбор.')}</div>`;
+      ${empty('💰', 'Пока мало данных', 'Здесь будет видно, сколько каждый получает в месяц, из каких источников и в какие дни. Вносите все доходы — и через месяц появится разбор.')}
+      ${workCard()}</div>`;
   }
   const total = all.reduce((s, h) => s + h.avg, 0);
   const plan = all.reduce((s, h) => s + h.plan, 0);
@@ -58,5 +60,6 @@ export function incomeView() {
     </div>
     ${people.map(personCard).join('')}
     <p class="hint">💡 Зарплата в последнюю неделю месяца (30-го, 28-го…) — это деньги на следующий месяц: здесь и в бюджете она считается за него. Считает само приложение по вашим операциям — точно, без догадок.</p>
+    ${workCard()}
   </div>`;
 }

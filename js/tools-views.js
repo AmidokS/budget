@@ -60,11 +60,17 @@ export function todayCard() {
 
 // ---------- Закрытие месяца ----------
 
+/** Какой месяц пора закрыть: первые 10 дней месяца, пока прошлый не закрыт (иначе null). */
+export function monthClosePending() {
+  if (new Date().getDate() > 10) return null;
+  const c = monthClose();
+  return c.closed || c.partial || c.income <= 0 ? null : c;
+}
+
 /** Первые 10 дней месяца, пока прошлый не закрыт. */
 export function monthCloseCard() {
-  if (new Date().getDate() > 10) return '';
-  const c = monthClose();
-  if (c.closed || c.partial || c.income <= 0) return '';
+  const c = monthClosePending();
+  if (!c) return '';
   return `<button class="insight info plan-cta" data-action="monthClose" data-mk="${c.mk}">
     <span class="spark">📕</span>
     <p>Закрыть ${monthName(c.mk)}: ${c.left > 0 ? `осталось ≈ ${short(c.left)}` : c.left < 0 ? `потратили больше на ${short(-c.left)}` : 'всё сошлось'}<small>${c.left > 0 ? 'Направьте остаток на долг или в запас, пока он не растворился' : 'Посмотрите, куда ушли деньги, и закройте месяц'}</small></p>

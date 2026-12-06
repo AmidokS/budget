@@ -32,6 +32,17 @@ export function thinkLater({ name, price = 0, until = Date.now() + 48 * 3600e3 }
 }
 
 // ---------- Распределение зарплаты ----------
+// Один путь после зарплаты: распределить → разложить по местам → закрыть прошлый месяц (если пора).
+
+/** Следующий шаг после зарплаты: прошлый месяц ещё не закрыт — сразу предложить закрыть. */
+function afterSalary() {
+  import('./tools-views.js').then((t) => { const c = t.monthClosePending(); if (c) setTimeout(() => t.monthCloseSheet(c.mk), 380); });
+}
+
+/** Карточка на главной — одна на весь путь после зарплаты: что сделать следующим. */
+export function salaryFlowCard(meId, closeCard = () => '') {
+  return salaryPlanCard(meId) || salaryMovesCard() || closeCard();
+}
 
 export function salaryPlanSheet(txOrId) {
   const tx = typeof txOrId === 'string' ? store.get('transactions', txOrId) : txOrId;
@@ -106,6 +117,7 @@ export function salaryPlanSheet(txOrId) {
         else {
           if (n) toast(`Распределено: ${chosen.map((l) => `${l.icon} ${short(l.amount)}`).join(' · ')}`, { type: 'success', timeout: 4000 }); else haptic();
           if (moves.length) setTimeout(() => salaryMovesSheet(tx.id), 380);
+          else afterSalary();
         }
       });
     },
@@ -152,7 +164,7 @@ export function salaryMovesSheet(id) {
         e.preventDefault();
         const cur = store.get('transactions', id);
         closeSheet();
-        if (cur?.moves?.every((m) => m.done)) { celebrate(); toast('Всё разложено по местам 👍', { type: 'success' }); }
+        if (cur?.moves?.every((m) => m.done)) { celebrate(); toast('Всё разложено по местам 👍', { type: 'success' }); afterSalary(); }
       });
     },
   });
@@ -296,9 +308,8 @@ export function cushionCard() {
   const c = plan.cushionState();
   const ess = c.essentials;
   if (!c.goal) {
-    // подушки ещё нет — подробно о ней в «4 шагах» (шаг 1), здесь не повторяем, только одна строка-ссылка
-    return `<button class="item ai-row" data-action="go" data-to="money/path"><span class="em sm">🛟</span>
-      <span class="t"><b>Подушки пока нет</b><small>это первый из «4 шагов»${ess > 0 ? ` · потом 3–6 месяцев обязательных: ${short(c.target3)}–${short(c.target6)}` : ''}</small></span><span class="rc-go">›</span></button>`;
+    // подушки ещё нет — о ней говорит карточка «4 шага» сверху «Целей» (шаг 1), здесь не повторяем
+    return '';
   }
   const months = c.months ?? 0;
   const lvl = { great: ['pos', 'Отличный запас'], ok: ['pos', 'Хороший запас'], low: ['warn-t', 'Пока маловато'], none: ['warn-t', 'Только начали'], unknown: ['dim', ''] }[c.level];
@@ -434,7 +445,8 @@ const QUESTIONS = [
   'Что на этой неделе получилось хорошо?',
 ];
 
-export function weekView() {
+/** Итоги недели — вкладка «Анализа» (head — переключатели над ней). */
+export function weekView(head = '') {
   const start = ui.week || dateWeek();
   const end = addDays(start, 6);
   const s = plan.weekSummary(start);
@@ -458,7 +470,7 @@ export function weekView() {
   const range = start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8))}–${shortDate(end)}` : `${shortDate(start)} – ${shortDate(end)}`;
 
   return `<div class="view">
-    ${moneyTabs('money/week')}
+    ${head}
     <div class="navhead">
       <button class="icon-btn" data-action="weekShift" data-d="-7" aria-label="Прошлая неделя">${icon('left')}</button>
       <div class="label"><b>${esc(range)}</b><small>${isCurrent ? 'эта неделя' : start === addDays(plan.weekStart(), -7) ? 'прошлая неделя' : 'неделя'}</small></div>

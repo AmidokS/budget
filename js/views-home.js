@@ -5,13 +5,14 @@ import { ui } from './ui.js';
 import { heroNum, bar, WEEKDAYS_SHORT, card, insightCard } from './view-kit.js';
 import { upcomingEvents } from './extras.js';
 import { insights } from './insights.js';
-import { salaryPlanCard, salaryMovesCard, moneyDateCard, fairShareCard } from './plan-views.js';
+import { salaryFlowCard, moneyDateCard, fairShareCard } from './plan-views.js';
 import { houseCard } from './house-views.js';
 import { esc, money, monthKey, shiftMonth, daysInMonth, shortDate, plural, parseDate, monthGen, today, addDays } from './utils.js';
 import { goalRow } from './views-money.js';
 import { pathCard, paydayVerdict, debtRow } from './path-views.js';
 import { untilPayday, monthName, manualLoanBills } from './path.js';
 import { todayCard, monthCloseCard } from './tools-views.js';
+import { smokeCard } from './views-analytics.js';
 
 // ---------- Главная ----------
 
@@ -51,14 +52,14 @@ function homeMe(meId) {
   const ins = insights(meId).find((x) => !['🫙', '🏦', '🎁'].includes(x.icon)) || null;
   // «дела» на сегодня — по срочности; видно 2, остальные — под «Ещё N», чтобы главная не тянулась на 2 экрана
   // дела по дому и меню на сегодня — каждый день, поэтому всегда видны (не под «Ещё»)
-  const todo = [salaryPlanCard(meId), salaryMovesCard(), monthCloseCard(), pathCard(), moneyDateCard()];
+  const todo = [salaryFlowCard(meId, monthCloseCard), pathCard(), moneyDateCard()];
 
   return `
     ${pocketCard(meId)}
     ${pd?.now ? `<div class="chips scroll"><button class="chip warn" data-action="addSalary" data-amount="${pdSum ? pdSum.amount : ''}"><span class="dot"></span>Зарплата ожидается${pdSum ? ` · ≈ ${money(pdSum.amount, { compact: true })}` : ''} — пришла?</button></div>` : ''}
     ${todayCard()}
     ${houseCard()}
-    ${moreBlock('me', todo, [upcomingCard(meId), insightCard(ins)])}`;
+    ${moreBlock('me', todo, [upcomingCard(meId), smokeCard(), insightCard(ins)])}`;
 }
 
 /** Главная не тянется на 3 экрана: сверху 2 самые срочные карточки (по порядку важности) и «ближайшее»,
@@ -100,6 +101,10 @@ function pocketCard(meId) {
     .sort((x, y) => y.date.localeCompare(x.date) || (y.createdAt || 0) - (x.createdAt || 0)).slice(0, 3);
   const ago = (iso) => { const n = Math.round((parseDate(today()) - parseDate(iso)) / 864e5); return n === 0 ? 'сегодня' : n === 1 ? 'вчера' : shortDate(iso); };
 
+  // карманными не пользуются (нет лимита, пусто и без трат) — одна строка вместо половины экрана
+  if (!ps.limit && !ps.balance && !ps.spent) {
+    return `<button class="item ai-row" data-action="pocketLimit"><span class="em sm">🎈</span><span class="t"><b>Карманные</b><small>лимит личных трат на месяц не задан — задать</small></span><span class="rc-go">›</span></button>`;
+  }
   return `<section class="pocket">
     <div class="pk-head"><span>🎈 Мои карманные · ${monthName(mk)}</span></div>
     <div class="pk-main">
@@ -110,7 +115,7 @@ function pocketCard(meId) {
     <div class="pk-legend"><span>потрачено <b>${m(ps.spent)}</b> из ${m(ps.limit)}</span>${pace ? `<span class="${pace.cls}">${pace.t}</span>` : ''}</div>` : `<div class="pk-legend"><span>потрачено за месяц <b>${m(ps.spent)}</b></span></div>`}
     <div class="pk-tiles">
       <button data-action="pocketTopup"><small>Лежит на карманных</small><b class="${ps.balance < 0 ? 'neg' : ''}">${m(ps.balance)}</b><span>пополнить ›</span></button>
-      <button data-action="go" data-to="settings/money"><small>Лимит на месяц</small><b>${ps.limit ? m(ps.limit) : 'не задан'}</b><span>${ps.limit ? 'изменить' : 'задать'} ›</span></button>
+      <button data-action="pocketLimit"><small>Лимит на месяц</small><b>${ps.limit ? m(ps.limit) : 'не задан'}</b><span>${ps.limit ? 'изменить' : 'задать'} ›</span></button>
     </div>
     ${short ? `<button class="pk-warn" data-action="pocketTopup">⚠️ ${short}. <b>Пополнить ›</b></button>` : ''}
     ${recent.length ? `<div class="pk-recent">${recent.map((t) => { const c = store.categoryOf(t); return `<button class="pk-tx" data-action="editTx" data-id="${t.id}">
@@ -190,7 +195,7 @@ function homeCommon() {
       ${nextLoan ? `<span class="chip">🏦 ${esc(nextLoan.l.name)} · ${shortDate(nextLoan.st.next)}</span>` : ''}
     </div>
     ${houseCard()}
-    ${moreBlock('common', [salaryMovesCard(), monthCloseCard(), insightCard(ins)], [
+    ${moreBlock('common', [salaryFlowCard(store.me(), monthCloseCard), insightCard(ins)], [
       sharedTx.length ? fairShareCard(mk) : '',
       top.length ? card('Общие траты', `<button class="link" data-action="tab" data-tab="analytics">Анализ</button>`, top.map((c) => `
       <div><div class="row between small" style="margin-bottom:6px"><span>${esc(c.cat.icon)} ${esc(c.cat.name)}</span><b class="num">${money(c.total, { compact: true })}</b></div>${bar(c.total, topMax, { warnAt: 2, thin: true })}</div>`).join('')) : '',

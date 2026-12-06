@@ -6,7 +6,7 @@ import { monthNav, txRow, card, groupByDay, empty, insightCard } from './view-ki
 import { savedReview } from './ai.js';
 import { donut, bars, dayBars } from './charts.js';
 import { insights } from './insights.js';
-import { splitCard } from './plan-views.js';
+import { splitCard, weekView } from './plan-views.js';
 import { hasRecap, recapCard, yearRecapCard } from './recap.js';
 import { esc, money, monthTitle, monthKey, shiftMonth, daysInMonth, dayTitle, pct, monthShort, parseDate, today, plural } from './utils.js';
 import { calendarView, yearView } from './views-more.js';
@@ -69,10 +69,11 @@ export function opsView() {
 export function analyticsView() {
   const mode = ui.analyticsMode || 'month';
   // Вид — маленькими «таблетками» в одном ряду с фильтрами, а не отдельным большим переключателем
-  // Месяц / Календарь / Год — всегда на виду, одним рядом (как экраны внутри разделов «Денег»)
-  const modes = `<div class="subseg" role="tablist">${[['month', 'Месяц'], ['calendar', 'Календарь'], ['year', 'Год']].map(([v, l]) =>
+  // Неделя (итоги недели вдвоём) / Месяц / Календарь / Год — всегда на виду, одним рядом (как экраны внутри разделов «Денег»)
+  const modes = `<div class="subseg" role="tablist">${[['week', 'Неделя'], ['month', 'Месяц'], ['calendar', 'Календарь'], ['year', 'Год']].map(([v, l]) =>
     `<button data-action="analyticsMode" data-v="${v}" class="${mode === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (mode === 'calendar') return `<div class="view">${pageSeg('analytics')}${modes}${monthNav('календарь трат')}${calendarView()}</div>`;
+  if (mode === 'week') return weekView(`${pageSeg('analytics')}${modes}`);
   if (mode === 'year') return `<div class="view">${pageSeg('analytics')}${modes}${yearView()}</div>`;
   return analyticsMonth(modes);
 }
@@ -126,7 +127,6 @@ function analyticsMonth(modes) {
       }).join('')}</div>`) : empty('📊', 'Нет данных', `За ${monthTitle(ui.month).toLowerCase()} ничего нет`)}
     ${type === 'expense' ? leaksCard(month, filt(prevMonth), isCurrent ? Math.min(Number(today().slice(8, 10)), dim) : dim, prevLabel) : ''}
     ${type === 'expense' && scopeF === 'all' ? splitCard(ui.month) : ''}
-    ${isCurrent ? smokeCard() : ''}
     ${aiCard()}
     ${ins.length ? `<div class="section-title"><span>Подсказки</span></div><div class="insight-list">${ins.slice(0, 5).map((x) => insightCard(x, 'noop')).join('')}</div>` : ''}
     ${cats.length ? card('По дням', '', dayBars(days, { color: type === 'expense' ? 'var(--expense)' : 'var(--income)', todayIndex: isCurrent ? new Date().getDate() - 1 : -1, mk: ui.month })) : ''}
@@ -136,8 +136,8 @@ function analyticsMonth(modes) {
   </div>`;
 }
 
-/** «Без сигарет»: сколько дней и сколько денег не ушло на сигареты (настраивается в Настройках). */
-function smokeCard() {
+/** «Без сигарет»: сколько дней и сколько денег не ушло на сигареты (настраивается в Настройках, видно на главной). */
+export function smokeCard() {
   const sm = store.smokeStats();
   if (!sm) return '';
   return card('', '', `<button class="item" data-action="go" data-to="settings/smoke">

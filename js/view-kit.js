@@ -113,18 +113,16 @@ export const houseTabs = (sub = '') => `<div class="seg full house-tabs" role="t
 
 /** Вкладки раздела «Деньги»: ряд ярлыков (значок + подпись), листается; переход — без новой записи в истории. */
 const SVG = (d) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-/** Разделы «Денег»: 5 ярлыков в один ряд, у составных — второй ряд с экранами внутри. */
+/** Разделы «Денег»: 4 ярлыка в один ряд, у составных — второй ряд с экранами внутри. */
 export const MONEY_GROUPS = [
   { label: 'Счета', d: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v3h-4a2 2 0 0 0 0 4h4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/>',
     pages: [['money', 'Счета']] },
   { label: 'Бюджет', d: '<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.4A9 9 0 0 1 20.6 9H15z"/>',
-    pages: [['money/budget', 'Месяц'], ['money/income', 'Доходы'], ['money/fixed', 'Платежи'], ['money/forecast', 'Прогноз']] },
+    pages: [['money/budget', 'Месяц'], ['money/income', 'Доходы'], ['money/fixed', 'Платежи'], ['money/forecast', 'Прогноз'], ['money/whatif', 'Что если']] },
   { label: 'Долги', d: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/>',
     pages: [['money/debts', 'Долги']] },
   { label: 'Цели', d: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
-    pages: [['money/plans', 'Планы'], ['wishes', 'Желания']] },
-  { label: 'Шаги', d: '<path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/><circle cx="12" cy="12" r="9"/>',
-    pages: [['money/path', '4 шага'], ['money/whatif', 'Что если'], ['money/week', 'Итоги недели']] },
+    pages: [['money/plans', 'Планы'], ['money/path', '4 шага'], ['wishes', 'Желания']] },
 ];
 /** Все экраны «Денег» по порядку (для проверок). */
 export const MONEY_TABS = MONEY_GROUPS.flatMap((g) => g.pages);

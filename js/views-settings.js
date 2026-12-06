@@ -61,15 +61,12 @@ export function settingsView(sub, syncState) {
       ${navRow('settings/family', '🔗', 'Семья и синхронизация', esc(st.text))}
       ${notifyAvailable() ? navRow('settings/notify', '🔔', 'Напоминания', notifySettings().on ? 'включены' : 'выключены') : ''}`, { tight: true })}
     ${card('', '', `
-      ${navRow('settings/money', '💰', 'Карманные и «Учёт работы»', `карманные: ${limits}`)}
-      ${navRow('settings/categories', '🏷️', 'Категории', `${store.categories().length} шт.`)}
-      ${navRow('settings/budgets', '📏', 'Лимиты по категориям', store.budgets().length ? `${store.budgets().length} шт.` : 'не заданы')}
-      ${navRow('settings/recurring', '🔁', 'Регулярные операции', `${store.recurring().length} шт.`)}`, { tight: true })}
+      ${navRow('settings/money', '💰', 'Карманные и планирование', `карманные: ${limits}`)}
+      ${navRow('settings/categories', '🏷️', 'Категории', `${store.categories().length} шт.`)}`, { tight: true })}
     ${card('', '', `
       ${navRow('settings/import', '📥', 'Импорт выписки из банка', 'CSV из mBank, PKO, ING, Revolut…')}
       ${navRow('settings/backups', '🗂️', 'Резервные копии и файлы', backupSub())}
       ${navRow('settings/general', '🌐', 'Валюта, участники, подсказки', `${esc(currencySign())} · ${s.people.map((p) => esc(p.name)).join(' и ')}`)}
-      ${navRow('settings/smoke', '🚭', 'Без сигарет', s.smoke.since ? `с ${shortDate(s.smoke.since)}` : 'счётчик сэкономленного')}
       ${navRow('settings/glossary', '📖', 'Что есть что', 'карманные, общие, платежи, подушка — коротко')}`, { tight: true })}
     ${window.AndroidApp && !window.AndroidApp.version ? card('', '', `<a class="item" href="${APK_URL}"><span class="em sm">🤖</span><span class="t"><b>Обновите приложение для Android</b><small>Появятся напоминания и ввод голосом</small></span><span class="chev">${icon('download', 18)}</span></a>`, { tight: true }) : ''}
     ${/Android/i.test(navigator.userAgent) && !window.AndroidApp ? card('', '', `<a class="item" href="nash-budget.apk?v=4" download="nash-budget.apk"><span class="em sm">🤖</span><span class="t"><b>Приложение для Android</b><small>Скачать APK — откроется во весь экран</small></span></a>`, { tight: true }) : ''}
@@ -77,16 +74,17 @@ export function settingsView(sub, syncState) {
   </div>`;
 }
 
-/** Карманные, планирование, «Учёт работы». */
+/** Карманные и планирование («Учёт работы» — в «Бюджет → Доходы», лимиты по категориям — в «Бюджете»). */
 function moneySettingsView() {
   const s = store.shared();
   const numIn = (key, pid, val) => `<input class="mini-input num" inputmode="decimal" data-setting="${key}" data-person="${pid}" value="${Math.round(toDisplay(val) * 100) / 100}">`;
-  return `<div class="view">${backBar('Карманные и «Учёт работы»')}
+  return `<div class="view">${backBar('Карманные и планирование')}
     ${card(`Лимит карманных в месяц, ${currencySign()}`, '', `
       ${s.people.map((p) => `<div class="set-row"><span>${esc(p.name)}</span>${numIn('pocket', p.id, s.pocket[p.id] || 0)}</div>`).join('')}
-      <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. Карманные пополняются из общих денег («Пополнить» в карточке карманных на главной), остаток переходит на следующий месяц.</p>`)}
+      <div class="set-row"><span>Пополнять сами 1-го числа — до лимита</span><div class="seg">${[['on', 'Да'], ['off', 'Нет']].map(([v, l]) => `<button data-action="pocketAuto" data-v="${v}" class="${(s.pocketAuto ? 'on' : 'off') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <p class="small dim">Сколько можно потратить из карманных за месяц, 0 — без лимита. В начале месяца карманные пополняются сами до лимита (остаток прошлого месяца учитывается), деньги при этом остаются на картах. Можно и пополнить вручную — «Пополнить» в карточке карманных.</p>`)}
     ${planCard(s)}
-    ${workCard()}
+    ${card('', '', navRow('settings/smoke', '🚭', 'Без сигарет', s.smoke.since ? `с ${shortDate(s.smoke.since)} · счётчик на главной` : 'счётчик сэкономленного на главной'), { tight: true })}
   </div>`;
 }
 
@@ -114,22 +112,23 @@ function smokeSettingsView() {
     ${card('🚭 Без сигарет', '', `
       <div class="set-row"><span>Бросили</span><input class="mini-input" type="date" style="width:160px;color-scheme:dark" data-smoke="since" value="${s.smoke.since || ''}"></div>
       <div class="set-row"><span>Уходило в день, ${currencySign()}</span><input class="mini-input num" inputmode="decimal" data-smoke="perDay" value="${s.smoke.perDay ? Math.round(toDisplay(s.smoke.perDay) * 100) / 100 : ''}" placeholder="0"></div>
-      <p class="small dim">Сколько дней без сигарет и сколько денег это сберегло — в «Истории → Анализ».</p>`)}
+      <p class="small dim">Сколько дней без сигарет и сколько денег это сберегло — на главной.</p>`)}
   </div>`;
 }
 
 /** Словарь: одним экраном вместо пояснений повсюду. */
 const GLOSSARY = [
-  ['🫙', 'Общие траты', 'Квартира, продукты, дом, кафе вдвоём. Платит любой из вас со своей карты, а приложение считает, кто сколько внёс («Кто платил»).'],
-  ['🎈', 'Карманные', 'Личные деньги каждого на месяц: кофе, одежда, хобби. Лимит — в «Настройки → Карманные», пополняются из общих денег, остаток переходит на следующий месяц.'],
-  ['📌', 'Платёж (обязательный)', 'То, что надо платить в любом случае: аренда, связь, кредит, аренда машины. Записываются в «Регулярные» — тогда бюджет и «до зарплаты» учитывают их заранее.'],
+  ['🫙', 'Общие траты', 'Квартира, продукты, дом. Платит любой из вас со своей карты, а приложение считает, кто сколько внёс («Кто платил»). Кафе по умолчанию — личная трата; если ходили вдвоём, при записи выберите «Общая».'],
+  ['🎈', 'Карманные', 'Личные деньги каждого на месяц: кофе, одежда, хобби. 1-го числа пополняются сами до лимита (деньги остаются на картах), остаток переходит на следующий месяц. Лимит — «изменить» в карточке карманных на главной.'],
+  ['📌', 'Платёж (обязательный)', 'То, что надо платить в любом случае: аренда, связь, кредит, аренда машины. Записываются в «Бюджет → Платежи» — тогда бюджет и «до зарплаты» учитывают их заранее.'],
   ['💼', 'Зарплата в конце месяца', 'Пришла 28–31 числа — это деньги на следующий месяц. Поэтому доход месяца в бюджете и в Истории может отличаться.'],
-  ['📋', 'Бюджет месяца', 'Доход месяца, разложенный на платежи, долги, общие траты, карманные и запас. «Без дела» — злотые, которым ещё не дали работу.'],
+  ['📋', 'Бюджет месяца', 'Доход месяца, разложенный на платежи, долги, общие траты, карманные и запас. «Не распределено» — злотые, которым ещё не дали работу.'],
   ['⏳', 'До зарплаты', 'Деньги на всех счетах минус платежи до ближайшей зарплаты и то, что ещё могут потратить с карманных. Делим на дни — получается «сегодня можно».'],
+  ['🏦', 'На счетах и капитал', '«На счетах» — сумма всех карт и наличных. «Капитал» — на счетах плюс отложенное в цели минус долги.'],
   ['🛟', 'Подушка', 'Запас на непредвиденное. Первый из «4 шагов» — 1 000 zł, потом — 3 месяца обязательных трат.'],
   ['📅', 'Траты раз в год', 'Платежи раз в год или полгода (страховка, техосмотр): копим понемногу каждый месяц, чтобы не брать в долг.'],
-  ['🧭', '4 шага', 'Четыре шага от долгов к спокойствию: стартовая подушка → долги → подушка на 3 месяца → цели.'],
-  ['💞', 'Итоги недели', 'Раз в неделю 10 минут вдвоём: как прошла неделя, что впереди, что поменять.'],
+  ['🧭', '4 шага', 'Четыре шага от долгов к спокойствию: стартовая подушка → долги → подушка на 3 месяца → цели. В «Деньги → Цели».'],
+  ['💞', 'Итоги недели', 'Раз в неделю 10 минут вдвоём: как прошла неделя, что впереди, что поменять. В «История → Анализ → Неделя».'],
 ];
 function glossaryView() {
   return `<div class="view">${backBar('Что есть что')}
@@ -190,7 +189,7 @@ function notifyView() {
   </div>`;
 }
 
-function workCard() {
+export function workCard() {
   const d = workData();
   const when = d ? new Date(d.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   if (!workCode()) {
@@ -225,7 +224,7 @@ function workCard() {
     <div class="row gap"><button class="btn ghost grow sm" data-action="workRefresh">Обновить</button><button class="btn danger sm" data-action="workDisconnect">Отключить</button></div>`);
 }
 
-const backBar = (title) => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="settings" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
+const backBar = (title, to = 'settings') => `<div class="row gap"><button class="icon-btn" data-action="back" data-to="${to}" aria-label="Назад">${icon('left')}</button><h2 style="font-size:20px;font-weight:720">${title}</h2></div>`;
 
 const joinForm = () => `<form id="joinForm" class="row gap"><input class="input grow" name="code" placeholder="Код семьи" autocapitalize="off" autocomplete="off" spellcheck="false" required><button class="btn primary sm">Подключить</button></form>`;
 
@@ -274,7 +273,7 @@ function categoriesView() {
 
 function budgetsView() {
   const month = store.inMonth(store.list('transactions'), monthKey());
-  return `<div class="view">${backBar('Лимиты на месяц')}
+  return `<div class="view">${backBar('Лимиты по категориям', 'money/budget')}
     <p class="lead">Лимит на категорию: когда траты подходят к нему, приложение предупредит.</p>
     ${card('По категориям', `<button class="link" data-action="newBudget">+ Добавить</button>`, store.budgets().map((b) => {
       const cat = store.get('categories', b.categoryId);
@@ -288,7 +287,7 @@ function budgetsView() {
 function recurringView() {
   const freqText = (r) => r.freq === 'biweekly' ? 'каждые 2 недели' : r.freq === 'weekly' ? `каждый ${weekdayName(r.weekday)}` : r.freq === 'yearly' ? 'каждый год' : `${r.day} числа`;
   const items = store.recurring();
-  return `<div class="view">${backBar('Регулярные операции')}
+  return `<div class="view">${backBar('Регулярные операции', 'money/fixed')}
     <p class="lead">Аренда, подписки, платежи по кредитам — добавятся сами в нужный день.</p>
     ${items.length ? card('', '', items.map((r) => {
       const cat = store.get('categories', r.categoryId) || { icon: '🔁' };
